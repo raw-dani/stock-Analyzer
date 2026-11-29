@@ -490,6 +490,50 @@ $dailyColumns = [
     </div>
 </div>
 
+<?php
+/** @var array<int, array<string, mixed>> $learnedMap */
+/** @var bool $useLearned */
+$learnedMap = $learnedMap ?? [];
+$useLearned = $useLearned ?? false;
+$topLearnedList = array_values($learnedMap);
+usort($topLearnedList, fn ($a, $b) => (float) ($b['composite_score'] ?? 0) <=> (float) ($a['composite_score'] ?? 0));
+$topLearnedPreview = array_slice($topLearnedList, 0, 8);
+?>
+
+<!-- Adaptive Learning Memory Bar (Scanner) -->
+<div class="alert <?= !empty($learnedMap) ? 'alert-light border border-warning border-start border-4' : 'alert-light border' ?> shadow-sm py-2 px-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2 small">
+        <span class="badge bg-warning text-dark fw-bold">
+            <?= \app\helpers\SvgHelper::icon('cpu', ['class' => 'me-1']) ?> Adaptive Learning &amp; Kalibrasi TP MFE
+        </span>
+        <?php if (!empty($learnedMap)): ?>
+            <span class="text-dark fw-semibold">
+                ✨ <?= count($learnedMap) ?> Emiten Terpelajari (1D)
+            </span>
+            <span class="text-muted d-none d-md-inline">| Setup Terbaik:</span>
+            <?php foreach ($topLearnedPreview as $lp): ?>
+                <a href="<?= Url::to(['/scanner/backtest', 'symbol' => $lp['symbol'], 'timeframe' => 24]) ?>"
+                   class="badge bg-success-subtle text-success border border-success text-decoration-none"
+                   title="<?= Html::encode(sprintf('Setup Acc(R>=%.1fx, CMF>=%.2f, %dd) · Net %+.1f%% · Kepastian %.0f%%', (float) $lp['rvol_thresh'], (float) $lp['cmf_thresh'], (int) $lp['persistence_days'], (float) $lp['combined_net_return'], (float) $lp['certainty_score'])) ?>">
+                    <?= Html::encode($lp['symbol']) ?> (<?= number_format((float) $lp['certainty_score'], 0) ?>%)
+                </a>
+            <?php endforeach; ?>
+        <?php else: ?>
+            <span class="text-muted">Belum ada profil saham terpelajari. Klik <strong>BT</strong> pada baris saham atau jalankan <code>php yii acc-learning/run</code>.</span>
+        <?php endif; ?>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <?php if (!empty($learnedMap)): ?>
+            <button type="button" id="btn-filter-learned" class="btn btn-outline-primary btn-sm py-1" data-active="0">
+                <?= \app\helpers\SvgHelper::icon('stars') ?> Hanya Terpelajari (<?= count($learnedMap) ?>)
+            </button>
+        <?php endif; ?>
+        <a href="<?= Url::to(['/scanner/backtest']) ?>" class="btn btn-warning text-dark fw-semibold btn-sm py-1 shadow-sm">
+            <?= \app\helpers\SvgHelper::icon('sliders') ?> Backtest &amp; Learning TP
+        </a>
+    </div>
+</div>
+
 <!-- Search Filter Form with Presets -->
 <?= $this->render('_search', ['model' => $searchModel]) ?>
 
@@ -504,6 +548,11 @@ $dailyColumns = [
             <span class="badge bg-light text-dark border">
                 Tampilan: <strong><?= strtoupper($searchModel->mode ?? 'weekly') ?></strong>
             </span>
+            <?php if (!empty($learnedMap)): ?>
+                <span class="badge bg-warning-subtle text-dark border border-warning">
+                    ✨ <?= count($learnedMap) ?> Terpelajari
+                </span>
+            <?php endif; ?>
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
@@ -557,15 +606,34 @@ $dailyColumns = [
                     ' . \app\helpers\SvgHelper::icon('arrow-counterclockwise') . ' Reset Semua Filter
                 </a>
             </div>',
-            'tableOptions' => ['class' => 'table-unified', 'id' => 'scanner-grid-table'],
+            'tableOptions' => ['class' => 'table table-unified table-hover align-middle mb-0', 'id' => 'scanner-grid-table'],
             'headerRowOptions' => ['class' => 'table-light small text-uppercase text-muted'],
-            'rowOptions' => function ($m) use ($isDaily) {
+            'rowOptions' => function ($m) use ($isDaily, $learnedMap) {
+                $sid = (int) ($m->stock_id ?? 0);
+                $lp = $learnedMap[$sid] ?? null;
                 if ($isDaily) {
                     $total = (int) $m->buy_volume + (int) $m->sell_volume;
                     $ratio = $total > 0 ? (int) $m->buy_volume / $total : 0.5;
-                    return ['class' => $ratio >= 0.7 ? 'table-success bg-opacity-10' : ''];
+                    $cls = $ratio >= 0.7 ? 'table-success bg-opacity-10' : '';
+                } else {
+                    $cls = ($m->signal === 'STRONG_BUY' ? 'table-success bg-opacity-10' : '');
                 }
-                return ['class' => ($m->signal === 'STRONG_BUY' ? 'table-success bg-opacity-10' : '')];
+                $attrs = ['class' => trim($cls . ($lp !== null ? ' has-learned-setup' : ''))];
+                if ($lp !== null) {
+                    $rawMeta = !empty($lp['tested_meta']) ? json_decode((string) $lp['tested_meta'], true) : null;
+                    $tpStats = is_array($rawMeta['tp_stats'] ?? null) ? $rawMeta['tp_stats'] : [];
+                    $attrs['data-learned'] = json_encode([
+                        'symbol'    => (string) ($lp['symbol'] ?? ''),
+                        'setup'     => sprintf('Acc(R>=%.1fx, CMF>=%.2f, %dd)', (float) $lp['rvol_thresh'], (float) $lp['cmf_thresh'], (int) $lp['persistence_days']),
+                        'tpModel'   => (string) ($lp['tp_model'] ?? 'balanced'),
+                        'certainty' => round((float) ($lp['certainty_score'] ?? 0), 0),
+                        'net'       => round((float) ($lp['combined_net_return'] ?? 0), 1),
+                        'tp1Pct'    => round((float) ($tpStats['avg_tp1_pct'] ?? 0), 1),
+                        'mfeP35'    => round((float) ($tpStats['mfe_p35'] ?? 0), 1),
+                        'mfeP60'    => round((float) ($tpStats['mfe_p60'] ?? 0), 1),
+                    ], JSON_UNESCAPED_UNICODE);
+                }
+                return $attrs;
             },
             'columns' => $isDaily ? $dailyColumns : $weeklyColumns,
         ]); ?>
@@ -614,16 +682,51 @@ $dailyColumns = [
 </style>
 
 <script>
-// Live client-side instant filtering on the table
-document.getElementById('scanner-table-search')?.addEventListener('input', function () {
-    const filter = this.value.toLowerCase().trim();
-    const rows = document.querySelectorAll('#scanner-grid-table tbody tr');
-    rows.forEach(row => {
-        if (row.classList.contains('empty')) return;
-        const text = row.textContent.toLowerCase();
-        row.style.display = text.includes(filter) ? '' : 'none';
+// Live client-side instant filtering & Learned Setup badge injection
+(function () {
+    const searchInput = document.getElementById('scanner-table-search');
+    const learnedBtn = document.getElementById('btn-filter-learned');
+
+    function applyTableFilters() {
+        const filter = (searchInput?.value || '').toLowerCase().trim();
+        const onlyLearned = learnedBtn?.getAttribute('data-active') === '1';
+        const rows = document.querySelectorAll('#scanner-grid-table tbody tr');
+        rows.forEach(row => {
+            if (row.classList.contains('empty')) return;
+            const text = row.textContent.toLowerCase();
+            const matchText = !filter || text.includes(filter);
+            const matchLearned = !onlyLearned || row.classList.contains('has-learned-setup');
+            row.style.display = (matchText && matchLearned) ? '' : 'none';
+        });
+    }
+
+    searchInput?.addEventListener('input', applyTableFilters);
+
+    learnedBtn?.addEventListener('click', function () {
+        const active = this.getAttribute('data-active') === '1';
+        this.setAttribute('data-active', active ? '0' : '1');
+        this.classList.toggle('btn-primary', !active);
+        this.classList.toggle('btn-outline-primary', active);
+        applyTableFilters();
     });
-});
+
+    // Inject ✨ Learned Setup & MFE TP pill on matching rows
+    document.querySelectorAll('#scanner-grid-table tbody tr[data-learned]').forEach(row => {
+        try {
+            const info = JSON.parse(row.getAttribute('data-learned') || '{}');
+            const symCell = row.children[1] || row.children[0];
+            if (!symCell || !info.setup) return;
+            const badgeWrap = document.createElement('div');
+            badgeWrap.className = 'mt-1';
+            const tip = info.setup + ' | Model TP: ' + info.tpModel + ' | Net: ' + (info.net >= 0 ? '+' : '') + info.net + '%';
+            const tpInfo = info.mfeP35 > 0 ? (' · MFE +' + info.mfeP35 + '%/+' + info.mfeP60 + '%') : (info.tp1Pct > 0 ? (' · TP1 +' + info.tp1Pct + '%') : '');
+            badgeWrap.innerHTML = '<a href="<?= Url::to(['/scanner/backtest']) ?>?symbol=' + encodeURIComponent(info.symbol || '') + '&timeframe=24" '
+                + 'class="badge bg-warning-subtle text-dark border border-warning text-decoration-none" style="font-size:0.65rem;" title="' + tip.replace(/"/g, '&quot;') + '">'
+                + '✨ Learned ' + info.certainty + '%' + tpInfo + '</a>';
+            symCell.appendChild(badgeWrap);
+        } catch (e) {}
+    });
+})();
 
 // Interactive Client-Side Sorting for #scanner-grid-table
 (function () {
