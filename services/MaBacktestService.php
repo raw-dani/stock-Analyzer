@@ -69,6 +69,7 @@ final class MaBacktestService
         if (!in_array($tpModel, ['adaptive', 'standard'], true)) {
             $tpModel = 'standard';
         }
+        $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
 
         $warmUpNeeded = max($slowPeriod + 25, 220);
         if (!empty($options['candles']) && is_array($options['candles'])) {
@@ -125,7 +126,9 @@ final class MaBacktestService
                 continue;
             }
 
-            $evaluated = BacktestMetricsHelper::evaluateForwardOutcome($candles, $i, $signal, $totalCostPct);
+            $evaluated = BacktestMetricsHelper::evaluateForwardOutcome($candles, $i, $signal, $totalCostPct, [
+                'maxHoldBars' => $maxHoldBars,
+            ]);
             $evaluated['split_type'] = ($i < $splitIndex) ? 'train' : 'test';
             $allSignals[] = $evaluated;
 
@@ -162,6 +165,7 @@ final class MaBacktestService
                 'trendFilter'     => $trendFilter,
                 'confirmFilter'   => $confirmFilter,
                 'tpModel'         => $tpModel,
+                'maxHoldBars'     => $maxHoldBars,
                 'trainRange'      => [
                     'start' => $candles[$evalStart]['date'] ?? '',
                     'end'   => $candles[min($splitIndex - 1, $totalBars - 1)]['date'] ?? '',

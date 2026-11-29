@@ -174,4 +174,47 @@ final class MaLearningServiceTest extends Unit
             $memDb->close();
         }
     }
+
+    public function testEvaluateForwardOutcomeWaitsPast20BarsUntilMinimalTp1OrSl(): void
+    {
+        // 50 candle: entry di index 5 ($100), SL $94, TP1 $106, TP2 $112.
+        // Harga datar di $100-$103 dari bar 6..39 (melewati bar ke-20!), lalu hit TP1 di bar 40.
+        $candles = [];
+        for ($i = 0; $i < 50; $i++) {
+            $high = ($i === 40) ? 106.5 : 103.0;
+            $candles[] = [
+                'date'   => sprintf('2026-01-%02d', ($i % 28) + 1),
+                'open'   => 100.0,
+                'high'   => $high,
+                'low'    => 99.0,
+                'close'  => 101.0,
+                'volume' => 100000,
+            ];
+        }
+
+        $signal = [
+            'entry_price' => 100.0,
+            'stop_loss'   => 94.0,
+            'target_tp1'  => 106.0,
+            'target_tp2'  => 112.0,
+        ];
+
+        $out = \app\services\BacktestMetricsHelper::evaluateForwardOutcome($candles, 5, $signal, 0.40);
+        $this->assertTrue($out['hit_tp1']);
+        $this->assertFalse($out['is_open']);
+        $this->assertNotSame('TIME_EXIT', $out['exit_reason']);
+        $this->assertGreaterThan(20, $out['holding_bars']);
+        $this->assertGreaterThan(0.0, $out['trade_net_ret']);
+
+        // Sinyal kedua di bar 45 yang belum hit SL ataupun TP1 sampai bar terakhir (bar 49) -> OPEN_POSITION
+        $openOut = \app\services\BacktestMetricsHelper::evaluateForwardOutcome($candles, 45, $signal, 0.40);
+        $this->assertTrue($openOut['is_open']);
+        $this->assertSame('OPEN_POSITION', $openOut['exit_reason']);
+
+        // compileStats hanya menghitung trade yang sudah tuntas (bukan OPEN_POSITION)
+        $stats = \app\services\BacktestMetricsHelper::compileStats([$out, $openOut]);
+        $this->assertSame(1, $stats['total_signals']);
+        $this->assertSame(1, $stats['open_signals']);
+        $this->assertSame(100.0, $stats['tp1_hit_rate']);
+    }
 }

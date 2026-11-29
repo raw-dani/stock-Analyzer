@@ -180,7 +180,7 @@ $trades = $res['recentTrades'] ?? [];
                             ['label' => 'Dalam 3 Candle Berikutnya (+3)', 'key' => 'ret_3d', 'mfeMul' => 0.45, 'maeMul' => 0.55, 'good' => 'Rebound Cepat', 'mid' => 'Konsolidasi'],
                             ['label' => 'Dalam 5 Candle Berikutnya (+5)', 'key' => 'ret_5d', 'mfeMul' => 0.70, 'maeMul' => 0.75, 'good' => 'Momentum Kuat', 'mid' => 'Wajar'],
                             ['label' => 'Dalam 10 Candle Berikutnya (+10)', 'key' => 'ret_10d', 'mfeMul' => 0.90, 'maeMul' => 0.90, 'good' => 'Swing Optimal', 'mid' => 'Evaluasi'],
-                            ['label' => 'Dalam 20 Candle Berikutnya (+20)', 'key' => 'ret_20d', 'mfeMul' => 1.00, 'maeMul' => 1.00, 'good' => 'Trend Continuation', 'mid' => 'Time Exit'],
+                            ['label' => 'Dalam 20 Candle Berikutnya (+20)', 'key' => 'ret_20d', 'mfeMul' => 1.00, 'maeMul' => 1.00, 'good' => 'Trend Continuation', 'mid' => 'Evaluasi Lanjutan'],
                         ];
                         foreach ($horizonRows as $hr):
                             $hStat = $comb[$hr['key']] ?? ['win_rate' => 0, 'avg_net' => 0];
@@ -215,7 +215,7 @@ $trades = $res['recentTrades'] ?? [];
                     <h6 class="mb-0 fw-bold text-dark">
                         <?= \app\helpers\SvgHelper::icon('list-check') ?> Sampel Eksekusi Sinyal MA Historis (20 Terakhir)
                     </h6>
-                    <small class="text-muted">Total teruji: <?= count($trades) ?> trade terakhir</small>
+                    <small class="text-muted">Total teruji: <?= (int) $comb['total_signals'] ?> trade tuntas &bull; Exit: Tunggu Minimal TP1 atau Stop Loss</small>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 small">
@@ -266,8 +266,10 @@ $trades = $res['recentTrades'] ?? [];
                                             <span class="badge bg-success">HIT TP1 (+<?= number_format((float) $t['tp1_gain_pct'], 1) ?>%)</span>
                                         <?php elseif (!empty($t['hit_sl'])): ?>
                                             <span class="badge bg-danger">HIT STOP LOSS</span>
+                                        <?php elseif (($t['exit_reason'] ?? '') === 'OPEN_POSITION' || !empty($t['is_open'])): ?>
+                                            <span class="badge bg-warning text-dark">⏳ MASIH OPEN (Belum TP1/SL)</span>
                                         <?php else: ?>
-                                            <span class="badge bg-secondary">TIME EXIT (20 Bar)</span>
+                                            <span class="badge bg-secondary">TIME EXIT</span>
                                         <?php endif; ?>
                                     </td>
                                     <td><?= (int) $t['holding_bars'] ?> Bar</td>

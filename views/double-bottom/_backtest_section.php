@@ -245,7 +245,7 @@ $trades = $res['recentTrades'] ?? [];
                             <td class="text-success small">+<?= number_format($comb['avg_mfe'], 2) ?>%</td>
                             <td class="text-danger small"><?= number_format($comb['avg_mae'], 2) ?>%</td>
                             <td>
-                                <span class="badge bg-light text-dark border"><?= $comb['ret_20d']['win_rate'] >= 50 ? 'Full Reversal' : 'Time Exit' ?></span>
+                                <span class="badge bg-light text-dark border"><?= $comb['ret_20d']['win_rate'] >= 50 ? 'Full Reversal' : 'Evaluasi Lanjutan' ?></span>
                             </td>
                         </tr>
                     </tbody>
@@ -260,7 +260,7 @@ $trades = $res['recentTrades'] ?? [];
                     <h6 class="mb-0 fw-bold text-dark">
                         <?= \app\helpers\SvgHelper::icon('list-check') ?> Sampel Eksekusi Double Bottom Historis (20 Terakhir)
                     </h6>
-                    <small class="text-muted">Total teruji: <?= count($trades) ?> trade</small>
+                    <small class="text-muted">Total teruji: <?= (int) $comb['total_signals'] ?> trade tuntas &bull; Exit: Tunggu Minimal TP1 atau Stop Loss</small>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 small">
@@ -313,8 +313,10 @@ $trades = $res['recentTrades'] ?? [];
                                             <span class="badge bg-success">HIT TP1 (+<?= number_format((float) ($t['tp1_gain_pct'] ?? 0), 1) ?>%)</span>
                                         <?php elseif (!empty($t['hit_sl'])): ?>
                                             <span class="badge bg-danger">HIT STOP LOSS</span>
+                                        <?php elseif (($t['exit_reason'] ?? '') === 'OPEN_POSITION' || !empty($t['is_open'])): ?>
+                                            <span class="badge bg-warning text-dark">⏳ MASIH OPEN (Belum TP1/SL)</span>
                                         <?php else: ?>
-                                            <span class="badge bg-secondary">TIME EXIT (20 Bar)</span>
+                                            <span class="badge bg-secondary">TIME EXIT</span>
                                         <?php endif; ?>
                                     </td>
                                     <td><?= $t['holding_bars'] ?? 1 ?> Bar</td>

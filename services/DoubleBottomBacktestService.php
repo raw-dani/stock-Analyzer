@@ -81,6 +81,7 @@ final class DoubleBottomBacktestService
         $trailingSl = (bool) ($options['trailingSl'] ?? true);
         $minRr = (float) ($options['minRr'] ?? 1.20);
         $maxBreakoutZone = (float) ($options['maxBreakoutZone'] ?? 3.5);
+        $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
 
         // 1. Ambil Candle Berurutan Kronologis (ASC) melalui DoubleBottomService (termasuk session-aware intraday)
         [$candles, $approx] = $this->dbService->getAnalysisCandles((int) $stock->id, $timeframe, $lookbackCandles);
@@ -144,8 +145,14 @@ final class DoubleBottomBacktestService
                 continue;
             }
 
-            // Evaluasi Forward Outcome (t+1 s/d t+20) dengan trailing stop breakeven
-            $evaluated = $this->evaluateForwardOutcome($candles, $i, $pattern, $totalCostPct, $trailingSl);
+            // Evaluasi Forward Outcome (secara default menunggu hingga SL atau minimal TP1)
+            $evaluated = BacktestMetricsHelper::evaluateForwardOutcome($candles, $i, $pattern, $totalCostPct, [
+                'maxHoldBars'   => $maxHoldBars,
+                'slMode'        => 'trailing_pattern',
+                'trailingSl'    => $trailingSl,
+                'necklinePrice' => (float) ($pattern['neckline_price'] ?? $pattern['entry_price']),
+                'patternHeight' => (float) ($pattern['pattern_height'] ?? 0.0),
+            ]);
             $evaluated['split_type'] = ($i < $splitIndex) ? 'train' : 'test';
             $allSignals[] = $evaluated;
 
@@ -159,9 +166,9 @@ final class DoubleBottomBacktestService
         $trainSignals = array_values(array_filter($allSignals, fn ($s) => $s['split_type'] === 'train'));
         $testSignals = array_values(array_filter($allSignals, fn ($s) => $s['split_type'] === 'test'));
 
-        $trainStats = $this->compileStats($trainSignals, $totalCostPct);
-        $testStats = $this->compileStats($testSignals, $totalCostPct);
-        $combinedStats = $this->compileStats($allSignals, $totalCostPct);
+        $trainStats = BacktestMetricsHelper::compileStats($trainSignals);
+        $testStats = BacktestMetricsHelper::compileStats($testSignals);
+        $combinedStats = BacktestMetricsHelper::compileStats($allSignals);
 
         return [
             'success' => true,
@@ -184,6 +191,7 @@ final class DoubleBottomBacktestService
                 'trailingSl' => $trailingSl,
                 'minRr' => $minRr,
                 'maxBreakoutZone' => $maxBreakoutZone,
+                'maxHoldBars' => $maxHoldBars,
                 'trainRange' => [
                     'start' => $candles[$startBar]['date'] ?? '',
                     'end' => $candles[min($splitIndex - 1, $totalBars - 1)]['date'] ?? '',
@@ -353,232 +361,6 @@ final class DoubleBottomBacktestService
             'tp2_gain_pct' => round((($tp2 - $entryPrice) / max($entryPrice, 0.01)) * 100, 2),
             'signal_name' => $signalName,
             'badge_class' => $badgeClass,
-        ];
-    }
-
-    /**
-     * Evaluasi forward outcome (t+1 s/d t+20) dengan trailing stop breakeven.
-     */
-    private function evaluateForwardOutcome(
-        array $candles,
-        int $signalIdx,
-        array $pattern,
-        float $totalCostPct,
-        bool $trailingSl
-    ): array {
-        $totalBars = count($candles);
-        $entryPrice = $pattern['entry_price'];
-        $stopLoss   = $pattern['stop_loss'];
-        $tp1        = $pattern['target_tp1'];
-        $tp2        = $pattern['target_tp2'];
-
-        $horizons = [3, 5, 10, 20];
-        $forwardReturns = [];
-        $netReturns = [];
-        $isPositive = [];
-
-        foreach ($horizons as $h) {
-            $targetIdx = $signalIdx + $h;
-            if ($targetIdx < $totalBars) {
-                $fClose = (float) $candles[$targetIdx]['close'];
-                $ret = round((($fClose - $entryPrice) / $entryPrice) * 100, 2);
-                $netRet = round($ret - $totalCostPct, 2);
-                $forwardReturns["ret_{$h}d"] = $ret;
-                $netReturns["net_{$h}d"] = $netRet;
-                $isPositive["win_{$h}d"] = ($netRet > 0);
-            } else {
-                $forwardReturns["ret_{$h}d"] = null;
-                $netReturns["net_{$h}d"] = null;
-                $isPositive["win_{$h}d"] = null;
-            }
-        }
-
-        // MAE & MFE
-        $maxForward = min($totalBars - 1, $signalIdx + 20);
-        $minLowForward = $entryPrice;
-        $maxHighForward = $entryPrice;
-        $hitTp1 = false;
-        $hitTp2 = false;
-        $hitSl = false;
-        $exitPrice = $entryPrice;
-        $exitReason = 'TIME_EXIT';
-        $exitBar = $maxForward;
-
-        for ($j = $signalIdx + 1; $j <= $maxForward; $j++) {
-            $cHigh = (float) $candles[$j]['high'];
-            $cLow  = (float) $candles[$j]['low'];
-
-            $minLowForward = min($minLowForward, $cLow);
-            $maxHighForward = max($maxHighForward, $cHigh);
-
-            // 1. Belum hit TP1: Evaluasi Stop Loss dasar
-            if (!$hitTp1) {
-                if ($cLow <= $stopLoss) {
-                    $hitSl = true;
-                    $exitPrice = $stopLoss;
-                    $exitReason = 'STOP_LOSS';
-                    $exitBar = $j;
-                    break;
-                }
-                // Cek pencapaian TP1
-                if ($cHigh >= $tp1) {
-                    $hitTp1 = true;
-                    $exitPrice = $tp1;
-                    $exitReason = 'TAKE_PROFIT_1';
-                    $exitBar = $j;
-                    if ($trailingSl) {
-                        // Kunci 50% profit. Geser SL sisa posisi ke level aman (Neckline atau Breakeven)
-                        // agar tidak langsung tertutup oleh ekor candle / noise intraday
-                        $necklineRef = (float) ($pattern['neckline_price'] ?? $entryPrice);
-                        $stopLoss = max(round($necklineRef * 0.995, 2), round($entryPrice * 0.995, 2));
-                    }
-                }
-            } else {
-                // 2. Sudah hit TP1: Evaluasi SL trailing yang aktif saat bar ini dibuka (anti-lookahead intrabar)
-                if ($cLow <= $stopLoss && $trailingSl) {
-                    // 50% dieksekusi di TP1, 50% di trailing stop
-                    $exitPrice = round(($tp1 + $stopLoss) / 2, 2);
-                    $exitReason = 'TP1_TRAILING_BEP';
-                    $exitBar = $j;
-                    break;
-                }
-                // Cek pencapaian TP2 (Full Projection)
-                if ($cHigh >= $tp2) {
-                    $hitTp2 = true;
-                    // Rata-rata 50% di TP1 dan 50% di TP2
-                    $exitPrice = round(($tp1 + $tp2) / 2, 2);
-                    $exitReason = 'TAKE_PROFIT_2';
-                    $exitBar = $j;
-                    break;
-                }
-                if ($trailingSl) {
-                    // Naikkan trailing stop bertahap untuk melindungi bar berikutnya
-                    $trailingLevel = round($cHigh - ($pattern['pattern_height'] * 0.40), 2);
-                    if ($trailingLevel > $stopLoss) {
-                        $stopLoss = $trailingLevel;
-                    }
-                }
-            }
-        }
-
-        // Jika sampai 20 bar belum kena SL maupun TP2
-        if (!$hitSl && !$hitTp2 && $exitReason !== 'TP1_TRAILING_BEP') {
-            $finalClose = (float) $candles[$maxForward]['close'];
-            if ($hitTp1) {
-                // 50% di TP1, 50% di harga penutupan bar ke-20
-                $exitPrice = round(($tp1 + $finalClose) / 2, 2);
-                $exitReason = 'TAKE_PROFIT_1';
-            } else {
-                // Murni time exit pada harga aktual bar ke-20 (bukan harga 0%)
-                $exitPrice = $finalClose;
-                $exitReason = 'TIME_EXIT';
-            }
-            $exitBar = $maxForward;
-        }
-
-        $tradeGrossRet = round((($exitPrice - $entryPrice) / $entryPrice) * 100, 2);
-        $tradeNetRet = round($tradeGrossRet - $totalCostPct, 2);
-
-        $maePct = round((($minLowForward - $entryPrice) / $entryPrice) * 100, 2);
-        $mfePct = round((($maxHighForward - $entryPrice) / $entryPrice) * 100, 2);
-
-        return array_merge($pattern, [
-            'forward_returns' => $forwardReturns,
-            'net_returns'     => $netReturns,
-            'is_positive'     => $isPositive,
-            'mae_pct'         => $maePct,
-            'mfe_pct'         => $mfePct,
-            'hit_tp1'         => $hitTp1,
-            'hit_tp2'         => $hitTp2,
-            'hit_sl'          => $hitSl,
-            'exit_price'      => $exitPrice,
-            'exit_reason'     => $exitReason,
-            'holding_bars'    => max(1, $exitBar - $signalIdx),
-            'trade_gross_ret' => $tradeGrossRet,
-            'trade_net_ret'   => $tradeNetRet,
-            'is_winner'       => ($tradeNetRet > 0),
-        ]);
-    }
-
-    /**
-     * Hitung ringkasan statistik.
-     */
-    private function compileStats(array $signals, float $costPct): array
-    {
-        $count = count($signals);
-        if ($count === 0) {
-            return [
-                'total_signals' => 0,
-                'win_rate' => 0.0,
-                'tp1_hit_rate' => 0.0,
-                'tp2_hit_rate' => 0.0,
-                'sl_hit_rate' => 0.0,
-                'avg_net_return' => 0.0,
-                'total_net_return' => 0.0,
-                'profit_factor' => 0.0,
-                'avg_mfe' => 0.0,
-                'avg_mae' => 0.0,
-                'ret_3d' => ['win_rate' => 0.0, 'avg_net' => 0.0],
-                'ret_5d' => ['win_rate' => 0.0, 'avg_net' => 0.0],
-                'ret_10d' => ['win_rate' => 0.0, 'avg_net' => 0.0],
-                'ret_20d' => ['win_rate' => 0.0, 'avg_net' => 0.0],
-            ];
-        }
-
-        $wins = count(array_filter($signals, fn ($s) => !empty($s['is_winner'])));
-        $tp1Hits = count(array_filter($signals, fn ($s) => !empty($s['hit_tp1'])));
-        $tp2Hits = count(array_filter($signals, fn ($s) => !empty($s['hit_tp2'])));
-        $slHits = count(array_filter($signals, fn ($s) => !empty($s['hit_sl'])));
-
-        $netReturns = array_column($signals, 'trade_net_ret');
-        $sumNet = array_sum($netReturns);
-        $avgNet = round($sumNet / $count, 2);
-
-        $grossGains = array_filter($netReturns, fn ($v) => $v > 0);
-        $grossLosses = array_map(fn ($v) => abs($v), array_filter($netReturns, fn ($v) => $v < 0));
-        $sumGains = array_sum($grossGains);
-        $sumLosses = array_sum($grossLosses);
-        $profitFactor = $sumLosses > 0 ? round($sumGains / $sumLosses, 2) : ($sumGains > 0 ? 99.9 : 1.0);
-
-        $avgMfe = round(array_sum(array_column($signals, 'mfe_pct')) / $count, 2);
-        $avgMae = round(array_sum(array_column($signals, 'mae_pct')) / $count, 2);
-
-        $horizonStats = [];
-        foreach ([3, 5, 10, 20] as $h) {
-            $validRets = [];
-            $hWins = 0;
-            foreach ($signals as $s) {
-                $net = $s['net_returns']["net_{$h}d"] ?? null;
-                if ($net !== null) {
-                    $validRets[] = (float) $net;
-                    if ($net > 0) {
-                        $hWins++;
-                    }
-                }
-            }
-            $vCount = count($validRets);
-            $horizonStats["ret_{$h}d"] = [
-                'win_rate' => $vCount > 0 ? round(($hWins / $vCount) * 100, 1) : 0.0,
-                'avg_net' => $vCount > 0 ? round(array_sum($validRets) / $vCount, 2) : 0.0,
-                'count' => $vCount,
-            ];
-        }
-
-        return [
-            'total_signals' => $count,
-            'win_rate' => round(($wins / $count) * 100, 1),
-            'tp1_hit_rate' => round(($tp1Hits / $count) * 100, 1),
-            'tp2_hit_rate' => round(($tp2Hits / $count) * 100, 1),
-            'sl_hit_rate' => round(($slHits / $count) * 100, 1),
-            'avg_net_return' => $avgNet,
-            'total_net_return' => round($sumNet, 2),
-            'profit_factor' => $profitFactor,
-            'avg_mfe' => $avgMfe,
-            'avg_mae' => $avgMae,
-            'ret_3d' => $horizonStats['ret_3d'],
-            'ret_5d' => $horizonStats['ret_5d'],
-            'ret_10d' => $horizonStats['ret_10d'],
-            'ret_20d' => $horizonStats['ret_20d'],
         ];
     }
 }

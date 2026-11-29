@@ -56,6 +56,7 @@ final class RsiBacktestService
         $trendFilter = (bool) ($options['trendFilter'] ?? false);
         $candleConfirmation = (bool) ($options['candleConfirmation'] ?? false);
         $tpModel = (string) ($options['tpModel'] ?? ($timeframe === self::TIMEFRAME_1D ? 'standard' : 'adaptive'));
+        $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
 
         // 1. Ambil Candle Berurutan Kronologis (ASC) melalui RsiDoubleBottomService (session-aware & noise-filtered)
         if (!empty($options['candles']) && is_array($options['candles'])) {
@@ -93,8 +94,10 @@ final class RsiBacktestService
                 continue;
             }
 
-            // Evaluasi Forward Outcome (t+1 s/d t+20) dengan trailing BEP saat TP1 tercapai
-            $evaluated = BacktestMetricsHelper::evaluateForwardOutcome($candles, $i, $signal, $totalCostPct);
+            // Evaluasi Forward Outcome (secara default menunggu hingga SL atau minimal TP1)
+            $evaluated = BacktestMetricsHelper::evaluateForwardOutcome($candles, $i, $signal, $totalCostPct, [
+                'maxHoldBars' => $maxHoldBars,
+            ]);
             $evaluated['split_type'] = ($i < $splitIndex) ? 'train' : 'test';
             $allSignals[] = $evaluated;
 
@@ -128,6 +131,7 @@ final class RsiBacktestService
                 'trendFilter' => $trendFilter,
                 'candleConfirmation' => $candleConfirmation,
                 'tpModel' => $tpModel,
+                'maxHoldBars' => $maxHoldBars,
                 'trainRange' => [
                     'start' => $candles[$startBar]['date'] ?? '',
                     'end' => $candles[min($splitIndex - 1, $totalBars - 1)]['date'] ?? '',

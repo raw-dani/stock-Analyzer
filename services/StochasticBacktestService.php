@@ -56,6 +56,7 @@ final class StochasticBacktestService
         $trendFilter = (bool) ($options['trendFilter'] ?? false);
         $candleConfirmation = (bool) ($options['candleConfirmation'] ?? false);
         $tpModel = (string) ($options['tpModel'] ?? ($timeframe === self::TIMEFRAME_1D ? 'standard' : 'adaptive'));
+        $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
 
         // 1. Ambil Candle Berurutan Kronologis (ASC)
         $candles = $this->loadAscCandles((int) $stock->id, $timeframe, $lookbackCandles);
@@ -82,6 +83,7 @@ final class StochasticBacktestService
             'trendFilter' => $trendFilter,
             'candleConfirmation' => $candleConfirmation,
             'tpModel' => $tpModel,
+            'maxHoldBars' => $maxHoldBars,
         ]);
     }
 
@@ -103,6 +105,7 @@ final class StochasticBacktestService
         $trendFilter = (bool) ($options['trendFilter'] ?? true);
         $candleConfirmation = (bool) ($options['candleConfirmation'] ?? true);
         $tpModel = (string) ($options['tpModel'] ?? ($timeframe === self::TIMEFRAME_1D ? 'standard' : 'adaptive'));
+        $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
 
         $candles = $this->loadAscCandles((int) $stock->id, $timeframe, $lookbackCandles);
         $totalBars = count($candles);
@@ -147,6 +150,7 @@ final class StochasticBacktestService
                         'trendFilter' => $trendFilter,
                         'candleConfirmation' => $candleConfirmation,
                         'tpModel' => $tpModel,
+                        'maxHoldBars' => $maxHoldBars,
                     ]);
 
                     if (empty($res['success'])) {
@@ -232,6 +236,7 @@ final class StochasticBacktestService
         $trendFilter = (bool) $cfg['trendFilter'];
         $candleConfirmation = (bool) $cfg['candleConfirmation'];
         $tpModel = (string) $cfg['tpModel'];
+        $maxHoldBars = max(0, (int) ($cfg['maxHoldBars'] ?? 0));
 
         $totalBars = count($candles);
 
@@ -273,8 +278,10 @@ final class StochasticBacktestService
                 continue;
             }
 
-            // Evaluasi Forward Outcome (t+1 s/d t+20)
-            $evaluated = $this->evaluateForwardOutcome($candles, $i, $signal, $totalCostPct, $tpModel);
+            // Evaluasi Forward Outcome (secara default menunggu sampai minimal TP1 atau SL)
+            $evaluated = BacktestMetricsHelper::evaluateForwardOutcome($candles, $i, $signal, $totalCostPct, [
+                'maxHoldBars' => $maxHoldBars,
+            ]);
             $evaluated['split_type'] = ($i < $splitIndex) ? 'train' : 'test';
             $allSignals[] = $evaluated;
 
@@ -286,9 +293,9 @@ final class StochasticBacktestService
         $trainSignals = array_values(array_filter($allSignals, fn ($s) => $s['split_type'] === 'train'));
         $testSignals = array_values(array_filter($allSignals, fn ($s) => $s['split_type'] === 'test'));
 
-        $trainStats = $this->compileStats($trainSignals, $totalCostPct);
-        $testStats = $this->compileStats($testSignals, $totalCostPct);
-        $combinedStats = $this->compileStats($allSignals, $totalCostPct);
+        $trainStats = BacktestMetricsHelper::compileStats($trainSignals);
+        $testStats = BacktestMetricsHelper::compileStats($testSignals);
+        $combinedStats = BacktestMetricsHelper::compileStats($allSignals);
 
         return [
             'success' => true,
@@ -308,6 +315,7 @@ final class StochasticBacktestService
                 'trendFilter' => $trendFilter,
                 'candleConfirmation' => $candleConfirmation,
                 'tpModel' => $tpModel,
+                'maxHoldBars' => $maxHoldBars,
                 'trainRange' => [
                     'start' => $candles[$startBar]['date'] ?? '',
                     'end' => $candles[min($splitIndex - 1, $totalBars - 1)]['date'] ?? '',
@@ -478,203 +486,6 @@ final class StochasticBacktestService
             'signal_type' => $signalType,
             'signal_name' => $signalName,
             'badge_class' => $badgeClass,
-        ];
-    }
-
-    /**
-     * Evaluasi performa masa depan (forward outcome) t+1 s/d t+20.
-     */
-    private function evaluateForwardOutcome(
-        array $candles,
-        int $signalIdx,
-        array $signal,
-        float $totalCostPct,
-        string $tpModel = 'adaptive'
-    ): array {
-        $totalBars = count($candles);
-        $entryPrice = $signal['entry_price'];
-        $stopLoss = $signal['stop_loss'];
-        $tp1 = $signal['target_tp1'];
-        $tp2 = $signal['target_tp2'];
-
-        $horizons = [3, 5, 10, 20];
-        $forwardReturns = [];
-        $netReturns = [];
-        $isPositive = [];
-
-        foreach ($horizons as $h) {
-            $targetIdx = $signalIdx + $h;
-            if ($targetIdx < $totalBars) {
-                $fClose = (float) $candles[$targetIdx]['close'];
-                $ret = round((($fClose - $entryPrice) / $entryPrice) * 100, 2);
-                $netRet = round($ret - $totalCostPct, 2);
-                $forwardReturns["ret_{$h}d"] = $ret;
-                $netReturns["net_{$h}d"] = $netRet;
-                $isPositive["win_{$h}d"] = ($netRet > 0);
-            } else {
-                $forwardReturns["ret_{$h}d"] = null;
-                $netReturns["net_{$h}d"] = null;
-                $isPositive["win_{$h}d"] = null;
-            }
-        }
-
-        // MAE & MFE
-        $maxForward = min($totalBars - 1, $signalIdx + 20);
-        $minLowForward = $entryPrice;
-        $maxHighForward = $entryPrice;
-        $hitTp1 = false;
-        $hitTp2 = false;
-        $hitSl = false;
-        $exitPrice = (float) ($candles[$maxForward]['close'] ?? $entryPrice);
-        $exitReason = 'TIME_EXIT';
-        $exitBar = $maxForward;
-
-        for ($j = $signalIdx + 1; $j <= $maxForward; $j++) {
-            $cHigh = (float) $candles[$j]['high'];
-            $cLow = (float) $candles[$j]['low'];
-
-            $minLowForward = min($minLowForward, $cLow);
-            $maxHighForward = max($maxHighForward, $cHigh);
-
-            $activeSl = $hitTp1 ? $entryPrice : $stopLoss;
-
-            if ($cLow <= $activeSl) {
-                if ($hitTp1) {
-                    $exitPrice = ($tp1 + $entryPrice) / 2.0;
-                    $exitReason = 'TP1_PARTIAL_BEP';
-                } else {
-                    $hitSl = true;
-                    $exitPrice = $stopLoss;
-                    $exitReason = 'STOP_LOSS';
-                }
-                $exitBar = $j;
-                break;
-            }
-
-            if ($cHigh >= $tp1 && !$hitTp1) {
-                $hitTp1 = true;
-                $exitReason = 'TAKE_PROFIT_1';
-                $exitBar = $j;
-            }
-
-            if ($cHigh >= $tp2 && !$hitTp2) {
-                $hitTp2 = true;
-                $exitPrice = ($tp1 + $tp2) / 2.0;
-                $exitReason = 'TAKE_PROFIT_2';
-                $exitBar = $j;
-                break;
-            }
-        }
-
-        if ($exitReason === 'TAKE_PROFIT_1') {
-            $finalClose = (float) ($candles[$maxForward]['close'] ?? $tp1);
-            $exitPrice = ($tp1 + $finalClose) / 2.0;
-        } elseif ($exitReason === 'TIME_EXIT') {
-            $exitPrice = (float) ($candles[$maxForward]['close'] ?? $entryPrice);
-        }
-
-        $tradeGrossRet = round((($exitPrice - $entryPrice) / $entryPrice) * 100, 2);
-        $tradeNetRet = round($tradeGrossRet - $totalCostPct, 2);
-
-        $maePct = round((($minLowForward - $entryPrice) / $entryPrice) * 100, 2);
-        $mfePct = round((($maxHighForward - $entryPrice) / $entryPrice) * 100, 2);
-
-        return array_merge($signal, [
-            'forward_returns' => $forwardReturns,
-            'net_returns' => $netReturns,
-            'is_positive' => $isPositive,
-            'mae_pct' => $maePct,
-            'mfe_pct' => $mfePct,
-            'hit_tp1' => $hitTp1,
-            'hit_tp2' => $hitTp2,
-            'hit_sl' => $hitSl,
-            'exit_price' => $exitPrice,
-            'exit_reason' => $exitReason,
-            'holding_bars' => max(1, $exitBar - $signalIdx),
-            'trade_gross_ret' => $tradeGrossRet,
-            'trade_net_ret' => $tradeNetRet,
-            'is_winner' => ($tradeNetRet > 0),
-        ]);
-    }
-
-    /**
-     * Hitung ringkasan statistik dari kumpulan trade sinyal.
-     */
-    private function compileStats(array $signals, float $costPct): array
-    {
-        $count = count($signals);
-        if ($count === 0) {
-            return [
-                'total_signals' => 0,
-                'win_rate' => 0.0,
-                'tp1_hit_rate' => 0.0,
-                'tp2_hit_rate' => 0.0,
-                'sl_hit_rate' => 0.0,
-                'avg_net_return' => 0.0,
-                'total_net_return' => 0.0,
-                'profit_factor' => 0.0,
-                'avg_mfe' => 0.0,
-                'avg_mae' => 0.0,
-                'ret_3d' => ['win_rate' => 0.0, 'avg_net' => 0.0],
-                'ret_5d' => ['win_rate' => 0.0, 'avg_net' => 0.0],
-                'ret_10d' => ['win_rate' => 0.0, 'avg_net' => 0.0],
-                'ret_20d' => ['win_rate' => 0.0, 'avg_net' => 0.0],
-            ];
-        }
-
-        $wins = count(array_filter($signals, fn ($s) => !empty($s['is_winner'])));
-        $tp1Hits = count(array_filter($signals, fn ($s) => !empty($s['hit_tp1'])));
-        $tp2Hits = count(array_filter($signals, fn ($s) => !empty($s['hit_tp2'])));
-        $slHits = count(array_filter($signals, fn ($s) => !empty($s['hit_sl'])));
-
-        $netReturns = array_column($signals, 'trade_net_ret');
-        $sumNet = array_sum($netReturns);
-        $avgNet = round($sumNet / $count, 2);
-
-        $grossGains = array_filter($netReturns, fn ($v) => $v > 0);
-        $grossLosses = array_map(fn ($v) => abs($v), array_filter($netReturns, fn ($v) => $v < 0));
-        $sumGains = array_sum($grossGains);
-        $sumLosses = array_sum($grossLosses);
-        $profitFactor = $sumLosses > 0 ? round($sumGains / $sumLosses, 2) : ($sumGains > 0 ? 99.9 : 1.0);
-
-        $avgMfe = round(array_sum(array_column($signals, 'mfe_pct')) / $count, 2);
-        $avgMae = round(array_sum(array_column($signals, 'mae_pct')) / $count, 2);
-
-        $horizonStats = [];
-        foreach ([3, 5, 10, 20] as $h) {
-            $validRets = [];
-            $hWins = 0;
-            foreach ($signals as $s) {
-                $net = $s['net_returns']["net_{$h}d"] ?? null;
-                if ($net !== null) {
-                    $validRets[] = (float) $net;
-                    if ($net > 0) {
-                        $hWins++;
-                    }
-                }
-            }
-            $vCount = count($validRets);
-            $horizonStats["ret_{$h}d"] = [
-                'win_rate' => $vCount > 0 ? round(($hWins / $vCount) * 100, 1) : 0.0,
-                'avg_net' => $vCount > 0 ? round(array_sum($validRets) / $vCount, 2) : 0.0,
-            ];
-        }
-
-        return [
-            'total_signals' => $count,
-            'win_rate' => round(($wins / $count) * 100, 1),
-            'tp1_hit_rate' => round(($tp1Hits / $count) * 100, 1),
-            'tp2_hit_rate' => round(($tp2Hits / $count) * 100, 1),
-            'sl_hit_rate' => round(($slHits / $count) * 100, 1),
-            'avg_net_return' => $avgNet,
-            'total_net_return' => round($sumNet, 2),
-            'profit_factor' => $profitFactor,
-            'avg_mfe' => $avgMfe,
-            'avg_mae' => $avgMae,
-            'ret_3d' => $horizonStats['ret_3d'],
-            'ret_5d' => $horizonStats['ret_5d'],
-            'ret_10d' => $horizonStats['ret_10d'],
-            'ret_20d' => $horizonStats['ret_20d'],
         ];
     }
 
