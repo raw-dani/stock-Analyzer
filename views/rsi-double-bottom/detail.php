@@ -24,6 +24,17 @@ ChartAsset::register($this);
 $statusFilter = $statusFilter ?? 'all';
 $sortBy = $sortBy ?? 'confidence';
 $runBacktest = $runBacktest ?? false;
+$btLookback = (int) ($btLookback ?? Yii::$app->request->get('btLookback', 300));
+$btTpModel = (string) ($btTpModel ?? Yii::$app->request->get('btTpModel', $timeframe === 24 ? 'standard' : 'adaptive'));
+$btTrendFilter = (bool) ($btTrendFilter ?? Yii::$app->request->get('btTrendFilter', 1));
+$btCandleConfirm = (bool) ($btCandleConfirm ?? Yii::$app->request->get('btCandleConfirm', 1));
+$learnMode = (string) ($learnMode ?? Yii::$app->request->get('learnMode', 'quick'));
+$bestLearned = $bestLearned ?? null;
+$autoAppliedLearned = $autoAppliedLearned ?? false;
+$recordedProfile = $recordedProfile ?? null;
+$leaderboard = $leaderboard ?? [];
+$byPeriod = $byPeriod ?? [];
+$crossTfSummary = $crossTfSummary ?? [];
 
 $this->title = 'RSI Strategy & Signal - ' . $stock->symbol;
 $this->params['breadcrumbs'][] = [
@@ -75,10 +86,6 @@ $ma50Series = $pattern['ma50_series'] ?? [];
                         'timeframe' => $tfVal,
                         'statusFilter' => $statusFilter,
                         'sortBy' => $sortBy,
-                        'rsiPeriod' => $rsiPeriod,
-                        'lookback' => $lookback,
-                        'tolerance' => $tolerance,
-                        'maxRsi' => $maxRsi,
                     ],
                     [
                         'class' => 'btn btn-sm ' . ($timeframe === $tfVal ? 'btn-primary active fw-bold' : 'btn-outline-secondary bg-white'),
@@ -141,8 +148,20 @@ $ma50Series = $pattern['ma50_series'] ?? [];
 
 <!-- Parameter Tuning & Backtest Form -->
 <div class="card border-0 shadow-sm mb-4" id="backtest-form-box">
-    <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
-        <strong class="small text-secondary"><?= \app\helpers\SvgHelper::icon('sliders') ?> Parameter Analisis &amp; Pengujian Historis</strong>
+    <div class="card-header bg-light py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <strong class="small text-secondary"><?= \app\helpers\SvgHelper::icon('sliders') ?> Parameter Analisis &amp; Pengujian Historis</strong>
+            <?php if ($autoAppliedLearned && $bestLearned !== null): ?>
+                <span class="badge bg-success-subtle text-success border border-success">
+                    ✨ Setup Optimal Terpelajari Diterapkan: RSI(<?= (int) $bestLearned->rsi_period ?>) • Kepastian <?= number_format((float) $bestLearned->certainty_score, 0) ?>%
+                </span>
+                <?= Html::a(
+                    'Reset ke Default (RSI 14)',
+                    ['/rsi-double-bottom/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'useDefault' => 1],
+                    ['class' => 'small text-decoration-none text-muted']
+                ) ?>
+            <?php endif; ?>
+        </div>
         <span class="badge bg-light text-muted border">Saham: <?= Html::encode($stock->symbol) ?></span>
     </div>
     <div class="card-body p-3">
@@ -164,7 +183,7 @@ $ma50Series = $pattern['ma50_series'] ?? [];
             </div>
             <div class="col-md-2 col-6">
                 <label class="form-label small fw-bold">Histori Backtest</label>
-                <?= Html::dropDownList('btLookback', Yii::$app->request->get('btLookback', 300), [
+                <?= Html::dropDownList('btLookback', $btLookback, [
                     150 => '150 Bar',
                     300 => '300 Bar (Rekomendasi)',
                     500 => '500 Bar',
@@ -172,15 +191,22 @@ $ma50Series = $pattern['ma50_series'] ?? [];
             </div>
             <div class="col-md-2 col-6">
                 <label class="form-label small fw-bold">Target Profit Model</label>
-                <?= Html::dropDownList('btTpModel', Yii::$app->request->get('btTpModel', $timeframe === 24 ? 'standard' : 'adaptive'), [
-                    'adaptive' => 'Adaptive (1.2R + BEP)',
-                    'standard' => 'Standard (1.8R)',
+                <?= Html::dropDownList('btTpModel', $btTpModel, [
+                    'adaptive' => 'Adaptive (1.4R / 2.5R + BEP)',
+                    'standard' => 'Standard (1.8R / 3.0R)',
                 ], ['class' => 'form-select form-select-sm']) ?>
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label small fw-bold">Mode Auto-Learning</label>
+                <?= Html::dropDownList('learnMode', $learnMode, [
+                    'quick' => 'Cepat (14 RSI Period)',
+                    'deep'  => 'Mendalam (5-25 Multi-Horizon)',
+                ], ['class' => 'form-select form-select-sm border-warning']) ?>
             </div>
             <div class="col-md-2 col-6">
                 <label class="form-label small fw-bold">Filter Proteksi</label>
                 <div class="form-check form-switch pt-1">
-                    <?= Html::checkbox('btTrendFilter', (bool) Yii::$app->request->get('btTrendFilter', 1), [
+                    <?= Html::checkbox('btTrendFilter', $btTrendFilter, [
                         'class' => 'form-check-input',
                         'id' => 'btTrendFilterCheck',
                         'value' => '1',
@@ -192,7 +218,7 @@ $ma50Series = $pattern['ma50_series'] ?? [];
             <div class="col-md-2 col-6">
                 <label class="form-label small fw-bold">Konfirmasi Candle</label>
                 <div class="form-check form-switch pt-1">
-                    <?= Html::checkbox('btCandleConfirm', (bool) Yii::$app->request->get('btCandleConfirm', 1), [
+                    <?= Html::checkbox('btCandleConfirm', $btCandleConfirm, [
                         'class' => 'form-check-input',
                         'id' => 'btCandleConfirmCheck',
                         'value' => '1',
@@ -201,22 +227,43 @@ $ma50Series = $pattern['ma50_series'] ?? [];
                     <label class="form-check-label small" for="btCandleConfirmCheck">Bullish Bar</label>
                 </div>
             </div>
-            <div class="col-md-4 col-12 d-flex gap-2">
-                <?= Html::submitButton(\app\helpers\SvgHelper::icon('arrow-repeat') . ' Analisis', ['class' => 'btn btn-sm btn-primary flex-grow-1 shadow-sm']) ?>
+            <div class="col-md-8 col-12 d-flex flex-wrap gap-2">
+                <?= Html::submitButton(\app\helpers\SvgHelper::icon('arrow-repeat') . ' Analisis', ['class' => 'btn btn-sm btn-primary shadow-sm px-3']) ?>
                 <?= Html::submitButton(\app\helpers\SvgHelper::icon('graph-up-arrow') . ' Jalankan Backtest', [
-                    'name' => 'backtest', 
-                    'value' => '1', 
-                    'class' => 'btn btn-sm btn-success fw-bold flex-grow-1 shadow-sm'
+                    'name' => 'backtest',
+                    'value' => '1',
+                    'class' => 'btn btn-sm btn-success fw-bold shadow-sm px-3',
+                ]) ?>
+                <?= Html::submitButton(\app\helpers\SvgHelper::icon('cpu') . ' Auto Learning Setup Terbaik', [
+                    'name' => 'learn',
+                    'value' => '1',
+                    'class' => 'btn btn-sm btn-warning text-dark fw-bold shadow-sm flex-grow-1',
+                    'title' => 'Cari otomatis kombinasi RSI Period, TP Model, dan Filter paling menguntungkan untuk saham & timeframe ini',
                 ]) ?>
             </div>
         <?= Html::endForm() ?>
     </div>
 </div>
 
+<!-- Panel RSI Adaptive Learning & Leaderboard -->
+<?= $this->render('_learning_section', [
+    'stock'              => $stock,
+    'timeframe'          => $timeframe,
+    'timeframes'         => $timeframes,
+    'bestLearned'        => $bestLearned,
+    'leaderboard'        => $leaderboard,
+    'byPeriod'           => $byPeriod,
+    'crossTfSummary'     => $crossTfSummary,
+    'btLookback'         => $btLookback,
+    'autoAppliedLearned' => $autoAppliedLearned,
+    'rsiPeriod'          => $rsiPeriod,
+]) ?>
+
 <?php if ($runBacktest && !empty($backtestResult)): ?>
     <?= $this->render('_backtest_section', [
-        'backtestResult' => $backtestResult,
-        'stock' => $stock,
+        'backtestResult'  => $backtestResult,
+        'stock'           => $stock,
+        'recordedProfile' => $recordedProfile,
     ]) ?>
 <?php endif; ?>
 

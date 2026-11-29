@@ -45,7 +45,8 @@ final class RsiDoubleBottomService
         float $maxRsi = 40.0,
         int $minSeparation = 5,
         int $maxSeparation = 30,
-        float $necklineMin = 2.0
+        float $necklineMin = 2.0,
+        array $periodOverrides = []
     ): array {
         @ini_set('max_execution_time', '300');
         @set_time_limit(300);
@@ -59,8 +60,10 @@ final class RsiDoubleBottomService
         \Yii::info('RSI Scanner: ' . count($stocks) . " stocks tf={$timeframe}", 'app\services\rsidoublebottom');
 
         foreach ($stocks as $stock) {
+            $stockPeriod = isset($periodOverrides[(int) $stock->id]) ? (int) $periodOverrides[(int) $stock->id] : $period;
+            $stockPeriod = max(self::MIN_RSI_PERIOD, min(self::MAX_RSI_PERIOD, $stockPeriod));
             try {
-                $p = $this->detectPattern($stock->id, $timeframe, $lookback, $tol, $period, $maxRsi, $minSeparation, $maxSeparation, $necklineMin);
+                $p = $this->detectPattern($stock->id, $timeframe, $lookback, $tol, $stockPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin);
             } catch (\Throwable $e) {
                 \Yii::warning("RSI scan failed {$stock->symbol}: " . $e->getMessage(), 'app\services\rsidoublebottom');
                 continue;
@@ -70,6 +73,7 @@ final class RsiDoubleBottomService
                 $p['symbol'] = $stock->symbol;
                 $p['stock_name'] = $stock->name;
                 $p['sector'] = $stock->sector;
+                $p['used_learned_period'] = isset($periodOverrides[(int) $stock->id]);
                 $results[] = $p;
             }
         }
@@ -124,6 +128,7 @@ final class RsiDoubleBottomService
             return null;
         }
 
+        $found['stock_id'] = $stockId;
         $found['timeframe'] = $tf;
         $found['approximated'] = $approx;
         $found['data_source'] = $approx ? 'daily_fallback' : ($tf === self::TIMEFRAME_1D ? 'daily' : 'intraday');
@@ -220,6 +225,16 @@ final class RsiDoubleBottomService
     }
 
     /**
+     * Muat candle teragregasi session-aware & bebas noise untuk analisis dan backtesting.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: bool}
+     */
+    public function getAnalysisCandles(int $stockId, int $tf = self::TIMEFRAME_1D, int $lookback = 300): array
+    {
+        return $this->loadCandles($stockId, $tf, $lookback);
+    }
+
+    /**
      * Memuat candle teragregasi secara session-aware dan bebas noise tick snapshot.
      */
     private function loadCandles(int $stockId, int $tf, int $lookback): array
@@ -229,10 +244,12 @@ final class RsiDoubleBottomService
         }
 
         try {
+            $multiplier = ($tf === self::TIMEFRAME_4H) ? 4 : (($tf === self::TIMEFRAME_2H) ? 2 : 1);
+            $limit1H = max($lookback * max(4, $multiplier + 1), 1000);
             $rows = IntradayPrice::find()
                 ->where(['stock_id' => $stockId, 'timeframe' => '1h'])
                 ->orderBy(['datetime' => SORT_DESC])
-                ->limit(max($lookback * 4, 1000))
+                ->limit($limit1H)
                 ->asArray()
                 ->all();
         } catch (\Throwable $e) {

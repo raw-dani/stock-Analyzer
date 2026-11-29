@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace app\services;
 
-use app\models\DailyPrice;
-use app\models\IntradayPrice;
 use app\models\Stock;
 use Yii;
 
@@ -59,8 +57,15 @@ final class RsiBacktestService
         $candleConfirmation = (bool) ($options['candleConfirmation'] ?? false);
         $tpModel = (string) ($options['tpModel'] ?? ($timeframe === self::TIMEFRAME_1D ? 'standard' : 'adaptive'));
 
-        // 1. Ambil Candle Berurutan Kronologis (ASC)
-        $candles = $this->loadAscCandles((int) $stock->id, $timeframe, $lookbackCandles);
+        // 1. Ambil Candle Berurutan Kronologis (ASC) melalui RsiDoubleBottomService (session-aware & noise-filtered)
+        if (!empty($options['candles']) && is_array($options['candles'])) {
+            $candles = array_slice($options['candles'], -$lookbackCandles);
+            $approx = (bool) ($options['approximated'] ?? false);
+        } else {
+            $rsiDbSvc = new RsiDoubleBottomService();
+            [$allCandles, $approx] = $rsiDbSvc->getAnalysisCandles((int) $stock->id, $timeframe, $lookbackCandles);
+            $candles = array_slice($allCandles, -$lookbackCandles);
+        }
         $totalBars = count($candles);
 
         if ($totalBars < $rsiPeriod + 25) {
@@ -75,7 +80,7 @@ final class RsiBacktestService
         $closes = array_map(fn ($c) => (float) $c['close'], $candles);
         $rsiSeries = RsiService::calculate($closes, $rsiPeriod);
 
-        // 3. Scan sinyal historis bar demi bar (Strictly anti-lookahead)
+        // 3. Scan sinyal historis bar demi bar (Strictly anti-lookahead tanpa O(N^2) slicing)
         $allSignals = [];
         $splitIndex = (int) floor($totalBars * $splitRatio);
 
@@ -83,10 +88,7 @@ final class RsiBacktestService
         $startBar = max($rsiPeriod + 10, 20);
 
         for ($i = $startBar; $i < $totalBars; $i++) {
-            $sliceCandles = array_slice($candles, 0, $i + 1);
-            $sliceRsi = array_slice($rsiSeries, 0, $i + 1);
-
-            $signal = $this->evaluateBarSignal($sliceCandles, $sliceRsi, $i, $rsiPeriod, $trendFilter, $candleConfirmation, $tpModel);
+            $signal = $this->evaluateBarSignal($candles, $rsiSeries, $i, $rsiPeriod, $trendFilter, $candleConfirmation, $tpModel);
             if ($signal === null) {
                 continue;
             }
@@ -117,6 +119,8 @@ final class RsiBacktestService
                 'rsiPeriod' => $rsiPeriod,
                 'lookbackCandles' => $lookbackCandles,
                 'totalBarsLoaded' => $totalBars,
+                'approximated' => $approx,
+                'lastBarDate' => (string) ($candles[$totalBars - 1]['date'] ?? ''),
                 'splitRatio' => $splitRatio,
                 'feePct' => $feePct,
                 'slippagePct' => $slippagePct,
@@ -599,96 +603,6 @@ final class RsiBacktestService
         }
 
         return null;
-    }
-
-    /**
-     * Memuat candle terurut ASC (Kronologis).
-     */
-    private function loadAscCandles(int $stockId, int $tf, int $limit): array
-    {
-        if ($tf === self::TIMEFRAME_1D) {
-            $prices = DailyPrice::find()
-                ->where(['stock_id' => $stockId])
-                ->orderBy(['date' => SORT_DESC])
-                ->limit($limit)
-                ->asArray()
-                ->all();
-            return array_reverse($prices);
-        }
-
-        try {
-            $rows = IntradayPrice::find()
-                ->where(['stock_id' => $stockId, 'timeframe' => '1h'])
-                ->orderBy(['datetime' => SORT_DESC])
-                ->limit($limit * 3)
-                ->asArray()
-                ->all();
-
-            if (!empty($rows)) {
-                $rows = array_reverse($rows);
-                if ($tf === self::TIMEFRAME_2H) {
-                    return $this->aggregate2H($rows);
-                } elseif ($tf === self::TIMEFRAME_4H) {
-                    return $this->aggregate4H($rows);
-                }
-                $out = [];
-                foreach ($rows as $r) {
-                    $out[] = [
-                        'open' => (float) $r['open'],
-                        'high' => (float) $r['high'],
-                        'low' => (float) $r['low'],
-                        'close' => (float) $r['close'],
-                        'volume' => (int) $r['volume'],
-                        'date' => $r['datetime'],
-                    ];
-                }
-                return $out;
-            }
-        } catch (\Throwable $e) {
-            // fallback daily
-        }
-
-        $daily = DailyPrice::find()
-            ->where(['stock_id' => $stockId])
-            ->orderBy(['date' => SORT_DESC])
-            ->limit($limit)
-            ->asArray()
-            ->all();
-        return array_reverse($daily);
-    }
-
-    private function aggregate2H(array $bars): array
-    {
-        $out = [];
-        $chunks = array_chunk($bars, 2);
-        foreach ($chunks as $c) {
-            $out[] = [
-                'open' => (float) $c[0]['open'],
-                'high' => max(array_column($c, 'high')),
-                'low' => min(array_column($c, 'low')),
-                'close' => (float) end($c)['close'],
-                'volume' => array_sum(array_column($c, 'volume')),
-                'date' => end($c)['datetime'],
-            ];
-        }
-        return $out;
-    }
-
-    private function aggregate4H(array $bars): array
-    {
-        $out = [];
-        $chunks = array_chunk($bars, 4);
-        foreach ($chunks as $c) {
-            $out[] = [
-                'open' => (float) $c[0]['open'],
-                'high' => max(array_column($c, 'high')),
-                'low' => min(array_column($c, 'low')),
-                'close' => (float) end($c)['close'],
-                'volume' => array_sum(array_column($c, 'volume')),
-                'date' => end($c)['datetime'],
-            ];
-        }
-        return $out;
     }
 }
 

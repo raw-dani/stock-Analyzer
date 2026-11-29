@@ -17,9 +17,14 @@ declare(strict_types=1);
 /** @var int $minConf */
 /** @var string $sortBy */
 /** @var array $timeframes */
+/** @var bool|null $useLearned */
+/** @var array $learnedMap */
 
 use yii\bootstrap5\Html;
 use yii\helpers\Url;
+
+$useLearned = !empty($useLearned);
+$learnedMap = $learnedMap ?? [];
 
 $this->title = 'RSI Strategy & Signal Scanner';
 $this->params['breadcrumbs'][] = $this->title;
@@ -71,6 +76,7 @@ $staleDays = $dailyMax ? (int) floor((time() - strtotime($dailyMax . ' 23:59:00'
                                 'rsiPeriod' => $rsiPeriod,
                                 'lookback' => $lookback,
                                 'maxRsi' => $maxRsi,
+                                'useLearned' => $useLearned ? 1 : 0,
                             ],
                             [
                                 'class' => 'btn-tf btn btn-sm rounded-pill px-3 ' . ($timeframe === $tfVal ? 'active' : ''),
@@ -229,7 +235,19 @@ $staleDays = $dailyMax ? (int) floor((time() - strtotime($dailyMax . ' 23:59:00'
                     ]) ?>
                 </div>
 
-                <div class="col-md-6 col-12 text-md-end">
+                <div class="col-md-6 col-12 d-flex flex-wrap justify-content-md-end align-items-center gap-2">
+                    <div class="form-check form-switch me-2">
+                        <?= Html::checkbox('useLearned', $useLearned, [
+                            'class' => 'form-check-input',
+                            'id' => 'useLearnedSwitch',
+                            'value' => '1',
+                            'uncheck' => '0',
+                            'onchange' => 'this.form.submit()',
+                        ]) ?>
+                        <label class="form-check-label small fw-bold text-dark" for="useLearnedSwitch">
+                            ✨ Pakai RSI Period Optimal Terpelajari (Per Saham &amp; TF)
+                        </label>
+                    </div>
                     <?= Html::a(\app\helpers\SvgHelper::icon('arrow-counterclockwise') . ' Reset Filter', ['/rsi-double-bottom/index'], ['class' => 'btn btn-sm btn-outline-secondary px-3']) ?>
                 </div>
             </div>
@@ -278,7 +296,7 @@ $staleDays = $dailyMax ? (int) floor((time() - strtotime($dailyMax . ' 23:59:00'
             <span class="badge bg-secondary ms-1"><?= count($results) ?> Saham</span>
         </h5>
         <div class="small text-muted">
-            TF: <strong><?= Html::encode($timeframes[$timeframe] ?? '') ?></strong> • Period RSI: <strong><?= $rsiPeriod ?></strong>
+            TF: <strong><?= Html::encode($timeframes[$timeframe] ?? '') ?></strong> • Period RSI: <strong><?= $useLearned ? 'Adaptif Per Saham' : $rsiPeriod ?></strong>
         </div>
     </div>
     <div class="table-responsive">
@@ -289,7 +307,7 @@ $staleDays = $dailyMax ? (int) floor((time() - strtotime($dailyMax . ' 23:59:00'
                     <th>Nama Saham &amp; Sektor</th>
                     <th style="width: 220px;">Rekomendasi Aksi</th>
                     <th class="text-end">Harga Saat Ini</th>
-                    <th class="text-center" style="width: 120px;">RSI (<?= $rsiPeriod ?>)</th>
+                    <th class="text-center" style="width: 120px;">RSI (<?= $useLearned ? 'Adaptif' : $rsiPeriod ?>)</th>
                     <th class="text-center" style="min-width: 110px;">Trend (EMA20/MA50)</th>
                     <th class="text-center">Konfirmasi Multi-Strategi</th>
                     <th class="text-end" style="min-width: 130px;">Target TP1 / TP2 / TP3</th>
@@ -355,6 +373,16 @@ $staleDays = $dailyMax ? (int) floor((time() - strtotime($dailyMax . ' 23:59:00'
                                 <span class="fs-6 <?= $rsiColor ?>">
                                     <?= number_format($rsiVal, 1) ?>
                                 </span>
+                                <?php $learnedRow = $learnedMap[(int) ($r['stock_id'] ?? 0)] ?? null; ?>
+                                <?php if (!empty($r['used_learned_period'])): ?>
+                                    <span class="badge bg-warning text-dark d-block mx-auto mt-1" style="font-size: 0.62rem; width: fit-content;" title="Memakai RSI optimal terpelajari untuk saham & TF ini">
+                                        ✨ RSI(<?= (int) ($r['rsi_period'] ?? $rsiPeriod) ?>)
+                                    </span>
+                                <?php elseif ($learnedRow !== null): ?>
+                                    <span class="badge bg-light text-primary border d-block mx-auto mt-1" style="font-size: 0.62rem; width: fit-content;" title="Setup terbaik hasil learning: RSI(<?= (int) $learnedRow['rsi_period'] ?>), Net <?= ($learnedRow['combined_net_return'] >= 0 ? '+' : '') . number_format((float) $learnedRow['combined_net_return'], 1) ?>%">
+                                        Best: RSI(<?= (int) $learnedRow['rsi_period'] ?>)
+                                    </span>
+                                <?php endif; ?>
                                 <?php if ($rsiVal <= 30): ?>
                                     <span class="badge bg-success-subtle text-success border border-success d-block mx-auto mt-1" style="font-size: 0.65rem; width: fit-content;">OVERSOLD</span>
                                 <?php elseif ($rsiVal >= 70): ?>
@@ -492,7 +520,6 @@ $staleDays = $dailyMax ? (int) floor((time() - strtotime($dailyMax . ' 23:59:00'
                                         'sortBy' => $sortBy,
                                         'lookback' => $lookback,
                                         'tolerance' => $tolerance,
-                                        'rsiPeriod' => $rsiPeriod,
                                         'maxRsi' => $maxRsi,
                                     ],
                                     ['class' => 'btn btn-sm btn-primary py-0 px-2']

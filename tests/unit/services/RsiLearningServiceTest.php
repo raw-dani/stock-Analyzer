@@ -1,0 +1,208 @@
+<?php
+
+declare(strict_types=1);
+
+namespace tests\unit\services;
+
+use app\models\RsiBacktestTrial;
+use app\models\RsiLearningProfile;
+use app\models\Stock;
+use app\services\RsiBacktestService;
+use app\services\RsiLearningService;
+use Codeception\Test\Unit;
+use Yii;
+
+/**
+ * Unit & integration test untuk RSI Setup Learning Engine.
+ *
+ * @group rsi-learning
+ */
+final class RsiLearningServiceTest extends Unit
+{
+    private RsiLearningService $learner;
+
+    protected function _before(): void
+    {
+        $this->learner = new RsiLearningService();
+    }
+
+    public function testCertaintyScoreIncreasesWithRepeatedValidationsAndMultiHorizon(): void
+    {
+        $singleRun = $this->learner->calculateCertaintyScore([
+            'total_trades'     => 10,
+            'oos_trades'       => 3,
+            'is_win_rate'      => 60.0,
+            'oos_win_rate'     => 60.0,
+            'combined_pf'      => 2.0,
+            'oos_pf'           => 2.0,
+            'combined_net'     => 10.0,
+            'oos_net'          => 4.0,
+            'backtest_count'   => 1,
+            'unique_snapshots' => 1,
+            'unique_lookbacks' => 1,
+        ]);
+
+        $multiRun = $this->learner->calculateCertaintyScore([
+            'total_trades'     => 22,
+            'oos_trades'       => 7,
+            'is_win_rate'      => 62.0,
+            'oos_win_rate'     => 63.0,
+            'combined_pf'      => 2.1,
+            'oos_pf'           => 2.0,
+            'combined_net'     => 18.0,
+            'oos_net'          => 7.0,
+            'backtest_count'   => 5,
+            'unique_snapshots' => 3,
+            'unique_lookbacks' => 3,
+        ]);
+
+        $this->assertGreaterThan($singleRun, $multiRun);
+        $this->assertLessThanOrEqual(100.0, $multiRun);
+    }
+
+    public function testCompositeScorePrefersAdequateSampleProfitableSetupOverOneTradeFluke(): void
+    {
+        $oneTradeFluke = $this->learner->calculateCompositeScore([
+            'total_trades'    => 1,
+            'oos_trades'      => 1,
+            'combined_wr'     => 100.0,
+            'oos_wr'          => 100.0,
+            'combined_pf'     => 99.9,
+            'oos_pf'          => 99.9,
+            'combined_net'    => 2.0,
+            'oos_net'         => 2.0,
+            'avg_oos_net'     => 2.0,
+            'certainty_score' => 30.0,
+        ]);
+
+        $provenSetup = $this->learner->calculateCompositeScore([
+            'total_trades'    => 15,
+            'oos_trades'      => 5,
+            'combined_wr'     => 66.7,
+            'oos_wr'          => 60.0,
+            'combined_pf'     => 2.8,
+            'oos_pf'          => 2.4,
+            'combined_net'    => 22.0,
+            'oos_net'         => 8.0,
+            'avg_oos_net'     => 7.5,
+            'certainty_score' => 78.0,
+        ]);
+
+        $this->assertGreaterThan($oneTradeFluke, $provenSetup);
+    }
+
+    public function testRecordTrialBuildsCumulativeCertaintyAndPreservesDeeperLookbackOnSameDate(): void
+    {
+        $stock = Stock::findOne(['symbol' => 'AMZN']);
+        $this->assertNotNull($stock, 'AMZN stock fixture must exist in DB');
+
+        $tx = Yii::$app->db->beginTransaction();
+        try {
+            // Bersihkan profil khusus test di dalam transaksi (di-rollback akhir test)
+            RsiLearningProfile::deleteAll(['stock_id' => $stock->id]);
+
+            $bt300 = [
+                'success' => true,
+                'params' => [
+                    'timeframe'          => 24,
+                    'rsiPeriod'          => 11,
+                    'lookbackCandles'    => 300,
+                    'totalBarsLoaded'    => 300,
+                    'lastBarDate'        => '2026-11-26',
+                    'trendFilter'        => true,
+                    'candleConfirmation' => true,
+                    'tpModel'            => 'adaptive',
+                ],
+                'train' => ['win_rate' => 60.0],
+                'test'  => ['win_rate' => 66.7, 'profit_factor' => 2.4, 'total_net_return' => 9.5, 'total_signals' => 6],
+                'combined' => ['win_rate' => 62.5, 'profit_factor' => 2.3, 'total_net_return' => 24.5, 'total_signals' => 16],
+            ];
+
+            $p1 = $this->learner->recordBacktestResult($stock, $bt300, RsiBacktestTrial::SOURCE_MANUAL);
+            $this->assertNotNull($p1);
+            $this->assertSame(1, (int) $p1->backtest_count);
+            $this->assertSame(1, (int) $p1->unique_snapshots);
+            $this->assertSame(1, (int) $p1->unique_lookbacks);
+            $c1 = (float) $p1->certainty_score;
+
+            // Uji pada lookback lebih pendek (150) di tanggal sama -> backtest_count & unique_lookbacks naik,
+            // namun metrik headline 300 bar (+24.5%, 16 trade) TIDAK tertimpa oleh horizon 150 bar.
+            $bt150SameDate = $bt300;
+            $bt150SameDate['params']['lookbackCandles'] = 150;
+            $bt150SameDate['params']['totalBarsLoaded'] = 150;
+            $bt150SameDate['combined'] = ['win_rate' => 55.0, 'profit_factor' => 1.5, 'total_net_return' => 8.0, 'total_signals' => 7];
+
+            $p2 = $this->learner->recordBacktestResult($stock, $bt150SameDate, RsiBacktestTrial::SOURCE_MANUAL);
+            $this->assertSame(2, (int) $p2->backtest_count);
+            $this->assertSame(2, (int) $p2->unique_lookbacks);
+            $this->assertEqualsWithDelta(24.5, (float) $p2->combined_net_return, 0.01);
+            $this->assertGreaterThan($c1, (float) $p2->certainty_score);
+
+            // Uji lagi di tanggal baru (snapshot baru) -> unique_snapshots & certainty naik lagi
+            $btNextDay = $bt300;
+            $btNextDay['params']['lastBarDate'] = '2026-11-27';
+            $btNextDay['combined']['total_net_return'] = 26.0;
+            $p3 = $this->learner->recordBacktestResult($stock, $btNextDay, RsiBacktestTrial::SOURCE_MANUAL);
+            $this->assertSame(3, (int) $p3->backtest_count);
+            $this->assertSame(2, (int) $p3->unique_snapshots);
+            $this->assertEqualsWithDelta(26.0, (float) $p3->combined_net_return, 0.01);
+            $this->assertGreaterThan((float) $p2->certainty_score, (float) $p3->certainty_score);
+
+            // Simpan setup terpisah untuk TF 1H (period 9) -> harus independen per TF
+            $bt1h = $bt300;
+            $bt1h['params']['timeframe'] = 1;
+            $bt1h['params']['rsiPeriod'] = 9;
+            $bt1h['params']['lastBarDate'] = '2026-11-27 15:00:00';
+            $this->learner->recordBacktestResult($stock, $bt1h, RsiBacktestTrial::SOURCE_MANUAL);
+
+            $best1d = $this->learner->getBestSetup((int) $stock->id, 24);
+            $best1h = $this->learner->getBestSetup((int) $stock->id, 1);
+            $this->assertNotNull($best1d);
+            $this->assertNotNull($best1h);
+            $this->assertSame(11, (int) $best1d->rsi_period);
+            $this->assertSame(9, (int) $best1h->rsi_period);
+
+            $crossTf = $this->learner->getCrossTimeframeSummary((int) $stock->id);
+            $this->assertSame(11, (int) $crossTf[24]->rsi_period);
+            $this->assertSame(9, (int) $crossTf[1]->rsi_period);
+        } finally {
+            $tx->rollBack();
+        }
+    }
+
+    public function testOptimizeForStockFindsBestPerTimeframe(): void
+    {
+        $stock = Stock::findOne(['symbol' => 'AMZN']);
+        $this->assertNotNull($stock);
+
+        $tx = Yii::$app->db->beginTransaction();
+        try {
+            RsiLearningProfile::deleteAll(['stock_id' => $stock->id]);
+
+            $res1d = $this->learner->optimizeForStock($stock, 24, ['mode' => RsiLearningService::MODE_QUICK]);
+            $this->assertTrue($res1d['success']);
+            $this->assertGreaterThan(20, $res1d['tested_count']);
+            $this->assertNotNull($res1d['best_profile']);
+            $this->assertSame(1, (int) $res1d['best_profile']->is_best);
+            $this->assertNotEmpty($res1d['leaderboard']);
+            $this->assertNotEmpty($res1d['by_period']);
+
+            $res2h = $this->learner->optimizeForStock($stock, 2, ['mode' => RsiLearningService::MODE_QUICK]);
+            $this->assertTrue($res2h['success']);
+            $this->assertNotNull($res2h['best_profile']);
+            $this->assertSame(2, (int) $res2h['best_profile']->timeframe);
+
+            $btService = new RsiBacktestService();
+            $btCheck = $btService->runStockBacktest($stock, [
+                'timeframe'          => 24,
+                'rsiPeriod'          => (int) $res1d['best_profile']->rsi_period,
+                'tpModel'            => (string) $res1d['best_profile']->tp_model,
+                'trendFilter'        => (bool) $res1d['best_profile']->trend_filter,
+                'candleConfirmation' => (bool) $res1d['best_profile']->candle_confirm,
+            ]);
+            $this->assertTrue($btCheck['success']);
+        } finally {
+            $tx->rollBack();
+        }
+    }
+}

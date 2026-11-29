@@ -34,7 +34,10 @@ $trades = $res['recentTrades'] ?? [];
                 </small>
             </div>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-primary text-white px-2 py-1">
+                RSI(<?= (int) ($p['rsiPeriod'] ?? 14) ?>)
+            </span>
             <span class="badge bg-light text-secondary border px-2 py-1">
                 Fee + Slip: <?= number_format($p['totalCostPct'], 2) ?>%
             </span>
@@ -47,6 +50,11 @@ $trades = $res['recentTrades'] ?? [];
             <span class="badge bg-info-subtle text-dark border px-2 py-1">
                 TP: <?= ucfirst($p['tpModel'] ?? 'adaptive') ?>
             </span>
+            <?php if (!empty($recordedProfile)): ?>
+                <span class="badge bg-warning-subtle text-dark border border-warning px-2 py-1" title="Hasil backtest otomatis tersimpan untuk meningkatkan kepastian setup">
+                    🧠 Terlatih <?= (int) $recordedProfile->backtest_count ?>x (Kepastian <?= number_format((float) $recordedProfile->certainty_score, 0) ?>%)
+                </span>
+            <?php endif; ?>
             <a href="#backtest-form-box" class="btn btn-sm btn-outline-primary">
                 <?= \app\helpers\SvgHelper::icon('sliders') ?> Ganti Parameter
             </a>
@@ -130,12 +138,14 @@ $trades = $res['recentTrades'] ?? [];
                             <?= ($comb['total_net_return'] >= 0 ? '+' : '') . number_format($comb['total_net_return'], 2) ?>% <small class="fs-6 text-muted fw-normal">Kumulatif</small>
                         </div>
                         <div class="small mt-2 text-dark">
+                            <?php $tp1RLabel = (($p['tpModel'] ?? 'adaptive') === 'adaptive') ? '1.4R' : '1.8R'; ?>
+                            <?php $tp2RLabel = (($p['tpModel'] ?? 'adaptive') === 'adaptive') ? '2.5R' : '3.0R'; ?>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Target TP1 (1.8R):</span>
+                                <span>Hit Target TP1 (<?= $tp1RLabel ?>):</span>
                                 <strong class="text-success"><?= number_format($comb['tp1_hit_rate'], 1) ?>%</strong>
                             </div>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Target TP2 (3.0R):</span>
+                                <span>Hit Target TP2 (<?= $tp2RLabel ?>):</span>
                                 <strong class="text-success"><?= number_format($comb['tp2_hit_rate'], 1) ?>%</strong>
                             </div>
                             <div class="d-flex justify-content-between">

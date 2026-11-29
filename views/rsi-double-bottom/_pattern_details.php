@@ -77,7 +77,7 @@ $slTightPct = $curPrice > 0 ? round((($curPrice - $slTight) / $curPrice) * 100, 
                             <td class="text-end fw-bold fs-5 text-dark py-2"><?= $pattern['confidence'] ?? 50 ?>%</td>
                         </tr>
                         <tr class="border-bottom table-light">
-                            <td class="fw-bold text-dark py-2"><?= \app\helpers\SvgHelper::icon('activity', ['class' => 'text-primary me-1']) ?> Current RSI (14)</td>
+                            <td class="fw-bold text-dark py-2"><?= \app\helpers\SvgHelper::icon('activity', ['class' => 'text-primary me-1']) ?> Current RSI (<?= (int) ($pattern['rsi_period'] ?? 14) ?>)</td>
                             <td class="text-end fw-bold py-2 <?= $curRsi <= 35 ? 'text-success' : ($curRsi >= 65 ? 'text-danger' : 'text-primary') ?>">
                                 <?= number_format($curRsi, 1) ?>
                                 <small class="text-muted fw-normal d-inline-block ms-1">(Kemarin: <?= number_format($prevRsi, 1) ?>)</small>
