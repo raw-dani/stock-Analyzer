@@ -32,7 +32,41 @@ use yii\helpers\Url;
 
 ChartAsset::register($this);
 
-$timeframe = (int) ($timeframe ?? AccumulationBacktestService::TIMEFRAME_1D);
+$stock              = $stock ?? null;
+$singleStockResult  = $singleStockResult ?? null;
+$livePlan           = $livePlan ?? null;
+$learningResult     = $learningResult ?? null;
+$bestLearned        = $bestLearned ?? null;
+$autoAppliedLearned = (bool) ($autoAppliedLearned ?? false);
+$recordedProfile    = $recordedProfile ?? null;
+$leaderboard        = $leaderboard ?? [];
+$bySetup            = $bySetup ?? [];
+$crossTfSummary     = $crossTfSummary ?? [];
+$singleResult       = $singleResult ?? ['test' => [], 'train' => [], 'params' => [], 'sampleTrades' => []];
+$comparisonResults  = $comparisonResults ?? [];
+$timeframes         = $timeframes ?? AccumulationBacktestService::getTimeframes();
+$timeframe          = (int) ($timeframe ?? AccumulationBacktestService::TIMEFRAME_1D);
+$runLearn           = (bool) ($runLearn ?? false);
+$learnMode          = (string) ($learnMode ?? AccLearningService::MODE_QUICK);
+$runBacktest        = (bool) ($runBacktest ?? false);
+$btLookback         = (int) ($btLookback ?? 300);
+$btTpModel          = (isset($btTpModel) && is_string($btTpModel) && $btTpModel !== '') ? $btTpModel : 'balanced';
+$btTrendFilter      = (bool) ($btTrendFilter ?? true);
+$params             = array_merge([
+    'symbol'      => '',
+    'exchange'    => '',
+    'rvol'        => 1.5,
+    'cmf'         => 0.05,
+    'persistence' => 2,
+    'netBuyDays'  => 5,
+    'obvSlope'    => 10,
+    'accWindow'   => 10,
+    'feePct'      => 0.30,
+    'slippagePct' => 0.10,
+    'splitRatio'  => 0.70,
+    'maxStocks'   => 30,
+], is_array($params ?? null) ? $params : []);
+
 $tfLabels  = [1 => '1H', 2 => '2H', 4 => '4H', 24 => '1D'];
 $activeTf  = $tfLabels[$timeframe] ?? '1D';
 

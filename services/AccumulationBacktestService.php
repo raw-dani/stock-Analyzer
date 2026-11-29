@@ -1015,12 +1015,17 @@ final class AccumulationBacktestService
         $out = [];
         foreach (array_reverse($bars) as $b) {
             $o = (float) $b['open'];
+            $h = (float) $b['high'];
+            $l = (float) $b['low'];
             $c = (float) $b['close'];
             $v = (float) $b['volume'];
+            if ($o <= 0.0 || $h <= 0.0 || $l <= 0.0 || $c <= 0.0) {
+                continue;
+            }
             $out[] = [
                 'open'        => $o,
-                'high'        => (float) $b['high'],
-                'low'         => (float) $b['low'],
+                'high'        => $h,
+                'low'         => $l,
                 'close'       => $c,
                 'volume'      => (int) $v,
                 'buy_volume'  => $b['buy_volume'] !== null ? (float) $b['buy_volume'] : ($c >= $o ? $v : 0.0),

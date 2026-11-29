@@ -96,12 +96,18 @@ final class ScannerController extends Controller
             Yii::warning('Scanner stats error: ' . $e->getMessage(), 'app\services\scanner');
         }
 
+        $learner = new AccLearningService();
+        $learnedMap = $learner->getLearnedProfileMap(AccumulationBacktestService::TIMEFRAME_1D);
+        $useLearned = (bool) Yii::$app->request->get('useLearned', false);
+
         return $this->render('index', [
             'searchModel' => $form,
             'dataProvider' => $dataProvider,
             'stats' => $stats,
             'symbols' => $symbols,
             'tvSymbols' => $tvSymbols,
+            'learnedMap' => $learnedMap,
+            'useLearned' => $useLearned,
         ]);
     }
 
@@ -312,66 +318,223 @@ final class ScannerController extends Controller
      * Halaman Validasi & Backtesting Akumulasi:
      * Menguji kombinasi parameter RVOL, CMF, Persistence, Net Buy, OBV Slope, Window.
      */
+    /**
+     * Halaman Backtest Strategi Akumulasi, Adaptive Learning, Kalibrasi TP1/TP2/TP3 & Trading Plan.
+     */
     public function actionBacktest(): string
     {
-        $request = Yii::$app->request;
-        $symbol = trim((string) $request->get('symbol', ''));
-        $exchange = trim((string) $request->get('exchange', ''));
-        $rvol = (float) $request->get('rvol', 2.0);
-        $cmf = (float) $request->get('cmf', 0.10);
-        $persistence = (int) $request->get('persistence', 3);
-        $netBuyDays = (int) $request->get('netBuyDays', 5);
-        $obvSlope = (int) $request->get('obvSlope', 10);
-        $accWindow = (int) $request->get('accWindow', 10);
-        $feePct = (float) $request->get('feePct', 0.30);
-        $slippagePct = (float) $request->get('slippagePct', 0.10);
-        $splitRatio = (float) $request->get('splitRatio', 0.70);
-        $maxStocks = (int) $request->get('maxStocks', 30);
+        $request     = Yii::$app->request;
+        $symbol      = strtoupper(trim((string) $request->get('symbol', '')));
+        $exchange    = trim((string) $request->get('exchange', ''));
+        $netBuyDays  = max(1, (int) $request->get('netBuyDays', 5));
+        $obvSlope    = max(2, (int) $request->get('obvSlope', 10));
+        $accWindow   = max(3, (int) $request->get('accWindow', 10));
+        $feePct      = max(0.0, (float) $request->get('feePct', 0.30));
+        $slippagePct = max(0.0, (float) $request->get('slippagePct', 0.10));
+        $splitRatio  = max(0.5, min(0.85, (float) $request->get('splitRatio', 0.70)));
+        $maxStocks   = max(1, min(100, (int) $request->get('maxStocks', 30)));
+
+        $timeframes = AccumulationBacktestService::getTimeframes();
+        $timeframe  = (int) $request->get('timeframe', AccumulationBacktestService::TIMEFRAME_1D);
+        if (!array_key_exists($timeframe, $timeframes)) {
+            $timeframe = AccumulationBacktestService::TIMEFRAME_1D;
+        }
+
+        $btLookback = max(120, min(600, (int) $request->get('btLookback', 300)));
+        $runLearn   = (bool) $request->get('learn', false) || (bool) $request->get('optimize', false);
+        $learnMode  = (string) $request->get('learnMode', AccLearningService::MODE_QUICK);
+        if (!in_array($learnMode, [AccLearningService::MODE_QUICK, AccLearningService::MODE_DEEP], true)) {
+            $learnMode = AccLearningService::MODE_QUICK;
+        }
+        $useDefault       = (bool) $request->get('useDefault', false);
+        $explicitBacktest = (bool) $request->get('backtest', false);
+
+        $stock = null;
+        if ($symbol !== '') {
+            $stock = Stock::find()->where(['symbol' => $symbol, 'active' => true])->one()
+                ?? Stock::find()->where(['symbol' => $symbol])->one();
+        }
 
         $backtestService = new AccumulationBacktestService();
+        $learner         = new AccLearningService($backtestService);
 
-        // 1. Jalankan pengujian parameter saat ini dengan walk-forward
+        $learningResult = null;
+        if ($runLearn) {
+            if ($stock !== null) {
+                $learningResult = $learner->optimizeForStock($stock, $timeframe, [
+                    'mode'            => $learnMode,
+                    'lookbackCandles' => $btLookback,
+                    'feePct'          => $feePct,
+                    'slippagePct'     => $slippagePct,
+                    'source'          => AccBacktestTrial::SOURCE_LEARNING,
+                ]);
+                if (!empty($learningResult['success']) && !empty($learningResult['best_profile'])) {
+                    $bp = $learningResult['best_profile'];
+                    Yii::$app->session->setFlash(
+                        'success',
+                        sprintf(
+                            'Scanner Accumulation Learning selesai (%d pengujian dalam %.0f ms)! Setup terbaik %s (%s): %s, TP %s, Trend MA50 %s — Net %+.2f%% (Kepastian %.1f%%).',
+                            $learningResult['tested_count'],
+                            $learningResult['elapsed_ms'],
+                            $stock->symbol,
+                            $timeframes[$timeframe] ?? "{$timeframe}H",
+                            $bp->getSetupLabel(),
+                            ucfirst((string) $bp->tp_model),
+                            $bp->trend_filter ? 'ON' : 'OFF',
+                            $bp->combined_net_return,
+                            $bp->certainty_score
+                        )
+                    );
+                } elseif (!empty($learningResult['message'])) {
+                    Yii::$app->session->setFlash('warning', $learningResult['message']);
+                }
+            } else {
+                Yii::$app->session->setFlash('warning', 'Pilih atau ketik Simbol Saham spesifik (misal NVDA) untuk menjalankan Adaptive Learning & Kalibrasi TP.');
+            }
+        }
+
+        $bestLearned        = $stock !== null ? $learner->getBestSetup((int) $stock->id, $timeframe) : null;
+        $explicitSetup      = $request->get('rvol') !== null
+            || $request->get('cmf') !== null
+            || $request->get('persistence') !== null
+            || $request->get('btTpModel') !== null;
+        $autoAppliedLearned = false;
+
+        if ($bestLearned !== null && !$useDefault && ($runLearn || !$explicitSetup)) {
+            $rvol               = (float) $bestLearned->rvol_thresh;
+            $cmf                = (float) $bestLearned->cmf_thresh;
+            $persistence        = (int) $bestLearned->persistence_days;
+            $btTpModel          = (string) $bestLearned->tp_model;
+            $btTrendFilter      = (bool) $bestLearned->trend_filter;
+            $autoAppliedLearned = true;
+        } else {
+            $rvol          = max(0.8, min(5.0, (float) $request->get('rvol', 1.5)));
+            $cmf           = max(-0.5, min(0.5, (float) $request->get('cmf', 0.05)));
+            $persistence   = max(1, min(10, (int) $request->get('persistence', 2)));
+            $btTpModel     = (string) $request->get('btTpModel', 'balanced');
+            $btTrendFilter = (bool) $request->get('btTrendFilter', 1);
+        }
+        if (!in_array($btTpModel, BacktestMetricsHelper::getTpModelNames(), true)) {
+            $btTpModel = 'balanced';
+        }
+
+        $singleStockResult = null;
+        $recordedProfile   = null;
+        $livePlan          = null;
+
+        if ($stock !== null) {
+            $singleStockResult = $backtestService->runStockBacktest($stock, [
+                'timeframe'       => $timeframe,
+                'rvolThreshold'   => $rvol,
+                'cmfThreshold'    => $cmf,
+                'persistenceDays' => $persistence,
+                'netBuyLookback'  => $netBuyDays,
+                'obvSlopePeriod'  => $obvSlope,
+                'accWindow'       => $accWindow,
+                'lookbackCandles' => $btLookback,
+                'feePct'          => $feePct,
+                'slippagePct'     => $slippagePct,
+                'splitRatio'      => $splitRatio,
+                'trendFilter'     => $btTrendFilter,
+                'tpModel'         => $btTpModel,
+            ]);
+
+            if ($explicitBacktest && !$runLearn && !empty($singleStockResult['success'])) {
+                $recordedProfile = $learner->recordBacktestResult(
+                    $stock,
+                    $singleStockResult,
+                    AccBacktestTrial::SOURCE_MANUAL,
+                    true
+                );
+                $bestLearned = $learner->getBestSetup((int) $stock->id, $timeframe);
+            } elseif ($runLearn && $bestLearned !== null) {
+                $recordedProfile = $bestLearned;
+            }
+
+            $liveTpMeta = [];
+            if ($bestLearned !== null && ($autoAppliedLearned || $bestLearned->tp_model === $btTpModel)) {
+                $liveTpMeta = BacktestMetricsHelper::extractTpMeta($bestLearned);
+            }
+            if (
+                (empty($liveTpMeta['mfe_p35']) || empty($liveTpMeta['mfe_p60']))
+                && !empty($singleStockResult['success'])
+                && !empty($singleStockResult['combined'])
+            ) {
+                $liveTpMeta = $singleStockResult['combined'];
+            }
+
+            $livePlan = $backtestService->analyzeStockLivePlan($stock, $timeframe, [
+                'tpModel'       => $btTpModel,
+                'learnedTpMeta' => $liveTpMeta,
+            ]);
+        }
+
+        // 1. Jalankan pengujian parameter saat ini dengan walk-forward (portofolio / fallback UI)
         $singleResult = $backtestService->runBacktest([
-            'symbol' => $symbol ?: null,
-            'exchange' => $exchange ?: null,
-            'rvolThreshold' => $rvol,
-            'cmfThreshold' => $cmf,
+            'symbol'          => $symbol !== '' ? $symbol : null,
+            'exchange'        => $exchange !== '' ? $exchange : null,
+            'rvolThreshold'   => $rvol,
+            'cmfThreshold'    => $cmf,
             'persistenceDays' => $persistence,
-            'netBuyLookback' => $netBuyDays,
-            'obvSlopePeriod' => $obvSlope,
-            'accWindow' => $accWindow,
-            'feePct' => $feePct,
-            'slippagePct' => $slippagePct,
-            'splitRatio' => $splitRatio,
-            'maxStocks' => $maxStocks,
+            'netBuyLookback'  => $netBuyDays,
+            'obvSlopePeriod'  => $obvSlope,
+            'accWindow'       => $accWindow,
+            'feePct'          => $feePct,
+            'slippagePct'     => $slippagePct,
+            'splitRatio'      => $splitRatio,
+            'maxStocks'       => $maxStocks,
+            'tpModel'         => $btTpModel,
+            'trendFilter'     => $btTrendFilter,
         ]);
 
         // 2. Jalankan perbandingan multi-preset untuk benchmarking
         $comparisonResults = $backtestService->runParameterComparison([
-            'symbol' => $symbol ?: null,
-            'exchange' => $exchange ?: null,
-            'feePct' => $feePct,
+            'symbol'      => $symbol !== '' ? $symbol : null,
+            'exchange'    => $exchange !== '' ? $exchange : null,
+            'feePct'      => $feePct,
             'slippagePct' => $slippagePct,
-            'splitRatio' => $splitRatio,
-            'maxStocks' => min(20, $maxStocks),
+            'splitRatio'  => $splitRatio,
+            'maxStocks'   => min(20, $maxStocks),
         ]);
 
+        $leaderboard    = $stock !== null ? $learner->getLeaderboard((int) $stock->id, $timeframe, 15) : [];
+        $bySetup        = $stock !== null ? $learner->getBestBySetupConfig((int) $stock->id, $timeframe) : [];
+        $crossTfSummary = $stock !== null ? $learner->getCrossTimeframeSummary((int) $stock->id) : [];
+
         return $this->render('backtest', [
-            'singleResult' => $singleResult,
-            'comparisonResults' => $comparisonResults,
+            'stock'              => $stock,
+            'singleStockResult'  => $singleStockResult,
+            'livePlan'           => $livePlan,
+            'learningResult'     => $learningResult,
+            'bestLearned'        => $bestLearned,
+            'autoAppliedLearned' => $autoAppliedLearned,
+            'recordedProfile'    => $recordedProfile,
+            'leaderboard'        => $leaderboard,
+            'bySetup'            => $bySetup,
+            'crossTfSummary'     => $crossTfSummary,
+            'singleResult'       => $singleResult,
+            'comparisonResults'  => $comparisonResults,
+            'timeframes'         => $timeframes,
+            'timeframe'          => $timeframe,
+            'runLearn'           => $runLearn,
+            'learnMode'          => $learnMode,
+            'runBacktest'        => $explicitBacktest || $stock !== null,
+            'btLookback'         => $btLookback,
+            'btTpModel'          => $btTpModel,
+            'btTrendFilter'      => $btTrendFilter,
             'params' => [
-                'symbol' => $symbol,
-                'exchange' => $exchange,
-                'rvol' => $rvol,
-                'cmf' => $cmf,
+                'symbol'      => $symbol,
+                'exchange'    => $exchange,
+                'rvol'        => $rvol,
+                'cmf'         => $cmf,
                 'persistence' => $persistence,
-                'netBuyDays' => $netBuyDays,
-                'obvSlope' => $obvSlope,
-                'accWindow' => $accWindow,
-                'feePct' => $feePct,
+                'netBuyDays'  => $netBuyDays,
+                'obvSlope'    => $obvSlope,
+                'accWindow'   => $accWindow,
+                'feePct'      => $feePct,
                 'slippagePct' => $slippagePct,
-                'splitRatio' => $splitRatio,
-                'maxStocks' => $maxStocks,
+                'splitRatio'  => $splitRatio,
+                'maxStocks'   => $maxStocks,
             ],
         ]);
     }
