@@ -4,27 +4,34 @@
 /** @var array $results */
 /** @var array $params */
 /** @var array $stats */
+/** @var bool $fromCache */
+/** @var bool $useLearned */
+/** @var array $learnedMap */
 /** @var array $symbols */
 /** @var array $tvSymbols */
 /** @var array $timeframes */
+/** @var array $presets */
 
+use app\models\FibLearningProfile;
+use app\services\FibonacciService;
 use yii\bootstrap5\Html;
 use yii\helpers\Url;
 
 $this->title = 'Fibonacci Retracement & Extension Scanner';
 $this->params['breadcrumbs'][] = 'Fibonacci Strategy & Levels';
 
-$symbolsStr = implode(', ', $symbols);
+$symbolsStr   = implode(', ', $symbols);
 $tvSymbolsStr = implode(', ', $tvSymbols);
+$learnedCount = count($learnedMap);
 
 $currentGet = Yii::$app->request->get();
-$filterWith = fn(array $overrides) => Url::to(array_merge(['/fibonacci/index'], $currentGet, $overrides));
+$filterWith = fn (array $overrides) => Url::to(array_merge(['/fibonacci/index'], $currentGet, $overrides));
 
 $badgeAction = [
-    'BUY' => 'success',
-    'SELL' => 'danger',
+    'BUY'         => 'success',
+    'SELL'        => 'danger',
     'TAKE_PROFIT' => 'warning text-dark',
-    'WAIT' => 'light text-muted border',
+    'WAIT'        => 'light text-muted border',
 ];
 ?>
 
@@ -37,16 +44,22 @@ $badgeAction = [
                     <?= \app\helpers\SvgHelper::icon('bullseye') ?>
                 </div>
                 <div>
-                    <h1 class="app-hero-title h4 fw-bold mb-1 text-dark">
-                        <?= Html::encode($this->title) ?>
-                    </h1>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <h1 class="app-hero-title h4 fw-bold mb-0 text-dark">
+                            <?= Html::encode($this->title) ?>
+                        </h1>
+                        <?php if ($learnedCount > 0): ?>
+                            <span class="badge" style="background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff;">
+                                ✨ <?= $learnedCount ?> Emiten Terpelajari
+                            </span>
+                        <?php endif; ?>
+                    </div>
                     <p class="app-hero-desc small text-muted mb-0">
-                        Penentuan <strong>waktu beli terbaik</strong> (Golden Pocket 50% &ndash; 61.8%) &amp; <strong>waktu jual terbaik</strong> (Target Ekstensi 1.272 &amp; 1.618 atau Stop Loss) dengan konfirmasi volume.
+                        Penentuan <strong>waktu beli terbaik</strong> (Golden Pocket 50% &ndash; 61.8%), Shakeout Sweep, konfirmasi EMA20/MA50 &amp; Candlestick, serta <strong>Kalibrasi Target TP1/TP2/TP3</strong> berbasis Adaptive Learning.
                     </p>
                 </div>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <!-- Timeframe Group -->
                 <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border">
                     <?php foreach ($timeframes as $tfKey => $tfLabel): ?>
                         <?= Html::a(
@@ -93,14 +106,14 @@ $badgeAction = [
 <!-- 2. Unified KPI Metric Cards -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">
-        <a href="<?= Url::to(['/fibonacci/index', 'timeframe' => $params['timeframe']]) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-indigo <?= ($params['strategy'] === 'all' || empty($params['strategy'])) ? 'kpi-selected border border-primary' : '' ?>">
+        <a href="<?= Url::to(['/fibonacci/index', 'timeframe' => $params['timeframe'], 'useLearned' => $useLearned ? 1 : 0]) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-indigo <?= ($params['strategy'] === 'all' || empty($params['strategy'])) ? 'kpi-selected border border-primary' : '' ?>">
             <div class="card-body p-3 d-flex flex-column justify-content-between">
                 <div class="kpi-header d-flex justify-content-between align-items-center mb-1">
                     <span class="kpi-label small fw-bold text-uppercase text-muted">Total Saham Terfilter</span>
                     <?= \app\helpers\SvgHelper::icon('grid', ['class' => 'text-muted']) ?>
                 </div>
                 <div class="kpi-value h3 fw-bold mb-1 text-dark"><?= number_format((int) ($stats['total'] ?? 0)) ?></div>
-                <div class="kpi-subtext small text-muted"><?= \app\helpers\SvgHelper::icon('arrow-counterclockwise') ?> Reset Filter</div>
+                <div class="kpi-subtext small text-muted"><?= (int) ($stats['buyCount'] ?? 0) ?> Posisi Beli &bull; Reset Filter</div>
             </div>
         </a>
     </div>
@@ -132,14 +145,14 @@ $badgeAction = [
     </div>
 
     <div class="col-6 col-md-3">
-        <a href="<?= $filterWith(['strategy' => 'breakdown']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-rose <?= ($params['strategy'] === 'breakdown') ? 'kpi-selected border border-danger' : '' ?>">
+        <a href="<?= $filterWith(['strategy' => 'quick_3pct']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-rose <?= ($params['strategy'] === 'quick_3pct') ? 'kpi-selected border border-primary' : '' ?>">
             <div class="card-body p-3 d-flex flex-column justify-content-between">
                 <div class="kpi-header d-flex justify-content-between align-items-center mb-1">
-                    <span class="kpi-label small fw-bold text-uppercase text-danger">⚠️ Alert Jual / Cut Loss</span>
-                    <?= \app\helpers\SvgHelper::icon('shield-x', ['class' => 'text-danger']) ?>
+                    <span class="kpi-label small fw-bold text-uppercase text-primary">⚡ Quick Rebound +3%</span>
+                    <?= \app\helpers\SvgHelper::icon('lightning-charge-fill', ['class' => 'text-primary']) ?>
                 </div>
-                <div class="kpi-value h3 fw-bold mb-1 text-danger"><?= number_format((int) ($stats['breakdownCount'] ?? 0)) ?></div>
-                <div class="kpi-subtext small text-danger">Breakdown Support (&lt; 78.6%)</div>
+                <div class="kpi-value h3 fw-bold mb-1 text-primary"><?= number_format((int) ($stats['quickReboundCount'] ?? 0)) ?></div>
+                <div class="kpi-subtext small text-muted">Shakeout <?= (int) ($stats['shakeoutCount'] ?? 0) ?> &bull; Breakdown <?= (int) ($stats['breakdownCount'] ?? 0) ?></div>
             </div>
         </a>
     </div>
@@ -147,13 +160,12 @@ $badgeAction = [
 
 <!-- 3. Unified Filter Card & Presets -->
 <div class="card border-0 shadow-sm mb-4 filter-card-unified">
-    <!-- Preset Pills Bar -->
     <div class="card-header bg-white border-bottom py-2 px-3 filter-card-header">
         <div class="preset-pills-bar d-flex flex-wrap align-items-center gap-1 mb-0">
             <span class="small fw-bold text-muted me-2">
                 <?= \app\helpers\SvgHelper::icon('sliders2', ['class' => 'text-primary']) ?> Preset Cepat:
             </span>
-            
+
             <?= Html::a(
                 \app\helpers\SvgHelper::icon('grid-fill') . ' Semua Sinyal',
                 $filterWith(['strategy' => 'all']),
@@ -179,9 +191,15 @@ $badgeAction = [
             ) ?>
 
             <?= Html::a(
-                \app\helpers\SvgHelper::icon('rocket-takeoff') . ' Breakout High',
-                $filterWith(['strategy' => 'breakout_high']),
-                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . ($params['strategy'] === 'breakout_high' ? 'active btn-primary text-white border-primary shadow-sm' : 'btn-light text-secondary border')]
+                \app\helpers\SvgHelper::icon('rocket-takeoff') . ' Quick +3%',
+                $filterWith(['strategy' => 'quick_3pct']),
+                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . ($params['strategy'] === 'quick_3pct' ? 'active btn-primary text-white border-primary shadow-sm' : 'btn-light text-secondary border')]
+            ) ?>
+
+            <?= Html::a(
+                \app\helpers\SvgHelper::icon('shield-check') . ' Confidence >=80%',
+                $filterWith(['strategy' => 'high_conf']),
+                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . ($params['strategy'] === 'high_conf' ? 'active btn-primary text-white border-primary shadow-sm' : 'btn-light text-secondary border')]
             ) ?>
 
             <?= Html::a(
@@ -198,59 +216,98 @@ $badgeAction = [
         </div>
     </div>
 
-    <!-- Filter Form -->
     <div class="card-body p-3 filter-card-body">
-        <?= Html::beginForm(['/fibonacci/index'], 'get', ['class' => 'row g-3 align-items-end', 'id' => 'filter-form']) ?>
-            <input type="hidden" name="timeframe" value="<?= Html::encode($params['timeframe']) ?>">
+        <?= Html::beginForm(['/fibonacci/index'], 'get', ['id' => 'filter-form']) ?>
+            <input type="hidden" name="timeframe" value="<?= Html::encode((string) $params['timeframe']) ?>">
 
-            <div class="col-lg-3 col-md-6 col-12">
-                <label class="form-label small fw-bold text-dark mb-1">Cari Simbol Saham</label>
-                <?= Html::textInput('symbol', $params['symbol'] ?? '', [
-                    'class' => 'form-control form-control-sm text-uppercase',
-                    'placeholder' => 'Contoh: NVDA, AAPL, BBCA',
-                ]) ?>
+            <div class="row g-3 align-items-end">
+                <div class="col-lg-3 col-md-6 col-12">
+                    <label class="form-label small fw-bold text-dark mb-1">Cari Simbol Saham</label>
+                    <?= Html::textInput('symbol', $params['symbol'] ?? '', [
+                        'class'       => 'form-control form-control-sm text-uppercase',
+                        'placeholder' => 'Contoh: NVDA, AAPL, BBCA',
+                    ]) ?>
+                </div>
+
+                <div class="col-lg-3 col-md-6 col-12">
+                    <label class="form-label small fw-bold text-dark mb-1">Strategi Setup</label>
+                    <?= Html::dropDownList('strategy', $params['strategy'], $presets, ['class' => 'form-select form-select-sm']) ?>
+                </div>
+
+                <div class="col-lg-2 col-md-4 col-6">
+                    <label class="form-label small fw-bold text-dark mb-1">Min. Risk/Reward</label>
+                    <?= Html::dropDownList('minRr', (string) $params['minRr'], [
+                        '0'   => 'Semua R:R',
+                        '1.5' => '>= 1.5 : 1',
+                        '2'   => '>= 2.0 : 1 (Ideal)',
+                        '3'   => '>= 3.0 : 1 (Super)',
+                    ], ['class' => 'form-select form-select-sm']) ?>
+                </div>
+
+                <div class="col-lg-2 col-md-4 col-6">
+                    <label class="form-label small fw-bold text-dark mb-1">Urutkan (Sort)</label>
+                    <?= Html::dropDownList('sort', $params['sort'], [
+                        'rr'          => 'R:R Tertinggi',
+                        'confidence'  => 'Confidence Tertinggi',
+                        'quick_score' => 'Quick Rebound Score',
+                        'gain'        => 'Potensi Gain TP1 Terbesar',
+                        'retrace'     => 'Retracement Terdalam',
+                        'rvol'        => 'Volume RVOL Terbesar',
+                        'symbol'      => 'Simbol (A-Z)',
+                        'price'       => 'Harga Tertinggi',
+                    ], ['class' => 'form-select form-select-sm']) ?>
+                </div>
+
+                <div class="col-lg-2 col-md-4 col-12 d-flex gap-2">
+                    <?= Html::submitButton(\app\helpers\SvgHelper::icon('search') . ' Pindai', ['class' => 'btn btn-primary btn-sm flex-grow-1 shadow-sm']) ?>
+                    <?= Html::a(\app\helpers\SvgHelper::icon('arrow-counterclockwise'), ['/fibonacci/index'], ['class' => 'btn btn-outline-secondary btn-sm', 'title' => 'Reset Filter']) ?>
+                </div>
             </div>
 
-            <div class="col-lg-3 col-md-6 col-12">
-                <label class="form-label small fw-bold text-dark mb-1">Strategi Setup</label>
-                <?= Html::dropDownList('strategy', $params['strategy'], [
-                    'all' => 'Semua Sinyal',
-                    'buy_all' => 'Semua Posisi Beli',
-                    'golden_pocket' => '⭐ Golden Pocket (50%-61.8%)',
-                    'shakeout_low' => '⚡ Shakeout Low (Golden Pocket Sweep)',
-                    'pullback_382' => 'Pullback 38.2% Dip',
-                    'breakout_high' => 'Breakout Swing High',
-                    'sell_all' => 'Semua Alert Jual / TP',
-                    'target_reached' => '🎯 Ekstensi 1.272 / 1.618 Tercapai',
-                    'breakdown' => '⚠️ Breakdown Cut Loss',
-                ], ['class' => 'form-select form-select-sm']) ?>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3 pt-2 border-top">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="useLearnedSwitch"
+                           name="useLearned" value="1" <?= $useLearned ? 'checked' : '' ?>
+                           onchange="this.form.submit()">
+                    <label class="form-check-label small fw-semibold" for="useLearnedSwitch">
+                        ✨ Pakai Setup Fibonacci &amp; Kalibrasi TP Optimal Terpelajari (Per-Saham)
+                        <?php if ($learnedCount > 0): ?>
+                            <span class="badge bg-success ms-1"><?= $learnedCount ?> profil siap</span>
+                        <?php else: ?>
+                            <span class="badge bg-secondary ms-1">Belum ada profil tersimpan</span>
+                        <?php endif; ?>
+                    </label>
+                </div>
+
+                <button class="btn btn-link btn-sm text-decoration-none p-0" type="button"
+                        data-bs-toggle="collapse" data-bs-target="#fibAdvancedParams">
+                    ⚙️ Parameter Swing &amp; Filter Lanjutan (Window: <?= (int) $params['swingLookback'] ?> bar)
+                </button>
             </div>
 
-            <div class="col-lg-2 col-md-4 col-6">
-                <label class="form-label small fw-bold text-dark mb-1">Min. Risk/Reward</label>
-                <?= Html::dropDownList('minRr', (string) $params['minRr'], [
-                    '0' => 'Semua R:R',
-                    '1.5' => '≥ 1.5 : 1',
-                    '2.0' => '≥ 2.0 : 1 (Ideal)',
-                    '3.0' => '≥ 3.0 : 1 (Super)',
-                ], ['class' => 'form-select form-select-sm']) ?>
-            </div>
-
-            <div class="col-lg-2 col-md-4 col-6">
-                <label class="form-label small fw-bold text-dark mb-1">Urutkan (Sort)</label>
-                <?= Html::dropDownList('sort', $params['sort'], [
-                    'rr' => 'R:R Tertinggi',
-                    'gain' => 'Potensi Gain TP1 Terbesar',
-                    'retrace' => 'Retracement Terdalam',
-                    'rvol' => 'Volume RVOL Terbesar',
-                    'symbol' => 'Simbol (A-Z)',
-                    'price' => 'Harga Tertinggi',
-                ], ['class' => 'form-select form-select-sm']) ?>
-            </div>
-
-            <div class="col-lg-2 col-md-4 col-12 d-flex gap-2">
-                <?= Html::submitButton(\app\helpers\SvgHelper::icon('search') . ' Pindai', ['class' => 'btn btn-primary btn-sm flex-grow-1 shadow-sm']) ?>
-                <?= Html::a(\app\helpers\SvgHelper::icon('arrow-counterclockwise'), ['/fibonacci/index'], ['class' => 'btn btn-outline-secondary btn-sm', 'title' => 'Reset Filter']) ?>
+            <div class="collapse mt-3" id="fibAdvancedParams">
+                <div class="row g-2 bg-light p-2 rounded border">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small mb-1">Swing Lookback (20-180 bar)</label>
+                        <input type="number" min="20" max="180" name="swingLookback" class="form-control form-control-sm"
+                               value="<?= (int) $params['swingLookback'] ?>">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small mb-1">Min. Confidence (%)</label>
+                        <input type="number" min="0" max="95" name="minConf" class="form-control form-control-sm"
+                               value="<?= (int) ($params['minConf'] ?? 0) ?>">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small mb-1">Bursa</label>
+                        <input type="text" name="exchange" class="form-control form-control-sm" placeholder="IDX / NASDAQ"
+                               value="<?= Html::encode((string) ($params['exchange'] ?? '')) ?>">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small mb-1">Sektor</label>
+                        <input type="text" name="sector" class="form-control form-control-sm" placeholder="Technology / Financials"
+                               value="<?= Html::encode((string) ($params['sector'] ?? '')) ?>">
+                    </div>
+                </div>
             </div>
         <?= Html::endForm() ?>
     </div>
@@ -274,16 +331,16 @@ $badgeAction = [
             <thead class="table-light text-muted small text-uppercase">
                 <tr>
                     <th>Simbol</th>
-                    <th>Harga Saat Ini</th>
-                    <th>Retracement</th>
-                    <th>Sinyal &amp; Rekomendasi Timing</th>
+                    <th>Harga &amp; Range</th>
+                    <th>Retrace &amp; Tren</th>
+                    <th>Sinyal &amp; Setup</th>
+                    <th class="text-center">Confidence</th>
                     <th>Posisi Beli Presisi (Entry)</th>
                     <th>Stop Loss</th>
-                    <th>TP1 (Swing High)</th>
-                    <th>TP2 (1.272 Ext)</th>
-                    <th>TP3 (1.618 Ext)</th>
-                    <th>R:R</th>
-                    <th>RVOL</th>
+                    <th>TP1 / TP2 / TP3</th>
+                    <th class="text-center">R:R</th>
+                    <th class="text-center">RVOL</th>
+                    <th class="text-center">Checklist</th>
                     <th class="text-center">Aksi</th>
                 </tr>
             </thead>
@@ -299,28 +356,40 @@ $badgeAction = [
                 <?php else: ?>
                     <?php foreach ($results as $r): ?>
                         <?php
-                        $act = $r['action'];
-                        $actBadge = $badgeAction[$act] ?? 'secondary';
-                        $isGolden = ($r['signal'] === \app\services\FibonacciService::SIGNAL_GOLDEN_POCKET);
-                        $isBuy = ($act === 'BUY');
-                        $isSell = ($act === 'SELL');
-                        $isTp = ($act === 'TAKE_PROFIT');
+                        $sid         = (int) ($r['stock_id'] ?? 0);
+                        $learnedProf = $learnedMap[$sid] ?? null;
+                        $act         = $r['action'];
+                        $actBadge    = $badgeAction[$act] ?? 'secondary';
+                        $isGolden    = ($r['signal'] === FibonacciService::SIGNAL_GOLDEN_POCKET);
+                        $isBuy       = ($act === 'BUY');
+                        $isSell      = ($act === 'SELL');
+                        $isTp        = ($act === 'TAKE_PROFIT');
+                        $chkPass     = 0;
+                        foreach (($r['checklist'] ?? []) as $chk) {
+                            if (!empty($chk['pass'])) {
+                                $chkPass++;
+                            }
+                        }
+                        $detailParams = ['/fibonacci/detail', 'symbol' => $r['symbol'], 'timeframe' => $params['timeframe']];
+                        if (empty($r['used_learned'])) {
+                            $detailParams['swingLookback'] = $r['swing_lookback'] ?? $params['swingLookback'];
+                        }
                         ?>
                         <tr data-symbol="<?= Html::encode($r['symbol']) ?>">
                             <td class="fw-bold">
                                 <div class="d-flex align-items-center gap-1">
                                     <?php if ($isBuy || $isGolden): ?>
-                                        <span class="p-1 bg-success rounded-circle d-inline-block" title="<?= $isGolden ? 'Golden Pocket / Potensi Beli' : 'Potensi Beli' ?>" style="width: 8px; height: 8px;"></span>
+                                        <span class="p-1 bg-success rounded-circle d-inline-block" style="width: 8px; height: 8px;"></span>
                                     <?php elseif ($isSell): ?>
-                                        <span class="p-1 bg-danger rounded-circle d-inline-block" title="Bearish Breakdown / Exit" style="width: 8px; height: 8px;"></span>
+                                        <span class="p-1 bg-danger rounded-circle d-inline-block" style="width: 8px; height: 8px;"></span>
                                     <?php elseif ($isTp): ?>
-                                        <span class="p-1 bg-warning rounded-circle d-inline-block" title="Take Profit" style="width: 8px; height: 8px;"></span>
+                                        <span class="p-1 bg-warning rounded-circle d-inline-block" style="width: 8px; height: 8px;"></span>
                                     <?php else: ?>
-                                        <span class="p-1 bg-secondary bg-opacity-25 rounded-circle d-inline-block" title="Wait & See" style="width: 8px; height: 8px;"></span>
+                                        <span class="p-1 bg-secondary bg-opacity-25 rounded-circle d-inline-block" style="width: 8px; height: 8px;"></span>
                                     <?php endif; ?>
                                     <?= Html::a(
                                         Html::encode($r['symbol']),
-                                        ['/fibonacci/detail', 'symbol' => $r['symbol'], 'timeframe' => $params['timeframe']],
+                                        $detailParams,
                                         ['class' => 'text-decoration-none text-primary fs-6']
                                     ) ?>
                                 </div>
@@ -328,94 +397,118 @@ $badgeAction = [
                                     <?= Html::encode($r['name']) ?>
                                 </span>
                             </td>
+
                             <td>
-                                <strong class="fs-6 text-dark">$<?= number_format($r['current_price'], 2) ?></strong>
+                                <strong class="fs-6 text-dark">$<?= number_format((float) $r['current_price'], 2) ?></strong>
                                 <span class="d-block text-muted" style="font-size: 0.72rem;">
-                                    Range: $<?= number_format($r['swing_low'], 2) ?> - $<?= number_format($r['swing_high'], 2) ?>
+                                    $<?= number_format((float) $r['swing_low'], 2) ?> - $<?= number_format((float) $r['swing_high'], 2) ?>
                                 </span>
                             </td>
+
                             <td>
-                                <div class="d-flex align-items-center gap-1">
+                                <div class="d-flex align-items-center gap-1 mb-1">
                                     <span class="badge bg-light text-dark border fw-semibold">
-                                        <?= number_format($r['retrace_pct'], 1) ?>%
+                                        <?= number_format((float) $r['retrace_pct'], 1) ?>%
+                                    </span>
+                                    <span class="badge <?= !empty($r['is_above_ma50']) ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?>" style="font-size:0.65rem;">
+                                        MA50 <?= !empty($r['is_above_ma50']) ? '↑' : '↓' ?>
                                     </span>
                                 </div>
-                                <span class="d-block text-muted" style="font-size: 0.7rem;">
-                                    <?= ($r['retrace_pct'] <= 50) ? 'Koreksi Sehat' : (($r['retrace_pct'] <= 65) ? 'Golden Area' : 'Deep Discount') ?>
-                                </span>
+                                <div class="text-muted" style="font-size: 0.7rem;">
+                                    <?= Html::encode($r['candle_pattern'] ?? '-') ?>
+                                </div>
                             </td>
+
                             <td>
-                                <div class="d-flex align-items-center gap-2 mb-1">
-                                    <span class="badge bg-<?= $actBadge ?> px-2 py-1">
-                                        <?= Html::encode($act) ?>
-                                    </span>
-                                    <span class="badge bg-<?= $r['strategy_badge'] ?> text-truncate" style="max-width: 190px;" title="<?= Html::encode($r['strategy_name']) ?>">
+                                <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                    <span class="badge bg-<?= $actBadge ?> px-2 py-1"><?= Html::encode($act) ?></span>
+                                    <span class="badge bg-<?= $r['strategy_badge'] ?> text-truncate" style="max-width: 175px;" title="<?= Html::encode($r['strategy_name']) ?>">
                                         <?= Html::encode($r['strategy_name']) ?>
                                     </span>
-                                    <?php if (!empty($r['is_shakeout_low'])): ?>
-                                        <span class="badge bg-warning text-dark border border-warning" style="font-size:0.65rem;" title="Undercut 61.8% by <?= $r['shakeout_undercut_pct'] ?? 0 ?>%">
-                                            <?= \app\helpers\SvgHelper::icon('lightning-charge-fill') ?> Sweep <?= $r['shakeout_undercut_pct'] ?? 0 ?>%
+                                    <?php if (!empty($r['used_learned'])): ?>
+                                        <span class="badge" style="background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff;font-size:0.65rem;">
+                                            ✨ W=<?= (int) ($r['swing_lookback'] ?? 60) ?>
                                         </span>
                                     <?php endif; ?>
+                                    <?php if (!empty($r['is_quick_rebound'])): ?>
+                                        <span class="badge bg-primary" style="font-size:0.65rem;">⚡ Quick +3%</span>
+                                    <?php endif; ?>
                                 </div>
-                                <span class="small fw-semibold <?= ($act === 'BUY') ? 'text-success' : (($act === 'TAKE_PROFIT') ? 'text-warning-emphasis' : 'text-danger') ?>">
-                                    <?= Html::encode($r['timing_recommendation']) ?>
+                                <?php if (is_array($learnedProf) && empty($r['used_learned'])): ?>
+                                    <div class="text-primary" style="font-size:0.7rem;">
+                                        Best: W=<?= (int) ($learnedProf['swing_lookback'] ?? 60) ?> (<?= Html::encode((string) ($learnedProf['entry_zone'] ?? 'golden')) ?>) &bull; Pasti <?= number_format((float) ($learnedProf['certainty_score'] ?? 0), 0) ?>%
+                                    </div>
+                                <?php else: ?>
+                                    <span class="small fw-semibold <?= ($act === 'BUY') ? 'text-success' : (($act === 'TAKE_PROFIT') ? 'text-warning-emphasis' : 'text-danger') ?>">
+                                        <?= Html::encode($r['timing_recommendation']) ?>
+                                    </span>
+                                <?php endif; ?>
+                            </td>
+
+                            <td class="text-center">
+                                <?php $conf = (int) ($r['confidence_score'] ?? 0); ?>
+                                <span class="badge rounded-pill <?= $conf >= 80 ? 'bg-success' : ($conf >= 65 ? 'bg-primary' : 'bg-secondary') ?>">
+                                    <?= $conf ?>%
                                 </span>
                             </td>
+
                             <td>
-                                <div class="fw-semibold text-primary">
+                                <div class="fw-semibold text-primary small">
                                     <?= Html::encode($r['entry_range']) ?>
                                 </div>
                                 <span class="text-muted" style="font-size: 0.72rem;">
-                                    Optimal: $<?= number_format($r['entry_price'], 2) ?>
+                                    Optimal: $<?= number_format((float) $r['entry_price'], 2) ?>
                                 </span>
                             </td>
+
                             <td>
                                 <div class="fw-semibold text-danger">
-                                    $<?= number_format($r['stop_loss'], 2) ?>
+                                    $<?= number_format((float) $r['stop_loss'], 2) ?>
                                 </div>
                                 <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25" style="font-size: 0.7rem;">
-                                    -<?= number_format($r['stop_loss_pct'], 1) ?>%
+                                    -<?= number_format((float) $r['stop_loss_pct'], 1) ?>%
                                 </span>
                             </td>
-                            <td>
-                                <div class="fw-semibold text-success">
-                                    $<?= number_format($r['target_1'], 2) ?>
+
+                            <td class="text-nowrap">
+                                <div class="small text-success fw-semibold">
+                                    TP1: $<?= number_format((float) $r['target_1'], 2) ?> (+<?= number_format((float) $r['target_1_pct'], 1) ?>%)
                                 </div>
-                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style="font-size: 0.7rem;">
-                                    +<?= number_format($r['target_1_pct'], 1) ?>%
-                                </span>
-                            </td>
-                            <td>
-                                <div class="fw-semibold text-dark">
-                                    $<?= number_format($r['target_2'], 2) ?>
+                                <div class="small text-dark">
+                                    TP2: $<?= number_format((float) $r['target_2'], 2) ?> (+<?= number_format((float) $r['target_2_pct'], 1) ?>%)
                                 </div>
-                                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25" style="font-size: 0.7rem;">
-                                    +<?= number_format($r['target_2_pct'], 1) ?>%
-                                </span>
-                            </td>
-                            <td>
-                                <div class="fw-semibold text-dark">
-                                    $<?= number_format($r['target_3'], 2) ?>
+                                <div class="small text-muted" style="font-size:0.7rem;">
+                                    TP3: $<?= number_format((float) $r['target_3'], 2) ?> (+<?= number_format((float) $r['target_3_pct'], 1) ?>%)
                                 </div>
-                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.7rem;">
-                                    +<?= number_format($r['target_3_pct'], 1) ?>%
-                                </span>
+                                <?php if (!empty($r['tp_calibrated'])): ?>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.62rem;">
+                                        ✨ MFE Calibrated
+                                    </span>
+                                <?php endif; ?>
                             </td>
-                            <td>
+
+                            <td class="text-center">
                                 <span class="badge <?= ($r['rr_ratio'] >= 2.0) ? 'bg-success' : (($r['rr_ratio'] >= 1.5) ? 'bg-primary' : 'bg-secondary') ?> px-2 py-1 fs-7">
-                                    <?= number_format($r['rr_ratio'], 1) ?>x
+                                    <?= number_format((float) $r['rr_ratio'], 1) ?>x
                                 </span>
                             </td>
-                            <td>
+
+                            <td class="text-center">
                                 <span class="badge <?= ($r['rvol'] >= 1.5) ? 'bg-primary' : 'bg-light text-dark border' ?>">
-                                    <?= number_format($r['rvol'], 2) ?>x
+                                    <?= number_format((float) $r['rvol'], 2) ?>x
                                 </span>
                             </td>
+
+                            <td class="text-center">
+                                <span class="badge <?= $chkPass >= 4 ? 'bg-success' : ($chkPass >= 3 ? 'bg-info text-dark' : 'bg-light text-dark border') ?>">
+                                    <?= $chkPass ?>/6
+                                </span>
+                            </td>
+
                             <td class="text-center text-nowrap">
                                 <?= Html::a(
-                                    \app\helpers\SvgHelper::icon('compass') . ' Trading Plan',
-                                    ['/fibonacci/detail', 'symbol' => $r['symbol'], 'timeframe' => $params['timeframe']],
+                                    \app\helpers\SvgHelper::icon('compass') . ' Analisa & Learn',
+                                    $detailParams,
                                     ['class' => 'btn btn-sm btn-outline-primary shadow-sm']
                                 ) ?>
                             </td>
@@ -440,16 +533,6 @@ $badgeAction = [
 </div>
 
 <style>
-.hover-card {
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.hover-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 0.5rem 1rem rgba(0,0,0,0.1) !important;
-}
-.ring-active {
-    box-shadow: 0 0 0 2px #0d6efd !important;
-}
 .fs-7 {
     font-size: 0.8rem;
 }
@@ -457,7 +540,6 @@ $badgeAction = [
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // Live table search
     const searchInput = document.getElementById('tableSearchInput');
     const table = document.getElementById('fib-grid-table');
     if (searchInput && table) {
