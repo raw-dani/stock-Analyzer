@@ -4,6 +4,9 @@
 /** @var array $results */
 /** @var array $params */
 /** @var array $stats */
+/** @var bool $fromCache */
+/** @var bool $useLearned */
+/** @var array $learnedMap */
 /** @var array $symbols */
 /** @var array $tvSymbols */
 /** @var array $timeframes */
@@ -18,6 +21,7 @@ $this->params['breadcrumbs'][] = 'Candlestick Scanner';
 
 $symbolsStr = implode(', ', $symbols);
 $tvSymbolsStr = implode(', ', $tvSymbols);
+$learnedCount = count($learnedMap ?? []);
 
 $currentGet = Yii::$app->request->get();
 $filterWith = fn(array $overrides) => Url::to(array_merge(['/candlestick/index'], $currentGet, $overrides));
@@ -39,11 +43,18 @@ $badgeAction = [
                     <?= \app\helpers\SvgHelper::icon('bar-chart-steps') ?>
                 </div>
                 <div>
-                    <h1 class="app-hero-title mb-1">
-                        <?= Html::encode($this->title) ?>
-                    </h1>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <h1 class="app-hero-title mb-0">
+                            <?= Html::encode($this->title) ?>
+                        </h1>
+                        <?php if ($learnedCount > 0): ?>
+                            <span class="badge" style="background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff;">
+                                ✨ <?= $learnedCount ?> Emiten Terpelajari
+                            </span>
+                        <?php endif; ?>
+                    </div>
                     <p class="app-hero-desc mb-0">
-                        Analisa pola potensial (<strong>Hammer, Shooting Star, Engulfing, Doji, Marubozu</strong>) untuk menentukan waktu beli &amp; jual presisi dengan <strong>konfirmasi volume multi-timeframe</strong>.
+                        Analisa pola potensial (<strong>Hammer, Shakeout, Engulfing, Doji, Marubozu</strong>) + <strong>Adaptive Parameter Learning &amp; Kalibrasi TP1/TP2/TP3 MFE Empiris</strong>.
                     </p>
                 </div>
             </div>
@@ -245,6 +256,12 @@ $badgeAction = [
         ) ?>
 
         <?= Html::a(
+            '⚡ Quick +3% (' . ($stats['quickReboundCount'] ?? 0) . ')',
+            $filterWith(['preset' => 'quick_3pct']),
+            ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . ($params['preset'] === 'quick_3pct' ? 'active' : '')]
+        ) ?>
+
+        <?= Html::a(
             '✝️ Doji Watch',
             $filterWith(['preset' => 'doji_watch']),
             ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . ($params['preset'] === 'doji_watch' ? 'active' : '')]
@@ -259,8 +276,9 @@ $badgeAction = [
 
     <!-- Form Filter & Pencarian Lengkap -->
     <div class="filter-card-body">
-        <?= Html::beginForm(['/candlestick/index'], 'get', ['class' => 'row g-3 align-items-end', 'id' => 'candlestick-filter-form']) ?>
+        <?= Html::beginForm(['/candlestick/index'], 'get', ['id' => 'candlestick-filter-form']) ?>
             <?= Html::hiddenInput('timeframe', $params['timeframe']) ?>
+            <div class="row g-3 align-items-end">
 
             <div class="col-12 col-md-2">
                 <label class="form-label small fw-semibold mb-1">Cari Simbol Ticker</label>
@@ -319,6 +337,7 @@ $badgeAction = [
                 <label class="form-label small fw-semibold mb-1">Urutkan</label>
                 <?= Html::dropDownList('sort', $params['sort'], [
                     'confidence_desc' => 'Keyakinan Tertinggi',
+                    'quick_score' => 'Quick Rebound Score',
                     'rvol_desc' => 'Volume Tertinggi (RVOL)',
                     'change_desc' => 'Perubahan % Tertinggi',
                     'change_asc' => 'Perubahan % Terendah',
@@ -337,6 +356,24 @@ $badgeAction = [
                 <a href="<?= Url::to(['/candlestick/index', 'timeframe' => $params['timeframe']]) ?>" class="btn btn-sm btn-outline-secondary" title="Reset Filter" id="btn-reset-filter">
                     <?= \app\helpers\SvgHelper::icon('arrow-counterclockwise') ?>
                 </a>
+            </div>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2 border-top">
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="useLearnedSwitch"
+                           name="useLearned" value="1" <?= !empty($useLearned) ? 'checked' : '' ?>
+                           onchange="this.form.submit()">
+                    <label class="form-check-label small fw-semibold" for="useLearnedSwitch">
+                        ✨ Pakai Setup Candlestick &amp; Kalibrasi TP Optimal Terpelajari (Per-Saham)
+                        <?php if ($learnedCount > 0): ?>
+                            <span class="badge bg-success ms-1"><?= $learnedCount ?> profil siap</span>
+                        <?php else: ?>
+                            <span class="badge bg-secondary ms-1">Belum ada profil tersimpan</span>
+                        <?php endif; ?>
+                    </label>
+                </div>
+                <span class="text-muted small">Quick Rebound +3% aktif: <strong><?= (int) ($stats['quickReboundCount'] ?? 0) ?></strong> saham</span>
             </div>
         <?= Html::endForm() ?>
     </div>
@@ -388,9 +425,12 @@ $badgeAction = [
                 <?php else: ?>
                     <?php foreach ($results as $r): ?>
                         <?php
+                        $sid = (int) ($r['stock_id'] ?? 0);
+                        $learnedProf = $learnedMap[$sid] ?? null;
                         $action = $r['action'];
                         $actionBadge = $badgeAction[$action] ?? 'secondary';
                         $volSupports = $r['volume_supports_bullish'];
+                        $tp3Val = (float) ($r['target_3'] ?? round((float) $r['target_2'] * 1.04, 2));
                         ?>
                         <tr>
                             <!-- 1. Saham & Sektor -->
@@ -418,6 +458,14 @@ $badgeAction = [
                                     <span class="badge bg-<?= $r['pattern_badge'] ?> candlestick-badge shadow-sm">
                                         <?= $r['pattern_icon'] ?> <?= Html::encode($r['pattern_name']) ?>
                                     </span>
+                                    <?php if (!empty($r['used_learned'])): ?>
+                                        <span class="badge" style="background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff;font-size:0.65rem;">
+                                            ✨ Learned
+                                        </span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($r['is_quick_rebound'])): ?>
+                                        <span class="badge bg-primary" style="font-size:0.65rem;">⚡ Quick +3%</span>
+                                    <?php endif; ?>
                                     <?php if (!empty($r['confirmation_status']) && $r['confirmation_status'] === 'CONFIRMED'): ?>
                                         <span class="badge bg-success text-white" style="font-size: 0.65rem;" title="Candle konfirmasi berikutnya berhasil ditutup valid">
                                             ✓ Confirmed
@@ -436,7 +484,11 @@ $badgeAction = [
                                 <div class="text-secondary small fw-medium" style="font-size: 0.74rem;">
                                     <?= Html::encode($r['pattern_subtype']) ?>
                                 </div>
-                                <?php if (!empty($r['location_context']['label'])): ?>
+                                <?php if (is_array($learnedProf) && empty($r['used_learned'])): ?>
+                                    <div class="text-primary" style="font-size: 0.69rem;">
+                                        Best: <?= Html::encode((string) ($learnedProf['pattern_group'] ?? 'all_bull')) ?> (S&ge;<?= (int) ($learnedProf['min_score'] ?? 65) ?> &bull; Pasti <?= number_format((float) ($learnedProf['certainty_score'] ?? 0), 0) ?>%)
+                                    </div>
+                                <?php elseif (!empty($r['location_context']['label'])): ?>
                                     <div class="small text-primary fw-semibold mt-1" style="font-size: 0.69rem;" title="<?= Html::encode($r['location_context']['proximity'] ?? '') ?>">
                                         <?= Html::encode($r['location_context']['label']) ?>
                                     </div>
@@ -529,13 +581,16 @@ $badgeAction = [
                                         <span class="text-danger fw-semibold">$<?= number_format((float) $r['stop_loss'], 2) ?> (-<?= $r['stop_loss_pct'] ?>%)</span>
                                     </div>
                                     <div class="d-flex justify-content-between">
-                                        <span class="text-success">Target 1:</span>
-                                        <span class="text-success fw-bold">$<?= number_format((float) $r['target_1'], 2) ?> (+<?= $r['target_1_pct'] ?>%)</span>
+                                        <span class="text-success">TP1 / TP2:</span>
+                                        <span class="text-success fw-bold">$<?= number_format((float) $r['target_1'], 2) ?> / $<?= number_format((float) $r['target_2'], 2) ?></span>
                                     </div>
                                 </div>
-                                <div class="mt-1 d-flex justify-content-between align-items-center" style="font-size: 0.68rem;">
+                                <div class="mt-1 d-flex justify-content-between align-items-center flex-wrap gap-1" style="font-size: 0.68rem;">
                                     <span class="badge bg-light text-dark border">R:R: <strong><?= $r['rr_ratio'] ?>x</strong></span>
-                                    <span class="text-muted">TP2: $<?= number_format((float) $r['target_2'], 2) ?></span>
+                                    <span class="text-muted">TP3: $<?= number_format($tp3Val, 2) ?></span>
+                                    <?php if (!empty($r['tp_calibrated'])): ?>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.62rem;">✨ MFE</span>
+                                    <?php endif; ?>
                                 </div>
                             </td>
 

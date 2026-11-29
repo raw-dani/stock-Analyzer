@@ -6,12 +6,36 @@
 /** @var array $params */
 /** @var array $timeframes */
 /** @var array $patterns */
+/** @var bool $runBacktest */
+/** @var array|null $backtestResult */
+/** @var array|null $learningResult */
+/** @var string $patternGroup */
+/** @var int $btMinScore */
+/** @var int $btLookback */
+/** @var string $btTpModel */
+/** @var bool $btTrendFilter */
+/** @var bool $btVolConfirm */
+/** @var bool $runLearn */
+/** @var string $learnMode */
+/** @var app\models\CandleLearningProfile|null $bestLearned */
+/** @var bool $autoAppliedLearned */
+/** @var app\models\CandleLearningProfile|null $recordedProfile */
+/** @var app\models\CandleLearningProfile[] $leaderboard */
+/** @var app\models\CandleLearningProfile[] $bySetup */
+/** @var array<int, app\models\CandleLearningProfile|null> $crossTfSummary */
 
 use app\assets\ChartAsset;
+use app\models\CandleLearningProfile;
+use app\services\BacktestMetricsHelper;
+use app\services\CandlestickLearningService;
 use yii\bootstrap5\Html;
 use yii\helpers\Url;
 
 ChartAsset::register($this);
+
+$timeframe = (int) ($params['timeframe'] ?? 24);
+$tp3 = (float) ($analysis['target_3'] ?? round((float) ($analysis['target_2'] ?? 0) * 1.04, 2));
+$tp3Pct = (float) ($analysis['target_3_pct'] ?? 0);
 
 $this->title = 'Trading Plan Candlestick: ' . $stock->symbol . ' — ' . $analysis['pattern_name'];
 $this->params['breadcrumbs'][] = ['label' => 'Candlestick Scanner', 'url' => ['index', 'timeframe' => $params['timeframe']]];
@@ -76,6 +100,14 @@ $markLines = [
         'label' => ['formatter' => 'TP2: $' . number_format((float) $analysis['target_2'], 2) . ' (+' . $analysis['target_2_pct'] . '%)', 'position' => 'insideEndTop'],
     ],
 ];
+if ($tp3 > 0) {
+    $markLines[] = [
+        'yAxis' => $tp3,
+        'name' => 'TP3',
+        'lineStyle' => ['color' => '#6f42c1', 'type' => 'dotted', 'width' => 2],
+        'label' => ['formatter' => 'TP3: $' . number_format($tp3, 2) . ' (+' . $tp3Pct . '%)', 'position' => 'insideEndTop'],
+    ];
+}
 
 // Highlight candle pola yang terdeteksi
 $patternDate = $analysis['bar_date'];
@@ -179,8 +211,44 @@ $markPoints = [
     </div>
 </div>
 
-<!-- 6 KPI Metric Summary Cards -->
-<div class="row g-3 mb-4">
+<!-- Auto-Applied Learned Setup Banner & Konteks EMA20/MA50 -->
+<?php if ($autoAppliedLearned && $bestLearned !== null): ?>
+    <div class="alert alert-success border-success bg-success bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <strong>✨ Setup Optimal Terpelajari Diterapkan Otomatis:</strong>
+            <span class="badge bg-primary ms-1"><?= Html::encode($bestLearned->getSetupLabel()) ?></span>
+            &bull; Model TP: <span class="badge bg-info text-dark"><?= Html::encode(BacktestMetricsHelper::getTpLabel((string) $bestLearned->tp_model)) ?></span>
+            &bull; Kepastian: <strong><?= number_format((float) $bestLearned->certainty_score, 1) ?>%</strong>
+            (diuji <?= (int) $bestLearned->backtest_count ?>x)
+        </div>
+        <?= Html::a(
+            'Reset ke Default (All Bullish, S>=65)',
+            ['/candlestick/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'useDefault' => 1],
+            ['class' => 'btn btn-sm btn-outline-dark']
+        ) ?>
+    </div>
+<?php endif; ?>
+
+<div class="d-flex flex-wrap gap-2 mb-3 small">
+    <span class="badge bg-<?= !empty($analysis['is_above_ema20']) ? 'success' : 'secondary' ?>">
+        EMA20: <?= !empty($analysis['ema20']) ? '$' . number_format((float) $analysis['ema20'], 2) : '-' ?>
+    </span>
+    <span class="badge bg-<?= !empty($analysis['is_above_ma50']) ? 'success' : 'secondary' ?>">
+        MA50: <?= !empty($analysis['ma50']) ? '$' . number_format((float) $analysis['ma50'], 2) : '-' ?>
+    </span>
+    <span class="badge bg-light text-dark border">
+        ATR: $<?= number_format((float) ($analysis['atr'] ?? 0), 2) ?> (<?= number_format((float) ($analysis['atr_pct'] ?? 0), 2) ?>%)
+    </span>
+    <?php if (!empty($analysis['is_quick_rebound'])): ?>
+        <span class="badge bg-primary">⚡ Quick Rebound +3% (Score <?= (int) ($analysis['quick_rebound_score'] ?? 0) ?>)</span>
+    <?php endif; ?>
+    <span class="badge bg-info-subtle text-dark border">
+        <?= Html::encode((string) ($analysis['tp_source'] ?? 'Candlestick ATR/Risk')) ?>
+    </span>
+</div>
+
+<!-- 7 KPI Metric Summary Cards (Termasuk TP3 & Kalibrasi) -->
+<div class="row g-2 mb-4">
     <!-- Card 1: Rekomendasi Waktu Transaksi -->
     <div class="col-6 col-lg-2">
         <div class="card border-0 shadow-sm bg-light h-100 border-start border-<?= $actionBadgeColor ?> border-4">
@@ -230,27 +298,29 @@ $markPoints = [
     <div class="col-6 col-lg-2">
         <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100 border-start border-success border-4">
             <div class="card-body p-2 p-md-3">
-                <div class="text-success small fw-semibold text-uppercase">Target Profit 1 (TP1)</div>
+                <div class="text-success small fw-semibold text-uppercase">
+                    TP1 <?= !empty($analysis['tp_calibrated']) ? '(MFE)' : '' ?>
+                </div>
                 <div class="h4 mb-0 fw-bold text-success">
                     $<?= number_format((float) $analysis['target_1'], 2) ?>
                 </div>
                 <div class="small text-success mt-1" style="font-size: 0.72rem;">
-                    <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?> Potensi Gain: <strong>+<?= $analysis['target_1_pct'] ?>%</strong>
+                    <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?> Gain: <strong>+<?= $analysis['target_1_pct'] ?>%</strong>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Card 5: Target Profit 2 -->
+    <!-- Card 5: Target Profit 2 & 3 -->
     <div class="col-6 col-lg-2">
         <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100 border-start border-success border-4">
             <div class="card-body p-2 p-md-3">
-                <div class="text-success small fw-semibold text-uppercase">Target Profit 2 (TP2)</div>
-                <div class="h4 mb-0 fw-bold text-success">
-                    $<?= number_format((float) $analysis['target_2'], 2) ?>
+                <div class="text-success small fw-semibold text-uppercase">TP2 &amp; TP3</div>
+                <div class="h5 mb-0 fw-bold text-success">
+                    $<?= number_format((float) $analysis['target_2'], 2) ?> <span class="text-muted fs-6">/ $<?= number_format($tp3, 2) ?></span>
                 </div>
                 <div class="small text-success mt-1" style="font-size: 0.72rem;">
-                    <?= \app\helpers\SvgHelper::icon('trophy') ?> Potensi Gain: <strong>+<?= $analysis['target_2_pct'] ?>%</strong>
+                    <?= \app\helpers\SvgHelper::icon('trophy') ?> +<?= $analysis['target_2_pct'] ?>% / +<?= $tp3Pct ?>%
                 </div>
             </div>
         </div>
@@ -271,6 +341,99 @@ $markPoints = [
         </div>
     </div>
 </div>
+
+<!-- Control Panel Walk-Forward Backtest & Adaptive Learning Candlestick -->
+<div class="card border-0 shadow-sm mb-4" id="backtest-form-box">
+    <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold text-dark">
+            <?= \app\helpers\SvgHelper::icon('sliders') ?> Parameter Setup Candlestick, Walk-Forward Backtest &amp; Adaptive Learning
+        </h6>
+        <small class="text-muted">Atur Grup Pola, Skor Keyakinan Minimum, &amp; Model TP lalu uji secara Walk-Forward atau jalankan Auto-Learning.</small>
+    </div>
+    <div class="card-body">
+        <form method="get" action="<?= Url::to(['/candlestick/detail']) ?>">
+            <input type="hidden" name="symbol" value="<?= Html::encode($stock->symbol) ?>">
+            <input type="hidden" name="timeframe" value="<?= $timeframe ?>">
+
+            <div class="row g-2 align-items-end">
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Grup Pola Candlestick</label>
+                    <?= Html::dropDownList('patternGroup', $patternGroup, CandleLearningProfile::getPatternGroupLabels(), ['class' => 'form-select form-select-sm']) ?>
+                </div>
+                <div class="col-6 col-md-1">
+                    <label class="form-label small fw-semibold mb-1">Min. Score</label>
+                    <input type="number" name="btMinScore" min="40" max="95" class="form-control form-control-sm" value="<?= (int) $btMinScore ?>">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Horizon Backtest</label>
+                    <select name="btLookback" class="form-select form-select-sm">
+                        <?php foreach ([150 => '150 Bar', 300 => '300 Bar (Standar)', 500 => '500 Bar (Panjang)'] as $lbVal => $lbLbl): ?>
+                            <option value="<?= $lbVal ?>" <?= (int) $btLookback === $lbVal ? 'selected' : '' ?>><?= $lbLbl ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Model Target TP</label>
+                    <?= Html::dropDownList('btTpModel', $btTpModel, BacktestMetricsHelper::getTpModels(), ['class' => 'form-select form-select-sm']) ?>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Mode Auto-Learning</label>
+                    <select name="learnMode" class="form-select form-select-sm">
+                        <option value="<?= CandlestickLearningService::MODE_QUICK ?>" <?= $learnMode === CandlestickLearningService::MODE_QUICK ? 'selected' : '' ?>>Quick Search</option>
+                        <option value="<?= CandlestickLearningService::MODE_DEEP ?>" <?= $learnMode === CandlestickLearningService::MODE_DEEP ? 'selected' : '' ?>>Deep Multi-Horizon</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2 d-flex flex-column gap-1">
+                    <div class="form-check form-switch mb-0">
+                        <input type="hidden" name="btTrendFilter" value="0">
+                        <input class="form-check-input" type="checkbox" name="btTrendFilter" value="1" id="candleTrendChk" <?= $btTrendFilter ? 'checked' : '' ?>>
+                        <label class="form-check-label small fw-semibold" for="candleTrendChk">Trend MA50 Guard</label>
+                    </div>
+                    <div class="form-check form-switch mb-0">
+                        <input type="hidden" name="btVolConfirm" value="0">
+                        <input class="form-check-input" type="checkbox" name="btVolConfirm" value="1" id="candleVolChk" <?= $btVolConfirm ? 'checked' : '' ?>>
+                        <label class="form-check-label small fw-semibold" for="candleVolChk">Volume Confirm Filter</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top">
+                <button type="submit" name="backtest" value="1" class="btn btn-primary btn-sm fw-bold">
+                    <?= \app\helpers\SvgHelper::icon('play-fill') ?> Jalankan Backtest &amp; Latih Setup
+                </button>
+                <button type="submit" name="learn" value="1" class="btn btn-warning text-dark btn-sm fw-bold">
+                    <?= \app\helpers\SvgHelper::icon('cpu') ?> Auto-Learning Setup Terbaik
+                </button>
+                <button type="submit" class="btn btn-outline-secondary btn-sm">
+                    Terapkan Parameter Live Saja
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Hasil Backtest & Adaptive Learning -->
+<?php if ($runBacktest && $backtestResult !== null): ?>
+    <?= $this->render('_backtest_section', [
+        'backtestResult'  => $backtestResult,
+        'recordedProfile' => $recordedProfile,
+        'stock'           => $stock,
+    ]) ?>
+<?php endif; ?>
+
+<?= $this->render('_learning_section', [
+    'stock'              => $stock,
+    'timeframe'          => $timeframe,
+    'timeframes'         => $timeframes,
+    'bestLearned'        => $bestLearned,
+    'leaderboard'        => $leaderboard,
+    'bySetup'            => $bySetup,
+    'crossTfSummary'     => $crossTfSummary,
+    'btLookback'         => $btLookback,
+    'autoAppliedLearned' => $autoAppliedLearned,
+    'patternGroup'       => $patternGroup,
+    'btMinScore'         => $btMinScore,
+]) ?>
 
 <div class="row g-3 mb-4">
     <!-- Kolom Kiri (8 Kolom): Chart ECharts & Instruksi Eksekusi -->
@@ -547,11 +710,11 @@ $markPoints = [
             </div>
         <?php endif; ?>
 
-        <!-- Panel 3: 5-Point Checklist Konfirmasi Sinyal -->
+        <!-- Panel 3: 6-Point Checklist Konfirmasi Sinyal -->
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-header bg-white py-3 border-bottom">
                 <h6 class="mb-0 fw-bold text-dark">
-                    <?= \app\helpers\SvgHelper::icon('shield-check', ['class' => 'text-success me-1']) ?> 5-Point Checklist Sinyal
+                    <?= \app\helpers\SvgHelper::icon('shield-check', ['class' => 'text-success me-1']) ?> 6-Point Checklist Sinyal
                 </h6>
             </div>
             <div class="card-body p-3">
@@ -580,6 +743,118 @@ $markPoints = [
         </div>
     </div>
 </div>
+
+<!-- Kalkulator Ukuran Posisi & Multi-Target TP (TP1 / TP2 / TP3) -->
+<div class="card border-0 shadow-sm mb-4" id="candle-position-calculator">
+    <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold text-dark">
+            <?= \app\helpers\SvgHelper::icon('calculator') ?> Kalkulator Ukuran Posisi &amp; Multi-Target TP (TP1 / TP2 / TP3)
+        </h6>
+        <small class="text-muted">Simulasi manajemen risiko otomatis berbasis Modal &amp; Risiko Maksimal per Trade</small>
+    </div>
+    <div class="card-body">
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold mb-1">Total Modal Trading</label>
+                <input type="number" id="candleCalcCapital" class="form-control form-control-sm" value="10000" min="10" step="100">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold mb-1">Risiko / Trade (%)</label>
+                <input type="number" id="candleCalcRiskPct" class="form-control form-control-sm" value="1.5" min="0.1" max="10" step="0.1">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold mb-1">Harga Entry</label>
+                <input type="number" id="candleCalcEntry" class="form-control form-control-sm" value="<?= round((float) $analysis['entry_price'], 2) ?>" step="0.01">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold mb-1">Stop Loss</label>
+                <input type="number" id="candleCalcSl" class="form-control form-control-sm" value="<?= round((float) $analysis['stop_loss'], 2) ?>" step="0.01">
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold mb-1">Skema Realisasi Target Profit</label>
+                <select id="candleCalcTpScheme" class="form-select form-select-sm">
+                    <option value="tp1">TP1 Konservatif ($<?= number_format((float) $analysis['target_1'], 2) ?> | +<?= number_format((float) $analysis['target_1_pct'], 1) ?>%)</option>
+                    <option value="tp2" selected>TP2 Seimbang ($<?= number_format((float) $analysis['target_2'], 2) ?> | +<?= number_format((float) $analysis['target_2_pct'], 1) ?>%)</option>
+                    <option value="tp3">TP3 Agresif ($<?= number_format($tp3, 2) ?> | +<?= number_format($tp3Pct, 1) ?>%)</option>
+                    <option value="split">Split Scaling 40% TP1 / 40% TP2 / 20% TP3</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="row g-2 text-center">
+            <div class="col-6 col-md-3">
+                <div class="bg-light rounded p-2 border">
+                    <div class="small text-muted fw-semibold">MAKS. RISIKO NOMINAL</div>
+                    <div class="fs-5 fw-bold text-danger" id="candleCalcRiskVal">-</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="bg-light rounded p-2 border">
+                    <div class="small text-muted fw-semibold">UKURAN POSISI DISARANKAN</div>
+                    <div class="fs-5 fw-bold text-primary" id="candleCalcQtyVal">-</div>
+                    <div class="small text-muted" id="candleCalcPosVal">-</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="bg-light rounded p-2 border">
+                    <div class="small text-muted fw-semibold">POTENSI PROFIT</div>
+                    <div class="fs-5 fw-bold text-success" id="candleCalcProfitVal">-</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="bg-light rounded p-2 border">
+                    <div class="small text-muted fw-semibold">RISK : REWARD SKEMA</div>
+                    <div class="fs-5 fw-bold text-dark" id="candleCalcRrVal">-</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var tp1 = <?= json_encode((float) $analysis['target_1']) ?>;
+    var tp2 = <?= json_encode((float) $analysis['target_2']) ?>;
+    var tp3 = <?= json_encode($tp3) ?>;
+
+    function recalcCandlePos() {
+        var capital = parseFloat(document.getElementById('candleCalcCapital').value) || 0;
+        var riskPct = parseFloat(document.getElementById('candleCalcRiskPct').value) || 0;
+        var entry = parseFloat(document.getElementById('candleCalcEntry').value) || 0;
+        var sl = parseFloat(document.getElementById('candleCalcSl').value) || 0;
+        var scheme = document.getElementById('candleCalcTpScheme').value;
+
+        var riskBudget = capital * (riskPct / 100);
+        var riskPerUnit = Math.max(0.01, Math.abs(entry - sl));
+        var units = Math.max(0, Math.floor(riskBudget / riskPerUnit));
+        var posCost = units * entry;
+
+        var targetPx = tp2;
+        if (scheme === 'tp1') targetPx = tp1;
+        else if (scheme === 'tp3') targetPx = tp3;
+        else if (scheme === 'split') targetPx = (tp1 * 0.4) + (tp2 * 0.4) + (tp3 * 0.2);
+
+        var rewardPerUnit = (tp1 >= entry) ? Math.max(0, targetPx - entry) : Math.max(0, entry - targetPx);
+        var estProfit = units * rewardPerUnit;
+        var rr = riskPerUnit > 0 ? (rewardPerUnit / riskPerUnit) : 0;
+
+        document.getElementById('candleCalcRiskVal').textContent = riskBudget.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('candleCalcQtyVal').textContent = units.toLocaleString() + ' unit';
+        document.getElementById('candleCalcPosVal').textContent = 'Nilai: ' + posCost.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('candleCalcProfitVal').textContent = '+' + estProfit.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('candleCalcRrVal').textContent = '1 : ' + rr.toFixed(2);
+    }
+
+    ['candleCalcCapital', 'candleCalcRiskPct', 'candleCalcEntry', 'candleCalcSl', 'candleCalcTpScheme'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', recalcCandlePos);
+            el.addEventListener('change', recalcCandlePos);
+        }
+    });
+    recalcCandlePos();
+})();
+</script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {

@@ -87,6 +87,34 @@ final class CandlestickService
         ];
     }
 
+    public static function getTimeframeLabel(int $tf): string
+    {
+        return match ($tf) {
+            self::TIMEFRAME_1H => '1H',
+            self::TIMEFRAME_2H => '2H',
+            self::TIMEFRAME_4H => '4H',
+            default => '1D',
+        };
+    }
+
+    /**
+     * Muat candle teragregasi session-aware untuk analisis dan backtest.
+     *
+     * @return array{0: array<int, array{open:float,high:float,low:float,close:float,volume:int,date:string}>, 1: bool}
+     */
+    public function getAnalysisCandles(
+        int $stockId,
+        int $timeframe = self::TIMEFRAME_1D,
+        int $lookback = 300,
+        int $minRequired = 25
+    ): array {
+        [$candles, $isFallback] = $this->loadCandles($stockId, $timeframe, $lookback);
+        if (count($candles) < $minRequired && $timeframe !== self::TIMEFRAME_1D) {
+            return [$this->dailyCandles($stockId, $lookback), true];
+        }
+        return [$candles, $isFallback];
+    }
+
     /**
      * Daftar pola candlestick yang didukung.
      */
@@ -127,6 +155,8 @@ final class CandlestickService
         $lookback = (int) ($options['lookback'] ?? self::DEFAULT_LOOKBACK);
         $minScore = (int) ($options['min_score'] ?? 0);
         $confirmationFilter = (string) ($options['confirmation_status'] ?? 'all');
+        $quickOnly = !empty($options['quick_only']);
+        $learnedOverrides = is_array($options['learnedOverrides'] ?? null) ? $options['learnedOverrides'] : [];
 
         $stockQuery = Stock::find()->where(['active' => true]);
         if ($exchange !== '') {
@@ -143,12 +173,24 @@ final class CandlestickService
         $results = [];
 
         foreach ($stocks as $stock) {
-            $analysis = $this->analyzeStock((int) $stock->id, [
-                'timeframe' => $timeframe,
-                'lookback' => $lookback,
+            $sid = (int) $stock->id;
+            $ov = $learnedOverrides[$sid] ?? null;
+
+            $analysis = $this->analyzeStock($sid, [
+                'timeframe'     => $timeframe,
+                'lookback'      => $lookback,
+                'tpModel'       => is_array($ov) ? ($ov['tp_model'] ?? null) : null,
+                'learnedTpMeta' => is_array($ov) && is_array($ov['tp_meta'] ?? null) ? $ov['tp_meta'] : [],
+                'patternGroup'  => is_array($ov) ? (string) ($ov['pattern_group'] ?? 'all_bull') : 'all_bull',
+                'learnedMinScore' => is_array($ov) ? (int) ($ov['min_score'] ?? 65) : null,
+                'usedLearned'   => $ov !== null,
             ]);
 
             if ($analysis === null) {
+                continue;
+            }
+
+            if ($quickOnly && empty($analysis['is_quick_rebound'])) {
                 continue;
             }
 
@@ -204,8 +246,12 @@ final class CandlestickService
      */
     public function analyzeStock(int $stockId, array $options = []): ?array
     {
-        $timeframe = (int) ($options['timeframe'] ?? self::TIMEFRAME_1D);
-        $lookback = (int) ($options['lookback'] ?? self::DEFAULT_LOOKBACK);
+        $timeframe     = (int) ($options['timeframe'] ?? self::TIMEFRAME_1D);
+        $lookback      = (int) ($options['lookback'] ?? self::DEFAULT_LOOKBACK);
+        $usedLearned   = !empty($options['usedLearned']);
+        $tpModel       = isset($options['tpModel']) && $options['tpModel'] !== '' ? (string) $options['tpModel'] : null;
+        $learnedTpMeta = is_array($options['learnedTpMeta'] ?? null) ? $options['learnedTpMeta'] : [];
+        $patternGroup  = (string) ($options['patternGroup'] ?? 'all_bull');
 
         $stock = Stock::findOne($stockId);
         if ($stock === null) {
@@ -220,10 +266,10 @@ final class CandlestickService
         // Ambil lilin Daily (1D) untuk validasi Multi-Timeframe (MTF Layer 4)
         $dailyCandles = ($timeframe === self::TIMEFRAME_1D) ? $candles : $this->dailyCandles($stockId, 60);
 
-        $patternData = $this->detectBestPattern($candles, $dailyCandles, $timeframe);
+        $patternData = $this->detectBestPattern($candles, $dailyCandles, $timeframe, $tpModel, $learnedTpMeta);
         if ($patternData === null) {
             if (!empty($options['allow_neutral'])) {
-                $patternData = $this->createNeutralPattern($candles, $dailyCandles, $timeframe);
+                $patternData = $this->createNeutralPattern($candles, $dailyCandles, $timeframe, $tpModel, $learnedTpMeta);
             } else {
                 return null;
             }
@@ -235,20 +281,73 @@ final class CandlestickService
             ? round((($latest['close'] - $prev['close']) / $prev['close']) * 100, 2)
             : 0.0;
 
+        // Konteks EMA20 / MA50 & Quick Rebound +3% (RSI-parity)
+        $closes       = array_column($candles, 'close');
+        $ema20Series  = $this->calculateEmaSeries($closes, 20);
+        $ma50Series   = $this->calculateSmaSeries($closes, min(50, count($closes)));
+        $currEma20    = end($ema20Series);
+        $currMa50     = end($ma50Series);
+        $currClose    = (float) $latest['close'];
+        $isAboveEma20 = $currEma20 !== false && $currEma20 !== null ? ($currClose >= (float) $currEma20) : true;
+        $isAboveMa50  = $currMa50 !== false && $currMa50 !== null ? ($currClose >= (float) $currMa50) : true;
+        $atr          = $this->calculateAtr($candles, 14);
+        $atrPct       = $currClose > 0.0 ? round(($atr / $currClose) * 100, 2) : 0.0;
+
+        $highSlice20 = array_map(fn ($c) => (float) $c['high'], array_slice($candles, -20));
+        $swingHigh20 = !empty($highSlice20) ? max($highSlice20) : ($currClose * 1.05);
+        $roomToResPct = $currClose > 0.0 ? round((($swingHigh20 - $currClose) / $currClose) * 100, 2) : 0.0;
+
+        $isBuyAction = in_array($patternData['action'] ?? '', [self::ACTION_BUY, self::ACTION_STRONG_BUY], true);
+        $isQuickRebound = false;
+        $quickReboundScore = 0;
+        if ($isBuyAction && $roomToResPct >= 2.5) {
+            $qs = 60;
+            if ($roomToResPct >= 3.5) {
+                $qs += 10;
+            }
+            if (($patternData['rvol'] ?? 0) >= 1.25) {
+                $qs += 10;
+            }
+            if ((int) ($patternData['confidence_score'] ?? 0) >= 75) {
+                $qs += 10;
+            }
+            if (!empty($patternData['location_context']['near_key_level'])) {
+                $qs += 9;
+            }
+            $quickReboundScore = min(99, $qs);
+            if (($timeframe <= self::TIMEFRAME_4H && $quickReboundScore >= 75) || $quickReboundScore >= 85) {
+                $isQuickRebound = true;
+            }
+        }
+
         return array_merge([
-            'stock_id' => $stockId,
-            'symbol' => $stock->symbol,
-            'name' => $stock->name,
-            'exchange' => $stock->exchange,
-            'sector' => $stock->sector ?? 'Umum',
-            'timeframe' => $timeframe,
-            'timeframe_label' => self::getTimeframes()[$timeframe] ?? '1D',
-            'is_fallback_daily' => $fallbackDaily,
-            'last_price' => (float) $latest['close'],
-            'price_change_pct' => $priceChangePct,
-            'last_date' => $latest['date'],
-            'candles' => $candles,
-            'dates' => array_column($candles, 'date'),
+            'stock_id'               => $stockId,
+            'symbol'                 => $stock->symbol,
+            'name'                   => $stock->name,
+            'exchange'               => $stock->exchange,
+            'sector'                 => $stock->sector ?? 'Umum',
+            'timeframe'              => $timeframe,
+            'timeframe_label'        => self::getTimeframes()[$timeframe] ?? '1D',
+            'is_fallback_daily'      => $fallbackDaily,
+            'used_learned'           => $usedLearned,
+            'pattern_group'          => $patternGroup,
+            'learned_min_score'      => $options['learnedMinScore'] ?? null,
+            'last_price'             => $currClose,
+            'price_change_pct'       => $priceChangePct,
+            'last_date'              => $latest['date'],
+            'ema20'                  => ($currEma20 !== false && $currEma20 !== null) ? round((float) $currEma20, 2) : null,
+            'ma50'                   => ($currMa50 !== false && $currMa50 !== null) ? round((float) $currMa50, 2) : null,
+            'is_above_ema20'         => $isAboveEma20,
+            'is_above_ma50'          => $isAboveMa50,
+            'atr'                    => round($atr, 2),
+            'atr_pct'                => $atrPct,
+            'is_quick_rebound'       => $isQuickRebound,
+            'quick_rebound_score'    => $quickReboundScore,
+            'quick_target_price'     => round($currClose * 1.03, 2),
+            'quick_tight_sl'         => round($currClose * 0.988, 2),
+            'room_to_resistance_pct' => $roomToResPct,
+            'candles'                => $candles,
+            'dates'                  => array_column($candles, 'date'),
         ], $patternData);
     }
 
@@ -260,8 +359,13 @@ final class CandlestickService
      * @param int $timeframe
      * @return array<string, mixed>
      */
-    private function createNeutralPattern(array $candles, array $dailyCandles, int $timeframe): array
-    {
+    private function createNeutralPattern(
+        array $candles,
+        array $dailyCandles,
+        int $timeframe,
+        ?string $tpModel = null,
+        array $learnedTpMeta = []
+    ): array {
         $curr = end($candles);
         $prev = $candles[count($candles) - 2];
 
@@ -297,11 +401,30 @@ final class CandlestickService
         $risk = max(0.01, $entry - $stopLoss);
         $stopLossPct = round((($entry - $stopLoss) / $entry) * 100, 2);
 
-        $target1 = round(max($entry * 1.03, (float) $recentHigh), 2);
-        $target1Pct = round((($target1 - $entry) / $entry) * 100, 2);
-        $target2 = round($target1 * 1.05, 2);
-        $target2Pct = round((($target2 - $entry) / $entry) * 100, 2);
-        $rrRatio = round(($target1 - $entry) / $risk, 1);
+        $tpModelName = $tpModel;
+        $tpCalibrated = false;
+        $tpSource = 'Swing Resistance / Watch';
+        if ($tpModel !== null || !empty($learnedTpMeta)) {
+            $cal = BacktestMetricsHelper::calibrateLiveTpLevels($entry, $stopLoss, $atr, $tpModel ?? 'balanced', $learnedTpMeta);
+            $target1 = $cal['tp1'];
+            $target1Pct = $cal['tp1_pct'];
+            $target2 = $cal['tp2'];
+            $target2Pct = $cal['tp2_pct'];
+            $target3 = $cal['tp3'];
+            $target3Pct = $cal['tp3_pct'];
+            $tpCalibrated = $cal['tp_calibrated'];
+            $tpSource = $cal['tp_source'];
+            $tpModelName = $tpModel ?? 'balanced';
+            $rrRatio = round(($target1 - $entry) / $risk, 2);
+        } else {
+            $target1 = round(max($entry * 1.03, (float) $recentHigh), 2);
+            $target1Pct = round((($target1 - $entry) / $entry) * 100, 2);
+            $target2 = round($target1 * 1.05, 2);
+            $target2Pct = round((($target2 - $entry) / $entry) * 100, 2);
+            $target3 = round($target2 * 1.05, 2);
+            $target3Pct = round((($target3 - $entry) / $entry) * 100, 2);
+            $rrRatio = round(($target1 - $entry) / $risk, 1);
+        }
 
         $timingAdvice = "WAKTU PANTAU (WAIT & SEE): Saham sedang bergerak dalam rentang konsolidasi $" . number_format((float) $recentLow, 2) . " - $" . number_format((float) $recentHigh, 2) . ". Belum ada sinyal beli/jual agresif dari formasi candlestick. Tunggu terbentuknya pola pembalikan arah atau konfirmasi breakout resisten.";
 
@@ -330,6 +453,11 @@ final class CandlestickService
                 'title' => 'Ruang Gerak Menuju Resisten',
                 'pass' => ($target1Pct >= 3.0),
                 'desc' => "Jarak ke resisten terdekat adalah +{$target1Pct}%.",
+            ],
+            [
+                'title' => 'Keselarasan Multi-Timeframe 1D',
+                'pass' => true,
+                'desc' => 'Menunggu trigger candlestick konfirmasi di area kunci.',
             ],
         ];
 
@@ -403,6 +531,11 @@ final class CandlestickService
             'target_1_pct' => $target1Pct,
             'target_2' => $target2,
             'target_2_pct' => $target2Pct,
+            'target_3' => $target3,
+            'target_3_pct' => $target3Pct,
+            'tp_model' => $tpModelName,
+            'tp_calibrated' => $tpCalibrated,
+            'tp_source' => $tpSource,
             'rr_ratio' => $rrRatio,
             'timing_advice' => $timingAdvice,
             'entry_advice' => 'Tunggu terbentuknya pola candlestick pembalikan arah (Hammer / Bullish Engulfing) di area support sebelum membuka posisi beli.',
@@ -425,6 +558,33 @@ final class CandlestickService
     }
 
     /**
+     * Evaluasi satu bar historis secara Walk-Forward untuk CandlestickBacktestService (tanpa duplikasi logika).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function evaluateBarForBacktest(
+        array $curr,
+        array $prev,
+        array $prev2,
+        array $historyCandles,
+        array $dailyCandles,
+        float $volSMA20,
+        int $timeframe
+    ): ?array {
+        return $this->evaluateCandlestick(
+            $curr,
+            $prev,
+            $prev2,
+            $historyCandles,
+            $dailyCandles,
+            $volSMA20,
+            0,
+            $timeframe,
+            $historyCandles
+        );
+    }
+
+    /**
      * Deteksi pola candlestick paling potensial pada bar-bar terkini (offset 0 -> 1 -> 2).
      *
      * @param array<int, array{open:float,high:float,low:float,close:float,volume:int,date:string}> $candles
@@ -432,8 +592,13 @@ final class CandlestickService
      * @param int $timeframe
      * @return array<string, mixed>|null
      */
-    private function detectBestPattern(array $candles, array $dailyCandles, int $timeframe): ?array
-    {
+    private function detectBestPattern(
+        array $candles,
+        array $dailyCandles,
+        int $timeframe,
+        ?string $tpModel = null,
+        array $learnedTpMeta = []
+    ): ?array {
         $n = count($candles);
         if ($n < 20) {
             return null;
@@ -464,7 +629,9 @@ final class CandlestickService
                 $volSMA20,
                 $offset,
                 $timeframe,
-                $candles
+                $candles,
+                $tpModel,
+                $learnedTpMeta
             );
 
             if ($detected !== null) {
@@ -498,7 +665,9 @@ final class CandlestickService
         float $volSMA20,
         int $barOffset,
         int $timeframe,
-        array $allCandles
+        array $allCandles,
+        ?string $tpModel = null,
+        array $learnedTpMeta = []
     ): ?array {
         $cOpen = (float) $curr['open'];
         $cHigh = (float) $curr['high'];
@@ -960,10 +1129,10 @@ final class CandlestickService
             default => 'NO TRADE / INVALID',
         };
 
-        // Kalkulasi Trading Plan (Entry, SL adaptif ATR, TP1, TP2, R:R)
-        $tradingPlan = $this->calculateTradingPlan($curr, $prev, $action, $patternCode, $atr);
+        // Kalkulasi Trading Plan (Entry, SL adaptif ATR, TP1, TP2, TP3, R:R)
+        $tradingPlan = $this->calculateTradingPlan($curr, $prev, $action, $patternCode, $atr, $tpModel, $learnedTpMeta);
 
-        // 5-Point Checklist Konfirmasi Dinamis
+        // 6-Point Checklist Konfirmasi Dinamis (RSI-Parity)
         $checklist = [
             [
                 'title' => 'Formasi Pola Geometris Valid',
@@ -991,6 +1160,11 @@ final class CandlestickService
                 'title' => 'Keselarasan Multi-Timeframe (1D)',
                 'pass' => ($scoreMtf >= 70),
                 'desc' => "Struktur tren 1D: {$mtfEval['trend_label']} ({$scoreMtf}/100).",
+            ],
+            [
+                'title' => 'Risk / Reward & Konfirmasi Price Action',
+                'pass' => ((float) $tradingPlan['rr_ratio'] >= 1.5 && $confirmationStatus !== self::STATUS_INVALID),
+                'desc' => sprintf('R:R 1 : %.2f • Status: %s.', (float) $tradingPlan['rr_ratio'], $confirmationStatus),
             ],
         ];
 
@@ -1066,6 +1240,11 @@ final class CandlestickService
             'target_1_pct' => $tradingPlan['target_1_pct'],
             'target_2' => $tradingPlan['target_2'],
             'target_2_pct' => $tradingPlan['target_2_pct'],
+            'target_3' => $tradingPlan['target_3'],
+            'target_3_pct' => $tradingPlan['target_3_pct'],
+            'tp_model' => $tradingPlan['tp_model'],
+            'tp_calibrated' => $tradingPlan['tp_calibrated'],
+            'tp_source' => $tradingPlan['tp_source'],
             'rr_ratio' => $tradingPlan['rr_ratio'],
             'timing_advice' => $tradingPlan['timing_advice'],
             'entry_advice' => $entryAdvice,
@@ -1305,14 +1484,24 @@ final class CandlestickService
      * @param float $atr
      * @return array<string, mixed>
      */
-    private function calculateTradingPlan(array $curr, array $prev, string $action, string $patternCode, float $atr = 0.0): array
-    {
+    private function calculateTradingPlan(
+        array $curr,
+        array $prev,
+        string $action,
+        string $patternCode,
+        float $atr = 0.0,
+        ?string $tpModel = null,
+        array $learnedTpMeta = []
+    ): array {
         $cClose = (float) $curr['close'];
         $cHigh = (float) $curr['high'];
         $cLow = (float) $curr['low'];
         $pLow = (float) $prev['low'];
 
         $isBuySetup = in_array($action, [self::ACTION_BUY, self::ACTION_STRONG_BUY], true);
+        $tpModelName = $tpModel;
+        $tpCalibrated = false;
+        $tpSource = 'Candlestick ATR/Risk (1.6R / 2.6R / 3.8R)';
 
         if ($isBuySetup) {
             // Entry point
@@ -1341,17 +1530,33 @@ final class CandlestickService
             $risk = max(0.01, $entry - $stopLoss);
             $stopLossPct = round((($entry - $stopLoss) / $entry) * 100, 2);
 
-            // TP1: 1.6x risk, TP2: 2.6x risk
-            $target1 = round($entry + (1.6 * $risk), 2);
-            $target1Pct = round((($target1 - $entry) / $entry) * 100, 2);
+            if ($tpModel !== null || !empty($learnedTpMeta)) {
+                $cal = BacktestMetricsHelper::calibrateLiveTpLevels($entry, $stopLoss, $atr, $tpModel ?? 'balanced', $learnedTpMeta);
+                $target1 = $cal['tp1'];
+                $target1Pct = $cal['tp1_pct'];
+                $target2 = $cal['tp2'];
+                $target2Pct = $cal['tp2_pct'];
+                $target3 = $cal['tp3'];
+                $target3Pct = $cal['tp3_pct'];
+                $tpCalibrated = $cal['tp_calibrated'];
+                $tpSource = $cal['tp_source'];
+                $tpModelName = $tpModel ?? 'balanced';
+                $rrRatio = round(($target1 - $entry) / $risk, 2);
+            } else {
+                $target1 = round($entry + (1.6 * $risk), 2);
+                $target1Pct = round((($target1 - $entry) / $entry) * 100, 2);
 
-            $target2 = round($entry + (2.6 * $risk), 2);
-            $target2Pct = round((($target2 - $entry) / $entry) * 100, 2);
+                $target2 = round($entry + (2.6 * $risk), 2);
+                $target2Pct = round((($target2 - $entry) / $entry) * 100, 2);
 
-            $rrRatio = round(($target1 - $entry) / $risk, 1);
+                $target3 = round($entry + (3.8 * $risk), 2);
+                $target3Pct = round((($target3 - $entry) / $entry) * 100, 2);
+
+                $rrRatio = round(($target1 - $entry) / $risk, 1);
+            }
 
             $entryRange = '$' . number_format($stopLoss * 1.01, 2) . ' - $' . number_format($entry * 1.005, 2);
-            $timingAdvice = "WAKTU BELI TEPAT: Masuk di kisaran {$entryRange} saat konfirmasi harga bertahan di atas Stop Loss \${$stopLoss} (-{$stopLossPct}%). Target Profit bertahap pada TP1 \${$target1} (+{$target1Pct}%) dan TP2 \${$target2} (+{$target2Pct}%).";
+            $timingAdvice = "WAKTU BELI TEPAT: Masuk di kisaran {$entryRange} saat konfirmasi harga bertahan di atas Stop Loss \${$stopLoss} (-{$stopLossPct}%). Target Profit bertahap pada TP1 \${$target1} (+{$target1Pct}%), TP2 \${$target2} (+{$target2Pct}%), dan TP3 \${$target3} (+{$target3Pct}%).";
         } else {
             // Sell Setup
             $entry = round($cClose, 2);
@@ -1370,6 +1575,9 @@ final class CandlestickService
             $target1Pct = round((($entry - $target1) / $entry) * 100, 2);
             $target2 = round(max(0.01, $entry - (2.5 * $risk)), 2);
             $target2Pct = round((($entry - $target2) / $entry) * 100, 2);
+            $target3 = round(max(0.01, $entry - (3.5 * $risk)), 2);
+            $target3Pct = round((($entry - $target3) / $entry) * 100, 2);
+            $tpSource = 'Proteksi Bearish / Support Downside';
 
             $rrRatio = round($risk > 0 ? ($entry - $target1) / $risk : 1.0, 1);
             $entryRange = '$' . number_format($entry, 2);
@@ -1392,6 +1600,11 @@ final class CandlestickService
             'target_1_pct' => $target1Pct,
             'target_2' => $target2,
             'target_2_pct' => $target2Pct,
+            'target_3' => $target3,
+            'target_3_pct' => $target3Pct,
+            'tp_model' => $tpModelName,
+            'tp_calibrated' => $tpCalibrated,
+            'tp_source' => $tpSource,
             'rr_ratio' => $rrRatio,
             'timing_advice' => $timingAdvice,
         ];
@@ -1469,33 +1682,48 @@ final class CandlestickService
 
         // Intraday logic
         try {
+            $per = match ($timeframe) {
+                self::TIMEFRAME_4H => 4,
+                self::TIMEFRAME_2H => 2,
+                default => 1,
+            };
             $rows = IntradayPrice::find()
                 ->where(['stock_id' => $stockId, 'timeframe' => IntradayPrice::TF_1H])
                 ->orderBy(['datetime' => SORT_DESC])
-                ->limit(max($lookback * 4, 80))
+                ->limit(max($lookback * ($per + 1), 200))
+                ->asArray()
                 ->all();
 
             if (count($rows) >= self::MIN_INTRADAY_BARS) {
                 $base = [];
+                $seenDates = [];
                 foreach (array_reverse($rows) as $p) {
-                    if ((int) $p->volume === 0 && abs((float) $p->high - (float) $p->low) < 0.0001) {
+                    $dt = (string) ($p['datetime'] ?? '');
+                    if ($dt === '' || isset($seenDates[$dt])) {
                         continue;
                     }
+                    $o = (float) $p['open'];
+                    $h = (float) $p['high'];
+                    $l = (float) $p['low'];
+                    $c = (float) $p['close'];
+                    $v = (int) $p['volume'];
+                    if ($o <= 0.0 || $h <= 0.0 || $l <= 0.0 || $c <= 0.0) {
+                        continue;
+                    }
+                    if ($v === 0 && abs($h - $l) < 0.0001) {
+                        continue;
+                    }
+                    $seenDates[$dt] = true;
                     $base[] = [
-                        'open' => (float) $p->open,
-                        'high' => (float) $p->high,
-                        'low' => (float) $p->low,
-                        'close' => (float) $p->close,
-                        'volume' => (int) $p->volume,
-                        'date' => $p->datetime,
+                        'open' => $o,
+                        'high' => $h,
+                        'low' => $l,
+                        'close' => $c,
+                        'volume' => $v,
+                        'date' => $dt,
                     ];
                 }
-                $per = match ($timeframe) {
-                    self::TIMEFRAME_4H => 4,
-                    self::TIMEFRAME_2H => 2,
-                    default => 1,
-                };
-                $aggregated = $this->aggregate($base, $per);
+                $aggregated = self::aggregateSessionCandles($base, $per);
                 return [array_slice($aggregated, -$lookback), false];
             }
         } catch (\Throwable $e) {
@@ -1508,60 +1736,53 @@ final class CandlestickService
     /**
      * @return array<int, array{open:float,high:float,low:float,close:float,volume:int,date:string}>
      */
-    private function dailyCandles(int $stockId, int $lookback): array
+    public function dailyCandles(int $stockId, int $lookback): array
     {
         $prices = DailyPrice::find()
             ->where(['stock_id' => $stockId])
             ->orderBy(['date' => SORT_DESC])
             ->limit($lookback)
+            ->asArray()
             ->all();
 
         $out = [];
         foreach (array_reverse($prices) as $p) {
             $out[] = [
-                'open' => (float) $p->open,
-                'high' => (float) $p->high,
-                'low' => (float) $p->low,
-                'close' => (float) $p->close,
-                'volume' => (int) $p->volume,
-                'date' => $p->date,
+                'open' => (float) $p['open'],
+                'high' => (float) $p['high'],
+                'low' => (float) $p['low'],
+                'close' => (float) $p['close'],
+                'volume' => (int) $p['volume'],
+                'date' => (string) $p['date'],
             ];
         }
         return $out;
     }
 
     /**
-     * Agregasi lilin 1H -> 2H / 4H berdasarkan sesi harian yang konsisten.
+     * Agregasi lilin 1H -> 2H / 4H berdasarkan sesi harian (anti penggabungan lintas hari).
      *
      * @param array<int, array{open:float,high:float,low:float,close:float,volume:int,date:string}> $base
      * @param int $per
      * @return array<int, array{open:float,high:float,low:float,close:float,volume:int,date:string}>
      */
-    private function aggregate(array $base, int $per): array
+    public static function aggregateSessionCandles(array $base, int $per): array
     {
-        if ($per <= 1) {
+        if ($per <= 1 || empty($base)) {
             return $base;
         }
 
-        // Kelompokkan per sesi tanggal kalender (Y-m-d) agar batas candle 2H / 4H selalu konsisten
         $byDate = [];
         foreach ($base as $c) {
-            $day = substr($c['date'], 0, 10);
+            $day = substr((string) ($c['date'] ?? ''), 0, 10);
             $byDate[$day][] = $c;
         }
 
         $out = [];
         foreach ($byDate as $dayBars) {
-            $chunk = [];
-            foreach ($dayBars as $c) {
-                $chunk[] = $c;
-                if (count($chunk) >= $per) {
-                    $out[] = $this->makeCandle($chunk);
-                    $chunk = [];
-                }
-            }
-            if (!empty($chunk)) {
-                $out[] = $this->makeCandle($chunk);
+            $chunks = array_chunk($dayBars, $per);
+            foreach ($chunks as $chunk) {
+                $out[] = self::makeAggCandle($chunk);
             }
         }
 
@@ -1572,7 +1793,7 @@ final class CandlestickService
      * @param array<int, array{open:float,high:float,low:float,close:float,volume:int,date:string}> $chunk
      * @return array{open:float,high:float,low:float,close:float,volume:int,date:string}
      */
-    private function makeCandle(array $chunk): array
+    private static function makeAggCandle(array $chunk): array
     {
         return [
             'open' => (float) $chunk[0]['open'],
@@ -1580,7 +1801,7 @@ final class CandlestickService
             'low' => (float) min(array_column($chunk, 'low')),
             'close' => (float) end($chunk)['close'],
             'volume' => (int) array_sum(array_column($chunk, 'volume')),
-            'date' => end($chunk)['date'],
+            'date' => (string) end($chunk)['date'],
         ];
     }
 
