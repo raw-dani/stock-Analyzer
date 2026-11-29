@@ -74,6 +74,11 @@ final class BollingerBandService
         ];
     }
 
+    public static function getTimeframeLabel(int $timeframe): string
+    {
+        return self::getTimeframes()[$timeframe] ?? ($timeframe === self::TIMEFRAME_1D ? 'Daily (1D)' : "{$timeframe}H");
+    }
+
     /**
      * Daftar preset strategi untuk filter.
      */
@@ -84,9 +89,11 @@ final class BollingerBandService
             'buy_all' => 'Semua Sinyal Beli (Buy Signals)',
             'shakeout_low' => '⚡ Shakeout Low (Liquidity Sweep Engine)',
             'confirmed_sweep' => '🔥 Confirmed Sweep (Skor ≥ 70)',
+            'quick_3pct' => '⚡ Quick +3% Rebound Candidate',
             'mean_reversion' => 'Strategi A: Mean Reversion (Buy the Dip)',
             'trend_continuation' => 'Strategi B: Trend Continuation (Buy the Trend)',
             'squeeze_breakout' => 'Strategi C: Bollinger Squeeze Breakout',
+            'fib_pocket' => '🎯 Fib Golden Zone (50% - 61.8%)',
             'walking_upper' => 'Walking Upper Band (Trend Run)',
             'sell_all' => 'Sinyal Jual / Take Profit',
             'upper_reversal' => 'Upper Band Reversal (Take Profit Climax)',
@@ -106,13 +113,15 @@ final class BollingerBandService
         @set_time_limit(300);
         $strategy = $options['strategy'] ?? 'all';
         $minRr = (float) ($options['minRr'] ?? 0.0);
+        $minConf = (int) ($options['minConf'] ?? 0);
         $exchange = $options['exchange'] ?? null;
         $sector = $options['sector'] ?? null;
         $symbolSearch = $options['symbol'] ?? null;
         $timeframe = (int) ($options['timeframe'] ?? self::TIMEFRAME_1D);
-        $period = (int) ($options['period'] ?? 20);
-        $multiplier = (float) ($options['multiplier'] ?? 2.0);
+        $period = max(5, min(50, (int) ($options['period'] ?? 20)));
+        $multiplier = max(1.0, min(3.5, round((float) ($options['multiplier'] ?? 2.0), 2)));
         $lookback = (int) ($options['lookback'] ?? 80);
+        $learnedOverrides = is_array($options['learnedOverrides'] ?? null) ? $options['learnedOverrides'] : [];
 
         $stockQuery = Stock::find()->where(['active' => true]);
         if (!empty($exchange)) {
@@ -130,11 +139,21 @@ final class BollingerBandService
         $results = [];
 
         foreach ($stocks as $stock) {
-            $analysis = $this->analyzeStock((int) $stock->id, [
-                'timeframe' => $timeframe,
-                'period' => $period,
-                'multiplier' => $multiplier,
-                'lookback' => $lookback,
+            $sid = (int) $stock->id;
+            $override = $learnedOverrides[$sid] ?? null;
+            $stockPeriod = is_array($override) ? (int) ($override['bb_period'] ?? $period) : $period;
+            $stockMult = is_array($override) ? (float) ($override['bb_multiplier'] ?? $multiplier) : $multiplier;
+            $stockTpModel = is_array($override) ? ($override['tp_model'] ?? null) : null;
+            $stockTpMeta = is_array($override) && is_array($override['tp_meta'] ?? null) ? $override['tp_meta'] : [];
+
+            $analysis = $this->analyzeStock($sid, [
+                'timeframe'     => $timeframe,
+                'period'        => $stockPeriod,
+                'multiplier'    => $stockMult,
+                'lookback'      => $lookback,
+                'tpModel'       => $stockTpModel,
+                'learnedTpMeta' => $stockTpMeta,
+                'usedLearned'   => $override !== null,
             ]);
 
             if ($analysis === null) {
@@ -151,10 +170,25 @@ final class BollingerBandService
                 continue;
             }
 
+            // Filter minimum Confidence
+            if ($minConf > 0 && ($analysis['confidence_score'] ?? 0) < $minConf) {
+                continue;
+            }
+
             $results[] = $analysis;
         }
 
         return $results;
+    }
+
+    /**
+     * Muat candle teragregasi session-aware & bebas noise untuk analisis maupun backtesting.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: bool}
+     */
+    public function getAnalysisCandles(int $stockId, int $timeframe = self::TIMEFRAME_1D, int $lookback = 300, int $minRequired = 32): array
+    {
+        return $this->loadCandles($stockId, $timeframe, $lookback, $minRequired);
     }
 
     /**
@@ -167,17 +201,20 @@ final class BollingerBandService
     public function analyzeStock(int $stockId, array $options = []): ?array
     {
         $timeframe = (int) ($options['timeframe'] ?? self::TIMEFRAME_1D);
-        $period = (int) ($options['period'] ?? 20);
-        $multiplier = (float) ($options['multiplier'] ?? 2.0);
+        $period = max(5, min(50, (int) ($options['period'] ?? 20)));
+        $multiplier = max(1.0, min(3.5, round((float) ($options['multiplier'] ?? 2.0), 2)));
         $lookback = (int) ($options['lookback'] ?? 80);
+        $tpModel = isset($options['tpModel']) && $options['tpModel'] !== '' ? (string) $options['tpModel'] : null;
+        $learnedTpMeta = is_array($options['learnedTpMeta'] ?? null) ? $options['learnedTpMeta'] : [];
+        $usedLearned = !empty($options['usedLearned']);
 
         $stock = Stock::findOne($stockId);
         if ($stock === null) {
             return null;
         }
 
-        $minCandles = $period + 25;
-        [$candles, $isFallback] = $this->loadCandles($stockId, $timeframe, $lookback + $period, $minCandles);
+        $minCandles = max($period + 25, 45);
+        [$candles, $isFallback] = $this->loadCandles($stockId, $timeframe, $lookback + max($period, 50), $minCandles);
 
         if (count($candles) < $period + 5) {
             return null;
@@ -186,8 +223,10 @@ final class BollingerBandService
         $closes = array_map(fn($c) => (float) $c['close'], $candles);
         $volumes = array_map(fn($c) => (int) $c['volume'], $candles);
 
-        // Hitung Bollinger Bands
+        // Hitung Bollinger Bands & Moving Average Trend Context (EMA20 / SMA50)
         $bb = $this->calculateBollingerBands($closes, $period, $multiplier);
+        $ema20Series = $this->calculateEma($closes, 20);
+        $ma50Series = $this->calculateSma($closes, 50);
 
         $n = count($candles);
         $idx = $n - 1;
@@ -202,9 +241,6 @@ final class BollingerBandService
         $currVol   = (int) $currCandle['volume'];
 
         $prevClose = (float) $prevCandle['close'];
-        $prevOpen  = (float) $prevCandle['open'];
-        $prevLow   = (float) $prevCandle['low'];
-        $prevHigh  = (float) $prevCandle['high'];
 
         $currMiddle = $bb['middle'][$idx] ?? null;
         $currUpper  = $bb['upper'][$idx] ?? null;
@@ -222,28 +258,41 @@ final class BollingerBandService
             return null;
         }
 
-        // Hitung RVOL (Relative Volume terhadap SMA 20 Volume)
-        $volSlice = array_slice($volumes, -21, 20);
-        $avgVol20 = count($volSlice) > 0 ? (array_sum($volSlice) / count($volSlice)) : 1.0;
-        $rvol = $avgVol20 > 0 ? round($currVol / $avgVol20, 2) : 1.0;
+        $currEma20 = $ema20Series[$idx] ?? null;
+        $currMa50  = $ma50Series[$idx] ?? null;
+        $isAboveEma20 = ($currEma20 !== null) ? ($currClose >= $currEma20) : ($currClose >= $currMiddle);
+        $isAboveMa50  = ($currMa50 !== null) ? ($currClose >= $currMa50) : ($currClose >= $currMiddle);
+
+        if ($isAboveEma20 && $isAboveMa50) {
+            $trendBias = 'STRONG_BULLISH';
+        } elseif ($isAboveMa50 || $isAboveEma20) {
+            $trendBias = 'BULLISH';
+        } elseif (!$isAboveEma20 && !$isAboveMa50) {
+            $trendBias = 'BEARISH';
+        } else {
+            $trendBias = 'NEUTRAL';
+        }
+
+        // Hitung RVOL (Relative Volume terhadap SMA 20 Volume sebelum bar terkini)
+        $volSlice = array_slice($volumes, max(0, $idx - 20), 20);
+        $avgVol20 = count($volSlice) > 0 ? max(1.0, array_sum($volSlice) / count($volSlice)) : 1.0;
+        $rvol = round($currVol / $avgVol20, 2);
 
         // Hitung RSI 14
         $rsiSeries = $this->calculateRsi($closes, 14);
         $currRsi = $rsiSeries[$idx] ?? 50.0;
-        $prevRsi = $rsiSeries[$idx - 1] ?? 50.0;
 
         // Hitung ATR 14
         $atr = $this->calculateAtr($candles, 14);
+
+        // Fibonacci Retracement & Golden Pocket (45 candle terakhir)
+        $fib = $this->calculateFibContext($candles, $currClose);
 
         // Deteksi Pola Candlestick sederhana (Hammer, Engulfing, Shooting Star, Doji)
         $candlePattern = $this->detectCandlePattern($currCandle, $prevCandle);
 
         // Deteksi apakah sedang dalam kondisi Squeeze
-        $isSqueeze = false;
-        $squeezeThreshold = 8.0; // % bandwidth sempit
-        if ($currBw !== null && $currBw <= $squeezeThreshold) {
-            $isSqueeze = true;
-        }
+        $isSqueeze = ($currBw !== null && $currBw <= 8.0);
 
         // Jalankan Dedicated Liquidity Sweep Engine
         $sweepAnalysis = $this->sweepService->analyzeCandles($candles, (float) $currLower);
@@ -275,7 +324,7 @@ final class BollingerBandService
         $isShakeoutLow = $signalData['is_shakeout_low'] ?? false;
         $shakeoutUndercutPct = $signalData['shakeout_undercut_pct'] ?? 0.0;
 
-        // Kalkulasi Rencana Trading: Entry, Stop Loss, Target TP1 & TP2
+        // Kalkulasi Rencana Trading: Entry, Stop Loss, Target TP1, TP2 & TP3 (terkalibrasi Learning + MFE)
         $plan = $this->calculateTradePlan(
             $currClose,
             $currLow,
@@ -286,7 +335,38 @@ final class BollingerBandService
             $atr,
             $action,
             $signal,
-            $isShakeoutLow
+            $isShakeoutLow,
+            $tpModel,
+            $learnedTpMeta
+        );
+
+        // Skor Kepercayaan (Confidence 0-99%) selaras RSI & SynthesisService
+        $confidence = $this->calculateConfidence(
+            $action,
+            $signal,
+            $rvol,
+            $isAboveEma20,
+            $isAboveMa50,
+            $candlePattern['signal'] ?? 'NEUTRAL',
+            (int) ($sweepAnalysis['score'] ?? 0),
+            $currRsi,
+            $fib['is_golden_pocket'],
+            (float) $plan['rr_ratio']
+        );
+
+        // Quick +3% Intraday Rebound Candidate (seperti fitur RSI Quick +3%)
+        $quickData = $this->evaluateQuickRebound(
+            $currClose,
+            $currUpper,
+            $currMiddle,
+            $action,
+            $signal,
+            $rvol,
+            $currRsi,
+            $candlePattern['signal'] ?? 'NEUTRAL',
+            $isShakeoutLow,
+            $isAboveEma20,
+            $fib['is_golden_pocket']
         );
 
         // Rekomendasi "Kapan Beli & Kapan Jual" eksplisit
@@ -329,6 +409,8 @@ final class BollingerBandService
         $displayBw = array_slice($bb['bandwidth'], -$lookback);
         $displayPctB = array_slice($bb['percent_b'], -$lookback);
         $displayRsi = array_slice($rsiSeries, -$lookback);
+        $displayEma20 = array_slice($ema20Series, -$lookback);
+        $displayMa50 = array_slice($ma50Series, -$lookback);
 
         $priceChangePct = $prevClose > 0 ? round((($currClose - $prevClose) / $prevClose) * 100, 2) : 0.0;
 
@@ -342,6 +424,7 @@ final class BollingerBandService
             'timeframe' => $timeframe,
             'period' => $period,
             'multiplier' => $multiplier,
+            'used_learned' => $usedLearned,
             'price' => $currClose,
             'price_change_pct' => $priceChangePct,
             'upper_band' => round($currUpper, 2),
@@ -358,9 +441,28 @@ final class BollingerBandService
             'candle_pattern' => $candlePattern['name'] ?? null,
             'candle_signal' => $candlePattern['signal'] ?? 'NEUTRAL',
 
+            // Multi-Strategy Trend & Fibonacci Enhancements (RSI-Parity)
+            'ema20' => $currEma20 !== null ? round($currEma20, 2) : null,
+            'ma50' => $currMa50 !== null ? round($currMa50, 2) : null,
+            'is_above_ema20' => $isAboveEma20,
+            'is_above_ma50' => $isAboveMa50,
+            'trend_bias' => $trendBias,
+            'swing_high' => $fib['swing_high'],
+            'swing_low' => $fib['swing_low'],
+            'fib382' => $fib['fib382'],
+            'fib50' => $fib['fib50'],
+            'fib618' => $fib['fib618'],
+            'is_golden_pocket' => $fib['is_golden_pocket'],
+            'is_quick_rebound' => $quickData['is_quick_rebound'],
+            'quick_rebound_score' => $quickData['quick_rebound_score'],
+            'quick_target_price' => $quickData['quick_target_price'],
+            'quick_tight_sl' => $quickData['quick_tight_sl'],
+
             // Sinyal, Shakeout & Strategi
             'signal' => $signal,
             'action' => $action,
+            'confidence' => $confidence,
+            'confidence_score' => $confidence,
             'strategy_type' => $signalData['strategy_type'] ?? self::STRATEGY_MEAN_REVERSION,
             'is_shakeout_low' => $isShakeoutLow,
             'shakeout_undercut_pct' => $shakeoutUndercutPct,
@@ -382,6 +484,11 @@ final class BollingerBandService
             'target_1_pct' => $plan['target_1_pct'],
             'target_2' => $plan['target_2'],
             'target_2_pct' => $plan['target_2_pct'],
+            'target_3' => $plan['target_3'],
+            'target_3_pct' => $plan['target_3_pct'],
+            'tp_model' => $plan['tp_model'],
+            'tp_calibrated' => $plan['tp_calibrated'],
+            'tp_source' => $plan['tp_source'],
             'rr_ratio' => $plan['rr_ratio'],
 
             // Timing Kapan Beli & Kapan Jual
@@ -397,6 +504,8 @@ final class BollingerBandService
             'bw_series' => $displayBw,
             'pct_b_series' => $displayPctB,
             'rsi_series' => $displayRsi,
+            'ema20_series' => $displayEma20,
+            'ma50_series' => $displayMa50,
             'is_fallback' => $isFallback,
         ];
     }
@@ -668,7 +777,148 @@ final class BollingerBandService
     }
 
     /**
-     * Hitung Trade Plan: Titik Entry, Stop Loss, TP1 (Middle/Upper), TP2, & Risk/Reward.
+     * Hitung level Fibonacci Retracement & Golden Pocket 50% - 61.8% dalam 45 candle terakhir.
+     *
+     * @return array{swing_high: float, swing_low: float, fib382: float, fib50: float, fib618: float, is_golden_pocket: bool}
+     */
+    private function calculateFibContext(array $candles, float $close): array
+    {
+        $slice = array_slice($candles, -45);
+        $swingHigh = $close;
+        $swingLow = $close;
+        foreach ($slice as $c) {
+            $swingHigh = max($swingHigh, (float) $c['high']);
+            $swingLow  = min($swingLow, (float) $c['low']);
+        }
+        $diff = max(0.01, $swingHigh - $swingLow);
+        $fib382 = round($swingHigh - (0.382 * $diff), 2);
+        $fib50  = round($swingHigh - (0.500 * $diff), 2);
+        $fib618 = round($swingHigh - (0.618 * $diff), 2);
+        $isGoldenPocket = ($close <= ($fib382 * 1.01) && $close >= ($fib618 * 0.985));
+
+        return [
+            'swing_high'       => round($swingHigh, 2),
+            'swing_low'        => round($swingLow, 2),
+            'fib382'           => $fib382,
+            'fib50'            => $fib50,
+            'fib618'           => $fib618,
+            'is_golden_pocket' => $isGoldenPocket,
+        ];
+    }
+
+    /**
+     * Hitung Skor Kepercayaan Sinyal (0-99%) selaras dengan RSI & StockStrategySynthesisService.
+     */
+    private function calculateConfidence(
+        string $action,
+        string $signal,
+        float $rvol,
+        bool $isAboveEma20,
+        bool $isAboveMa50,
+        string $candleSignal,
+        int $sweepScore,
+        float $rsi,
+        bool $isGoldenPocket,
+        float $rrRatio
+    ): int {
+        $score = match ($action) {
+            self::ACTION_STRONG_BUY => 72,
+            self::ACTION_BUY        => 64,
+            self::ACTION_HOLD       => 56,
+            self::ACTION_TAKE_PROFIT, self::ACTION_SELL => 32,
+            default                 => 48,
+        };
+
+        if ($signal === self::SIGNAL_SHAKEOUT_BUY) {
+            $score += ($sweepScore >= 75 ? 10 : 6);
+        } elseif ($signal === self::SIGNAL_SQUEEZE_BREAKOUT) {
+            $score += 7;
+        }
+
+        if ($isAboveMa50) {
+            $score += 6;
+        } elseif ($isAboveEma20) {
+            $score += 3;
+        }
+
+        if ($rvol >= 1.5) {
+            $score += 6;
+        } elseif ($rvol >= 1.1) {
+            $score += 3;
+        }
+
+        if ($candleSignal === 'BULLISH' && in_array($action, [self::ACTION_BUY, self::ACTION_STRONG_BUY, self::ACTION_HOLD], true)) {
+            $score += 5;
+        } elseif ($candleSignal === 'BEARISH' && in_array($action, [self::ACTION_SELL, self::ACTION_TAKE_PROFIT], true)) {
+            $score -= 6;
+        }
+
+        if ($isGoldenPocket && in_array($action, [self::ACTION_BUY, self::ACTION_STRONG_BUY], true)) {
+            $score += 5;
+        }
+        if ($rrRatio >= 2.0) {
+            $score += 5;
+        } elseif ($rrRatio >= 1.5) {
+            $score += 3;
+        }
+        if ($rsi >= 30.0 && $rsi <= 62.0 && in_array($action, [self::ACTION_BUY, self::ACTION_STRONG_BUY], true)) {
+            $score += 3;
+        }
+
+        return max(15, min(99, $score));
+    }
+
+    /**
+     * Identifikasi kandidat Quick +3% Intraday Rebound dengan ruang kenaikan memadai ke Middle/Upper Band.
+     *
+     * @return array{is_quick_rebound: bool, quick_rebound_score: int, quick_target_price: float|null, quick_tight_sl: float|null}
+     */
+    private function evaluateQuickRebound(
+        float $close,
+        float $upper,
+        float $middle,
+        string $action,
+        string $signal,
+        float $rvol,
+        float $rsi,
+        string $candleSignal,
+        bool $isShakeoutLow,
+        bool $isAboveEma20,
+        bool $isGoldenPocket
+    ): array {
+        $targetRef = ($close < $middle * 0.985) ? $middle : $upper;
+        $roomPct = $close > 0.0 ? (($targetRef - $close) / $close) * 100.0 : 0.0;
+
+        $isCandidateAction = in_array($action, [self::ACTION_BUY, self::ACTION_STRONG_BUY], true)
+            || ($isShakeoutLow || $signal === self::SIGNAL_LOWER_BOUNCE || $signal === self::SIGNAL_SQUEEZE_BREAKOUT);
+
+        if (!$isCandidateAction || $roomPct < 2.2) {
+            return [
+                'is_quick_rebound'    => false,
+                'quick_rebound_score' => 0,
+                'quick_target_price'  => null,
+                'quick_tight_sl'      => null,
+            ];
+        }
+
+        $quickScore = 58;
+        if ($roomPct >= 3.2) $quickScore += 14;
+        if ($rvol >= 1.2) $quickScore += 8;
+        if ($candleSignal === 'BULLISH') $quickScore += 8;
+        if ($isShakeoutLow) $quickScore += 8;
+        if ($isAboveEma20 || $isGoldenPocket || $rsi <= 42.0) $quickScore += 4;
+        $quickScore = min(99, $quickScore);
+
+        return [
+            'is_quick_rebound'    => ($quickScore >= 72),
+            'quick_rebound_score' => $quickScore,
+            'quick_target_price'  => round($close * 1.03, 2),
+            'quick_tight_sl'      => round($close * 0.988, 2),
+        ];
+    }
+
+    /**
+     * Hitung Trade Plan: Titik Entry, Stop Loss, TP1, TP2, TP3 (terkalibrasi Learning + MFE), & Risk/Reward.
      */
     private function calculateTradePlan(
         float $close,
@@ -680,71 +930,102 @@ final class BollingerBandService
         float $atr,
         string $action,
         string $signal,
-        bool $isShakeoutLow
+        bool $isShakeoutLow,
+        ?string $tpModel = null,
+        array $learnedTpMeta = []
     ): array {
         $entryPrice = $close;
         $bufferAtr = max($atr * 0.5, $close * 0.01);
+        $tpCalibrated = false;
+        $tpSource = 'Standar Bollinger Band / R-Ratio';
+        $usedTpModel = $tpModel;
 
-        if ($action === self::ACTION_BUY || $action === self::ACTION_STRONG_BUY) {
-            // Stop loss di bawah titik terendah terkini / di bawah Lower Band
+        if ($action === self::ACTION_SELL || $action === self::ACTION_TAKE_PROFIT) {
+            // Untuk sinyal Sell / Take Profit
+            $stopLoss = round($middle * 0.98, 2);
+            $target1 = round($upper, 2);
+            $target2 = round($upper * 1.05, 2);
+            $target3 = round($upper * 1.09, 2);
+            $entryRange = '$' . number_format($close, 2);
+            $slPct = round(abs(($close - $stopLoss) / max(0.01, $close)) * 100, 2);
+            $tp1Pct = round(abs(($target1 - $close) / max(0.01, $close)) * 100, 2);
+            $tp2Pct = round(abs(($target2 - $close) / max(0.01, $close)) * 100, 2);
+            $tp3Pct = round(abs(($target3 - $close) / max(0.01, $close)) * 100, 2);
+            $rrRatio = 1.0;
+            $tpSource = 'Level Exit / Take Profit Band';
+        } else {
+            // Stop loss di bawah wick/low terbaru atau Lower Band
             if ($isShakeoutLow) {
-                // Untuk Shakeout Low: SL sangat presisi tepat 0.5% - 1% di bawah wick terbawah
                 $stopLoss = round($low * 0.992, 2);
-            } else {
+            } elseif (in_array($action, [self::ACTION_BUY, self::ACTION_STRONG_BUY], true)) {
                 $stopLoss = round(min($low * 0.985, $lower - ($bufferAtr * 0.8)), 2);
-            }
-
-            // Target Profit 1: Garis Middle Band (SMA 20) jika masuk di Lower Band,
-            // atau Upper Band jika masuk saat Squeeze Breakout
-            if ($signal === self::SIGNAL_SQUEEZE_BREAKOUT || $close >= $middle) {
-                $target1 = round($upper, 2);
-                $target2 = round($upper + ($upper - $middle), 2);
             } else {
-                $target1 = round($middle, 2);
-                $target2 = round($upper, 2);
+                $stopLoss = round(min($middle * 0.98, $lower), 2);
             }
 
-            // Pastikan TP > Entry
-            if ($target1 <= $entryPrice) {
-                $target1 = round($entryPrice + ($entryPrice - $stopLoss) * 1.5, 2);
+            if ($stopLoss >= $entryPrice * 0.992) {
+                $stopLoss = round($entryPrice - max($atr * 1.2, $entryPrice * 0.025), 2);
             }
-            if ($target2 <= $target1) {
-                $target2 = round($target1 + ($entryPrice - $stopLoss), 2);
-            }
-
             $risk = max($entryPrice - $stopLoss, 0.01);
+
+            if ($tpModel !== null || !empty($learnedTpMeta)) {
+                $cal = BacktestMetricsHelper::calibrateLiveTpLevels($entryPrice, $stopLoss, $atr, $tpModel ?? 'balanced', $learnedTpMeta);
+                $target1 = $cal['tp1'];
+                $target2 = $cal['tp2'];
+                $target3 = $cal['tp3'];
+                $tp1Pct = $cal['tp1_pct'];
+                $tp2Pct = $cal['tp2_pct'];
+                $tp3Pct = $cal['tp3_pct'];
+                $tpCalibrated = $cal['tp_calibrated'];
+                $tpSource = $cal['tp_source'];
+                $usedTpModel = $tpModel ?? 'balanced';
+            } else {
+                // Target Profit 1: Middle Band (Mean Reversion) atau Upper Band (Squeeze/Trend)
+                if ($signal === self::SIGNAL_SQUEEZE_BREAKOUT || $close >= $middle) {
+                    $target1 = round($upper, 2);
+                    $target2 = round($upper + ($upper - $middle), 2);
+                } else {
+                    $target1 = round($middle, 2);
+                    $target2 = round($upper, 2);
+                }
+
+                if ($target1 <= $entryPrice) {
+                    $target1 = round($entryPrice + ($risk * 1.5), 2);
+                }
+                if ($target2 <= $target1) {
+                    $target2 = round($target1 + $risk, 2);
+                }
+                $target3 = round(max($target2 * 1.025, $target2 + ($risk * 1.2)), 2);
+
+                $tp1Pct = round((($target1 - $entryPrice) / $entryPrice) * 100, 2);
+                $tp2Pct = round((($target2 - $entryPrice) / $entryPrice) * 100, 2);
+                $tp3Pct = round((($target3 - $entryPrice) / $entryPrice) * 100, 2);
+            }
+
             $reward = max($target1 - $entryPrice, 0.01);
             $rrRatio = round($reward / $risk, 2);
 
             $entryMin = round(min($close, $close * 0.995), 2);
             $entryMax = round(max($close, $close * 1.008), 2);
-            $entryRange = "$" . number_format($entryMin, 2) . " - $" . number_format($entryMax, 2);
-
+            $entryRange = '$' . number_format($entryMin, 2) . ' - $' . number_format($entryMax, 2);
             $slPct = round((($entryPrice - $stopLoss) / $entryPrice) * 100, 2);
-            $tp1Pct = round((($target1 - $entryPrice) / $entryPrice) * 100, 2);
-            $tp2Pct = round((($target2 - $entryPrice) / $entryPrice) * 100, 2);
-        } else {
-            // Untuk sinyal Sell / Take Profit / Neutral
-            $stopLoss = round($middle * 0.98, 2);
-            $target1 = round($upper, 2);
-            $target2 = round($upper * 1.05, 2);
-            $entryRange = "$" . number_format($close, 2);
-            $slPct = round(abs(($close - $stopLoss) / $close) * 100, 2);
-            $tp1Pct = round(abs(($target1 - $close) / $close) * 100, 2);
-            $tp2Pct = round(abs(($target2 - $close) / $close) * 100, 2);
-            $rrRatio = 1.0;
         }
 
         return [
-            'entry_price' => $entryPrice,
-            'entry_range' => $entryRange,
-            'stop_loss' => $stopLoss,
+            'entry_price'   => $entryPrice,
+            'entry_range'   => $entryRange,
+            'stop_loss'     => $stopLoss,
             'stop_loss_pct' => $slPct,
-            'target_1' => $target1,
-            'target_1_pct' => $tp1Pct,
-            'target_2' => $target2,
-            'target_2_pct' => $tp2Pct,
-            'rr_ratio' => $rrRatio,
+            'target_1'      => $target1,
+            'target_1_pct'  => $tp1Pct,
+            'target_2'      => $target2,
+            'target_2_pct'  => $tp2Pct,
+            'target_3'      => $target3,
+            'target_3_pct'  => $tp3Pct,
+            'tp_model'      => $usedTpModel,
+            'tp_calibrated' => $tpCalibrated,
+            'tp_source'     => $tpSource,
+            'rr_ratio'      => $rrRatio,
         ];
     }
 
@@ -789,6 +1070,15 @@ final class BollingerBandService
                 'ideal_price' => $plan['entry_range'],
                 'execution' => "Masuk posisi saat breakout terkonfirmasi. Ikuti pergerakan hingga menguji batas Upper Band.",
             ];
+        } elseif ($signal === self::SIGNAL_TREND_BUY) {
+            $buyTiming = [
+                'status' => 'WAKTU BELI PULLBACK (IKUTI TREN)',
+                'badge' => 'success',
+                'summary' => "Pullback sehat menuju Middle Band pada tren naik.",
+                'trigger' => "Harga memantul di atas Middle Band (SMA menanjak) dengan candle konfirmasi bullish dan RSI " . round($rsi, 1) . ".",
+                'ideal_price' => $plan['entry_range'],
+                'execution' => "Masuk bertahap di sekitar area pullback Middle Band dengan Stop Loss terukur.",
+            ];
         } elseif ($signal === self::SIGNAL_LOWER_BOUNCE) {
             $buyTiming = [
                 'status' => 'WAKTU BELI REVERSAL (BUY ON SUPPORT)',
@@ -796,7 +1086,7 @@ final class BollingerBandService
                 'summary' => "Pantulan dari area Lower Band (Oversold).",
                 'trigger' => "Harga menyentuh batas bawah Bollinger Band dan membentuk candle reversal dengan RSI sehat (" . round($rsi, 1) . ").",
                 'ideal_price' => $plan['entry_range'],
-                'execution' => "Lakukan pembelian bertahap di area Lower Band. Target awal adalah Middle Band (SMA 20).",
+                'execution' => "Lakukan pembelian bertahap di area Lower Band. Target awal mengacu pada TP1 terkalibrasi.",
             ];
         } else {
             $buyTiming = [
@@ -823,7 +1113,7 @@ final class BollingerBandService
             $sellTiming = [
                 'status' => 'WAKTU JUAL / CUT LOSS (EXIT POSISI)',
                 'badge' => 'danger',
-                'summary' => "Support Middle Band (SMA 20) telah tertembus ke bawah.",
+                'summary' => "Support Middle Band telah tertembus ke bawah.",
                 'trigger' => "Harga ditutup di bawah Middle Band ($" . number_format($middle, 2) . "). Struktur tren jangka pendek berubah menjadi bearish.",
                 'ideal_price' => "Exit di harga pasar saat ini ($" . number_format($close, 2) . ")",
                 'execution' => "Tutup seluruh posisi atau eksekusi Cut Loss untuk menghindari penurunan lebih dalam menuju Lower Band.",
@@ -832,12 +1122,13 @@ final class BollingerBandService
             $sellTiming = [
                 'status' => 'PANDUAN WAKTU JUAL (TARGET BERTAHAP)',
                 'badge' => 'warning text-dark',
-                'summary' => "Pasang target jual bertingkat untuk memaksimalkan keuntungan:",
-                'trigger' => "1. Target TP1 di $" . number_format($plan['target_1'], 2) . " (+" . $plan['target_1_pct'] . "%): Jual 50% porsi saat menyentuh Middle/Upper Band.\n" .
-                             "2. Target TP2 di $" . number_format($plan['target_2'], 2) . " (+" . $plan['target_2_pct'] . "%): Jual sisa 50% saat harga mengalami Upper Band Climax.\n" .
-                             "3. Cut Loss wajib jika harga jebol di bawah $" . number_format($plan['stop_loss'], 2) . " (-" . $plan['stop_loss_pct'] . "%).",
-                'ideal_price' => "TP1: $" . number_format($plan['target_1'], 2) . " | TP2: $" . number_format($plan['target_2'], 2),
-                'execution' => "Pasang Good-Till-Cancel (GTC) sell limit di TP1 dan Trailing Stop otomatis di garis Middle Band.",
+                'summary' => "Pasang target jual bertingkat ({$plan['tp_source']}):",
+                'trigger' => "1. Target TP1 di $" . number_format($plan['target_1'], 2) . " (+" . $plan['target_1_pct'] . "%): Kunci 40%-50% profit lalu geser SL ke Break Even.\n" .
+                             "2. Target TP2 di $" . number_format($plan['target_2'], 2) . " (+" . $plan['target_2_pct'] . "%): Amankan 30% porsi runner.\n" .
+                             "3. Target TP3 di $" . number_format($plan['target_3'], 2) . " (+" . $plan['target_3_pct'] . "%): Biarkan sisa posisi mengikuti tren.\n" .
+                             "4. Cut Loss wajib jika harga jebol di bawah $" . number_format($plan['stop_loss'], 2) . " (-" . $plan['stop_loss_pct'] . "%).",
+                'ideal_price' => "TP1: $" . number_format($plan['target_1'], 2) . " | TP2: $" . number_format($plan['target_2'], 2) . " | TP3: $" . number_format($plan['target_3'], 2),
+                'execution' => "Pasang Good-Till-Cancel (GTC) sell limit bertingkat di TP1/TP2/TP3 dan aktifkan Trailing Stop BEP setelah TP1 tercapai.",
             ];
         }
 
@@ -1079,6 +1370,32 @@ final class BollingerBandService
     }
 
     /**
+     * Hitung Simple Moving Average (SMA).
+     *
+     * @param float[] $values
+     * @param int $period
+     * @return (float|null)[]
+     */
+    public function calculateSma(array $values, int $period): array
+    {
+        $n = count($values);
+        $sma = array_fill(0, $n, null);
+        if ($n < $period || $period < 1) {
+            return $sma;
+        }
+
+        $sum = array_sum(array_slice($values, 0, $period));
+        $sma[$period - 1] = $sum / $period;
+
+        for ($i = $period; $i < $n; $i++) {
+            $sum += $values[$i] - $values[$i - $period];
+            $sma[$i] = $sum / $period;
+        }
+
+        return $sma;
+    }
+
+    /**
      * Hitung Exponential Moving Average (EMA).
      *
      * @param float[] $values
@@ -1117,6 +1434,9 @@ final class BollingerBandService
             'buy_all' => in_array($analysis['action'], [self::ACTION_BUY, self::ACTION_STRONG_BUY], true),
             'shakeout_low' => !empty($analysis['is_shakeout_low']) || $analysis['signal'] === self::SIGNAL_SHAKEOUT_BUY,
             'confirmed_sweep' => ($analysis['sweep_score'] ?? 0) >= 70,
+            'quick_3pct' => !empty($analysis['is_quick_rebound']),
+            'fib_pocket' => !empty($analysis['is_golden_pocket']),
+            'high_conf' => ($analysis['confidence_score'] ?? 0) >= 75,
             'mean_reversion' => ($analysis['strategy_type'] ?? '') === self::STRATEGY_MEAN_REVERSION,
             'trend_continuation' => ($analysis['strategy_type'] ?? '') === self::STRATEGY_TREND_CONTINUATION,
             'squeeze_breakout' => ($analysis['strategy_type'] ?? '') === self::STRATEGY_SQUEEZE_BREAKOUT || $analysis['signal'] === self::SIGNAL_SQUEEZE_BREAKOUT,
@@ -1129,7 +1449,8 @@ final class BollingerBandService
     }
 
     /**
-     * Load candle data dari database.
+     * Load candle data dari database secara session-aware dan bebas tick noise.
+     *
      * @return array{0: array, 1: bool} [candles, isFallback]
      */
     private function loadCandles(int $stockId, int $timeframe, int $lookback, int $minRequired = 32): array
@@ -1138,92 +1459,129 @@ final class BollingerBandService
             $prices = DailyPrice::find()
                 ->where(['stock_id' => $stockId])
                 ->orderBy(['date' => SORT_DESC])
-                ->limit(max($lookback, 180))
+                ->limit(max($lookback, 300))
                 ->all();
 
             $out = [];
             foreach (array_reverse($prices) as $p) {
                 $out[] = [
-                    'open' => (float) $p->open,
-                    'high' => (float) $p->high,
-                    'low' => (float) $p->low,
-                    'close' => (float) $p->close,
+                    'open'   => (float) $p->open,
+                    'high'   => (float) $p->high,
+                    'low'    => (float) $p->low,
+                    'close'  => (float) $p->close,
                     'volume' => (int) $p->volume,
-                    'date' => $p->date,
+                    'date'   => $p->date,
                 ];
             }
-            return [$out, false];
+            return [array_slice($out, -$lookback), false];
         }
 
         try {
+            $multiplier = ($timeframe === self::TIMEFRAME_4H) ? 4 : (($timeframe === self::TIMEFRAME_2H) ? 2 : 1);
+            $limit1H = max($lookback * max(4, $multiplier + 1), 1000);
             $rows = IntradayPrice::find()
                 ->where(['stock_id' => $stockId, 'timeframe' => IntradayPrice::TF_1H])
                 ->orderBy(['datetime' => SORT_DESC])
-                ->limit(max($lookback * 4, 160))
+                ->limit($limit1H)
+                ->asArray()
                 ->all();
 
             if (count($rows) >= 20) {
-                $base = [];
-                foreach (array_reverse($rows) as $p) {
-                    $base[] = [
-                        'open' => (float) $p->open,
-                        'high' => (float) $p->high,
-                        'low' => (float) $p->low,
-                        'close' => (float) $p->close,
-                        'volume' => (int) $p->volume,
-                        'date' => $p->datetime,
+                $cleaned = [];
+                foreach (array_reverse($rows) as $b) {
+                    $dt = (string) ($b['datetime'] ?? '');
+                    $sec = (int) substr($dt, 17, 2);
+                    $min = (int) substr($dt, 14, 2);
+                    $vol = (int) ($b['volume'] ?? 0);
+                    $isFlat = ((float) $b['open'] === (float) $b['close'] && (float) $b['high'] === (float) $b['low']);
+                    if ($vol === 0 && $isFlat && ($sec !== 0 || !in_array($min, [0, 30], true))) {
+                        continue;
+                    }
+                    $cleaned[] = [
+                        'open'   => (float) $b['open'],
+                        'high'   => (float) $b['high'],
+                        'low'    => (float) $b['low'],
+                        'close'  => (float) $b['close'],
+                        'volume' => $vol,
+                        'date'   => $dt,
                     ];
                 }
-                $per = match ($timeframe) {
-                    self::TIMEFRAME_4H => 4,
-                    self::TIMEFRAME_2H => 2,
-                    default => 1,
-                };
-                $candles = $this->aggregate($base, $per);
+
+                $candles = $this->aggregateSessionCandles($cleaned, $timeframe);
                 if (count($candles) >= $minRequired) {
                     return [array_slice($candles, -$lookback), false];
                 }
             }
         } catch (\Throwable $e) {
-            // fallback to daily
+            Yii::warning("Intraday data fallback for BollingerBand stock {$stockId}: {$e->getMessage()}", __METHOD__);
         }
 
-        [$daily, ] = $this->loadCandles($stockId, self::TIMEFRAME_1D, $lookback);
+        [$daily, ] = $this->loadCandles($stockId, self::TIMEFRAME_1D, $lookback, $minRequired);
         return [$daily, true];
     }
 
     /**
-     * Agregasi candle intraday.
+     * Agregasi candle intraday berbasis batas hari/sesi bursa AS agar bar lintas hari tidak tercampur.
+     *
+     * @param array<int, array<string, mixed>> $bars
+     * @return array<int, array<string, mixed>>
      */
-    private function aggregate(array $base, int $per): array
+    public function aggregateSessionCandles(array $bars, int $timeframe): array
     {
-        if ($per <= 1) {
-            return $base;
+        if (empty($bars)) {
+            return [];
         }
-        $out = [];
-        $chunk = [];
-        foreach ($base as $c) {
-            $chunk[] = $c;
-            if (count($chunk) >= $per) {
-                $out[] = $this->makeCandle($chunk);
-                $chunk = [];
+
+        $buckets = [];
+        foreach ($bars as $b) {
+            $dt = (string) ($b['date'] ?? $b['datetime'] ?? '');
+            $date = substr($dt, 0, 10);
+            $hour = (int) substr($dt, 11, 2);
+            $min  = (int) substr($dt, 14, 2);
+            $totalMinutes = $hour * 60 + $min;
+
+            if ($timeframe === self::TIMEFRAME_1H) {
+                $key = substr($dt, 0, 13) . ':00:00';
+            } elseif ($timeframe === self::TIMEFRAME_2H) {
+                if ($totalMinutes < 11 * 60 + 30) {
+                    $slot = '11:30:00';
+                } elseif ($totalMinutes < 13 * 60 + 30) {
+                    $slot = '13:30:00';
+                } elseif ($totalMinutes < 15 * 60 + 30) {
+                    $slot = '15:30:00';
+                } else {
+                    $slot = '16:00:00';
+                }
+                $key = "{$date} {$slot}";
+            } elseif ($timeframe === self::TIMEFRAME_4H) {
+                $slot = ($totalMinutes < 13 * 60 + 30) ? '13:30:00' : '16:00:00';
+                $key = "{$date} {$slot}";
+            } else {
+                $key = $dt;
             }
+
+            $buckets[$key][] = $b;
         }
-        if (count($chunk) > 0) {
-            $out[] = $this->makeCandle($chunk);
+
+        $out = [];
+        foreach ($buckets as $dt => $chunk) {
+            $c = $this->makeCandle($chunk);
+            $c['date'] = $dt;
+            $out[] = $c;
         }
+
         return $out;
     }
 
     private function makeCandle(array $chunk): array
     {
         return [
-            'open' => (float) $chunk[0]['open'],
-            'high' => (float) max(array_column($chunk, 'high')),
-            'low' => (float) min(array_column($chunk, 'low')),
-            'close' => (float) end($chunk)['close'],
+            'open'   => (float) $chunk[0]['open'],
+            'high'   => (float) max(array_column($chunk, 'high')),
+            'low'    => (float) min(array_column($chunk, 'low')),
+            'close'  => (float) end($chunk)['close'],
             'volume' => (int) array_sum(array_column($chunk, 'volume')),
-            'date' => end($chunk)['date'],
+            'date'   => (string) (end($chunk)['date'] ?? ''),
         ];
     }
 }
