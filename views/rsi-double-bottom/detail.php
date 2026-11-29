@@ -191,10 +191,7 @@ $ma50Series = $pattern['ma50_series'] ?? [];
             </div>
             <div class="col-md-2 col-6">
                 <label class="form-label small fw-bold">Target Profit Model</label>
-                <?= Html::dropDownList('btTpModel', $btTpModel, [
-                    'adaptive' => 'Adaptive (1.4R / 2.5R + BEP)',
-                    'standard' => 'Standard (1.8R / 3.0R)',
-                ], ['class' => 'form-select form-select-sm']) ?>
+                <?= Html::dropDownList('btTpModel', $btTpModel, \app\services\BacktestMetricsHelper::getTpModels(), ['class' => 'form-select form-select-sm']) ?>
             </div>
             <div class="col-md-2 col-6">
                 <label class="form-label small fw-bold">Mode Auto-Learning</label>

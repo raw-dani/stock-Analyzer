@@ -50,22 +50,30 @@ $periodChartId = 'rsi-learning-period-chart';
 
     <div class="card-body p-3 p-md-4">
         <?php if ($bestLearned !== null): ?>
+            <?php $bestTpMeta = \app\services\BacktestMetricsHelper::extractTpMeta($bestLearned); ?>
             <!-- Highlight Banner Pemenang Aktif -->
             <div class="alert alert-success border border-success bg-success bg-opacity-10 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div>
                     <div class="small text-uppercase fw-bold text-success mb-1">
-                        🏆 Setup Paling Menguntungkan Terpilih untuk <?= Html::encode($stock->symbol) ?> (<?= Html::encode($activeTfLabel) ?>)
+                        🏆 Setup &amp; Target TP Optimal Terpilih untuk <?= Html::encode($stock->symbol) ?> (<?= Html::encode($activeTfLabel) ?>)
                     </div>
                     <div class="h5 mb-1 fw-bold text-dark">
                         RSI Period: <span class="badge bg-primary fs-6">RSI(<?= (int) $bestLearned->rsi_period ?>)</span>
-                        &bull; TP Model: <span class="badge bg-info text-dark"><?= ucfirst($bestLearned->tp_model) ?></span>
+                        &bull; Target TP: <span class="badge bg-info text-dark"><?= Html::encode(\app\services\BacktestMetricsHelper::getTpLabel((string) $bestLearned->tp_model)) ?></span>
                         &bull; Trend Guard: <span class="badge bg-<?= $bestLearned->trend_filter ? 'success' : 'secondary' ?>"><?= $bestLearned->trend_filter ? 'ON' : 'OFF' ?></span>
                         &bull; Bullish Bar: <span class="badge bg-<?= $bestLearned->candle_confirm ? 'success' : 'secondary' ?>"><?= $bestLearned->candle_confirm ? 'ON' : 'OFF' ?></span>
                     </div>
                     <div class="small text-muted">
                         Diuji <strong><?= (int) $bestLearned->backtest_count ?>x</strong>
-                        (<?= (int) $bestLearned->unique_snapshots ?> snapshot tanggal unik, <?= (int) $bestLearned->unique_lookbacks ?> variasi horizon bar, total <?= (int) $bestLearned->total_trades ?> trade)
-                        &bull; Terakhir diuji: <strong><?= date('d M Y H:i', (int) $bestLearned->last_tested_at) ?></strong>
+                        (<?= (int) $bestLearned->unique_snapshots ?> snapshot, <?= (int) $bestLearned->unique_lookbacks ?> horizon, <?= (int) $bestLearned->total_trades ?> trade tuntas)
+                        <?php if ($bestTpMeta['avg_tp1_pct'] > 0): ?>
+                            &bull; Rata TP1/TP2: <strong>+<?= number_format($bestTpMeta['avg_tp1_pct'], 1) ?>% / +<?= number_format($bestTpMeta['avg_tp2_pct'], 1) ?>%</strong>
+                        <?php endif; ?>
+                        <?php if ($bestTpMeta['avg_holding_bars'] > 0): ?>
+                            &bull; Rata Hold: <strong><?= number_format($bestTpMeta['avg_holding_bars'], 1) ?> bar</strong>
+                        <?php endif; ?>
+                        &bull; Menggantung (Open): <strong class="<?= $bestTpMeta['open_ratio'] <= 12.0 ? 'text-success' : 'text-danger' ?>"><?= (int) $bestTpMeta['open_signals'] ?> (<?= number_format($bestTpMeta['open_ratio'], 0) ?>%)</strong>
+                        &bull; Update: <strong><?= date('d M Y H:i', (int) $bestLearned->last_tested_at) ?></strong>
                     </div>
                 </div>
                 <div class="d-flex gap-3 text-center flex-wrap">
@@ -224,13 +232,13 @@ JS
                             <tr>
                                 <th class="ps-3">#</th>
                                 <th>RSI Period</th>
-                                <th>TP Model</th>
+                                <th>Model TP</th>
                                 <th>Filter Guard</th>
-                                <th class="text-center">Trades (All / OOS)</th>
+                                <th class="text-center">Trades (Tuntas / OOS / Open)</th>
                                 <th class="text-center">OOS WR</th>
                                 <th class="text-center">Profit Factor</th>
                                 <th class="text-end">Total Net Return</th>
-                                <th class="text-center">Riwayat Uji</th>
+                                <th class="text-center">Riwayat &amp; Durasi</th>
                                 <th style="width: 130px;">Kepastian</th>
                                 <th class="pe-3 text-end">Aksi</th>
                             </tr>
@@ -240,6 +248,7 @@ JS
                                 <?php
                                 $isWinner = ((int) $row->is_best === 1);
                                 $isActive = ((int) $row->rsi_period === (int) $rsiPeriod);
+                                $tpMeta = \app\services\BacktestMetricsHelper::extractTpMeta($row);
                                 ?>
                                 <tr class="<?= $isWinner ? 'table-success bg-opacity-25' : '' ?>">
                                     <td class="ps-3 fw-bold">
@@ -254,7 +263,10 @@ JS
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <span class="badge bg-light text-dark border"><?= ucfirst($row->tp_model) ?></span>
+                                        <span class="badge bg-light text-dark border"><?= Html::encode(\app\services\BacktestMetricsHelper::getTpLabel((string) $row->tp_model)) ?></span>
+                                        <?php if ($tpMeta['avg_tp1_pct'] > 0): ?>
+                                            <div class="text-muted" style="font-size:0.68rem;">TP1 +<?= number_format($tpMeta['avg_tp1_pct'], 1) ?>%</div>
+                                        <?php endif; ?>
                                     </td>
                                     <td class="text-nowrap">
                                         <span class="badge bg-<?= $row->trend_filter ? 'success-subtle text-success border border-success' : 'light text-muted border' ?>">
@@ -264,9 +276,14 @@ JS
                                             Bullish <?= $row->candle_confirm ? 'ON' : 'OFF' ?>
                                         </span>
                                     </td>
-                                    <td class="text-center">
+                                    <td class="text-center text-nowrap">
                                         <strong><?= (int) $row->total_trades ?></strong>
                                         <span class="text-muted">/ <?= (int) $row->oos_trades ?></span>
+                                        <?php if ($tpMeta['open_signals'] > 0): ?>
+                                            <span class="badge <?= $tpMeta['open_ratio'] > 15 ? 'bg-warning text-dark' : 'bg-light text-muted border' ?> ms-1" style="font-size:0.65rem;">
+                                                <?= (int) $tpMeta['open_signals'] ?> open
+                                            </span>
+                                        <?php endif; ?>
                                     </td>
                                     <td class="text-center fw-bold <?= $row->oos_win_rate >= 55 ? 'text-success' : 'text-dark' ?>">
                                         <?= number_format((float) $row->oos_win_rate, 1) ?>%
@@ -278,7 +295,10 @@ JS
                                         <?= ($row->combined_net_return >= 0 ? '+' : '') . number_format((float) $row->combined_net_return, 2) ?>%
                                     </td>
                                     <td class="text-center text-muted text-nowrap" style="font-size: 0.74rem;">
-                                        <?= (int) $row->backtest_count ?>x uji &bull; <?= (int) $row->unique_snapshots ?> snap &bull; <?= (int) $row->unique_lookbacks ?> hor
+                                        <?= (int) $row->backtest_count ?>x uji &bull; <?= (int) $row->unique_snapshots ?> snap
+                                        <?php if ($tpMeta['avg_holding_bars'] > 0): ?>
+                                            <br><span class="text-dark">Hold ~<?= number_format($tpMeta['avg_holding_bars'], 1) ?> bar</span>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <div class="d-flex align-items-center gap-1">

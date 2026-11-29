@@ -290,11 +290,17 @@ final class BacktestMetricsHelper
         $closedSignals = array_values(array_filter($signals, fn ($s) => empty($s['is_open'])));
         $openSignalsCount = count($signals) - count($closedSignals);
         $count = count($closedSignals);
+        $totalWithOpen = $count + $openSignalsCount;
+        $openRatio = $totalWithOpen > 0 ? round(($openSignalsCount / $totalWithOpen) * 100, 1) : 0.0;
 
         if ($count === 0) {
             return [
                 'total_signals'    => 0,
                 'open_signals'     => $openSignalsCount,
+                'open_ratio'       => $openRatio,
+                'avg_holding_bars' => 0.0,
+                'avg_tp1_pct'      => 0.0,
+                'avg_tp2_pct'      => 0.0,
                 'win_rate'         => 0.0,
                 'tp1_hit_rate'     => 0.0,
                 'tp2_hit_rate'     => 0.0,
@@ -328,10 +334,17 @@ final class BacktestMetricsHelper
 
         $avgMfe = round(array_sum(array_column($closedSignals, 'mfe_pct')) / $count, 2);
         $avgMae = round(array_sum(array_column($closedSignals, 'mae_pct')) / $count, 2);
+        $avgHold = round(array_sum(array_column($closedSignals, 'holding_bars')) / $count, 1);
+        $avgTp1Pct = round(array_sum(array_map(fn ($s) => (float) ($s['tp1_gain_pct'] ?? 0.0), $closedSignals)) / $count, 2);
+        $avgTp2Pct = round(array_sum(array_map(fn ($s) => (float) ($s['tp2_gain_pct'] ?? 0.0), $closedSignals)) / $count, 2);
 
         return [
             'total_signals'    => $count,
             'open_signals'     => $openSignalsCount,
+            'open_ratio'       => $openRatio,
+            'avg_holding_bars' => $avgHold,
+            'avg_tp1_pct'      => $avgTp1Pct,
+            'avg_tp2_pct'      => $avgTp2Pct,
             'win_rate'         => round(($wins / $count) * 100, 1),
             'tp1_hit_rate'     => round(($tp1Hits / $count) * 100, 1),
             'tp2_hit_rate'     => round(($tp2Hits / $count) * 100, 1),
@@ -345,6 +358,132 @@ final class BacktestMetricsHelper
             'ret_5d'           => $horizonStats['ret_5d'],
             'ret_10d'          => $horizonStats['ret_10d'],
             'ret_20d'          => $horizonStats['ret_20d'],
+        ];
+    }
+
+    /**
+     * Daftar model Target Profit yang diuji dalam Backtest & Learning.
+     *
+     * @return array<string, string>
+     */
+    public static function getTpModels(): array
+    {
+        return [
+            'tight'     => 'Tight / Cepat (0.85R / 1.6R + BEP)',
+            'balanced'  => 'Balanced Swing (1.15R / 2.1R + BEP)',
+            'atr_smart' => 'ATR-Smart Dynamic (Volatilitas Riil)',
+            'adaptive'  => 'Adaptive (1.4R / 2.5R + BEP)',
+            'standard'  => 'Standard Trend (1.8R / 3.0R + BEP)',
+        ];
+    }
+
+    /** @return string[] */
+    public static function getTpModelNames(): array
+    {
+        return array_keys(self::getTpModels());
+    }
+
+    public static function getTpLabel(string $tpModel): string
+    {
+        return match ($tpModel) {
+            'tight'     => 'Tight (0.85R / 1.6R)',
+            'balanced'  => 'Balanced (1.15R / 2.1R)',
+            'atr_smart' => 'ATR-Smart',
+            'adaptive'  => 'Adaptive (1.4R / 2.5R)',
+            default     => 'Standard (1.8R / 3.0R)',
+        };
+    }
+
+    /** @return array{tp1: string, tp2: string} */
+    public static function getTpRLabels(string $tpModel): array
+    {
+        return match ($tpModel) {
+            'tight'     => ['tp1' => '0.85R', 'tp2' => '1.6R'],
+            'balanced'  => ['tp1' => '1.15R', 'tp2' => '2.1R'],
+            'atr_smart' => ['tp1' => 'ATR-Smart', 'tp2' => 'ATR-Smart'],
+            'adaptive'  => ['tp1' => '1.4R', 'tp2' => '2.5R'],
+            default     => ['tp1' => '1.8R', 'tp2' => '3.0R'],
+        };
+    }
+
+    /**
+     * Hitung level Target Profit (TP1, TP2, TP3) terkalibrasi berdasarkan Risk & ATR.
+     *
+     * @return array{tp1: float, tp2: float, tp3: float, tp1_pct: float, tp2_pct: float, tp3_pct: float}
+     */
+    public static function calculateTpLevels(float $entry, float $stopLoss, float $atr, string $tpModel): array
+    {
+        $risk = max(0.01, $entry - $stopLoss);
+        $effAtr = ($atr > 0.0) ? $atr : ($entry * 0.02);
+
+        if ($tpModel === 'tight') {
+            $d1 = $risk * 0.85;
+            $d2 = $risk * 1.60;
+            $d3 = $risk * 2.40;
+        } elseif ($tpModel === 'balanced') {
+            $d1 = $risk * 1.15;
+            $d2 = $risk * 2.10;
+            $d3 = $risk * 3.10;
+        } elseif ($tpModel === 'atr_smart') {
+            // Kalibrasi TP berbasis ATR agar target TP1 tetap realistis meski Stop Loss lebar
+            $d1 = min($risk * 1.45, max($risk * 0.75, $effAtr * 2.25));
+            $d2 = min($risk * 2.60, max($d1 * 1.65, $effAtr * 3.90));
+            $d3 = max($d2 * 1.35, $effAtr * 5.20);
+        } elseif ($tpModel === 'adaptive') {
+            $d1 = $risk * 1.40;
+            $d2 = $risk * 2.50;
+            $d3 = $risk * 3.60;
+        } else {
+            $d1 = $risk * 1.80;
+            $d2 = $risk * 3.00;
+            $d3 = $risk * 4.20;
+        }
+
+        $tp1 = round($entry + $d1, 2);
+        $tp2 = round(max($tp1 + ($risk * 0.35), $entry + $d2), 2);
+        $tp3 = round(max($tp2 + ($risk * 0.35), $entry + $d3), 2);
+        $safeEntry = max(0.01, $entry);
+
+        return [
+            'tp1'     => $tp1,
+            'tp2'     => $tp2,
+            'tp3'     => $tp3,
+            'tp1_pct' => round((($tp1 - $entry) / $safeEntry) * 100, 2),
+            'tp2_pct' => round((($tp2 - $entry) / $safeEntry) * 100, 2),
+            'tp3_pct' => round((($tp3 - $entry) / $safeEntry) * 100, 2),
+        ];
+    }
+
+    /**
+     * Ekstrak statistik efisiensi TP & posisi menggantung dari tested_meta profil learning.
+     *
+     * @return array{open_signals:int, open_ratio:float, avg_holding_bars:float, avg_tp1_pct:float, avg_tp2_pct:float, tp1_hit_rate:float}
+     */
+    public static function extractTpMeta(?ActiveRecord $profile): array
+    {
+        $defaults = [
+            'open_signals'     => 0,
+            'open_ratio'       => 0.0,
+            'avg_holding_bars' => 0.0,
+            'avg_tp1_pct'      => 0.0,
+            'avg_tp2_pct'      => 0.0,
+            'tp1_hit_rate'     => 0.0,
+        ];
+        if ($profile === null || empty($profile->tested_meta)) {
+            return $defaults;
+        }
+        $decoded = json_decode((string) $profile->tested_meta, true);
+        if (!is_array($decoded) || empty($decoded['tp_stats']) || !is_array($decoded['tp_stats'])) {
+            return $defaults;
+        }
+        $s = $decoded['tp_stats'];
+        return [
+            'open_signals'     => (int) ($s['open_signals'] ?? 0),
+            'open_ratio'       => (float) ($s['open_ratio'] ?? 0.0),
+            'avg_holding_bars' => (float) ($s['avg_holding_bars'] ?? 0.0),
+            'avg_tp1_pct'      => (float) ($s['avg_tp1_pct'] ?? 0.0),
+            'avg_tp2_pct'      => (float) ($s['avg_tp2_pct'] ?? 0.0),
+            'tp1_hit_rate'     => (float) ($s['tp1_hit_rate'] ?? 0.0),
         ];
     }
 
@@ -364,6 +503,7 @@ final class BacktestMetricsHelper
         $runs        = max(1, (int) ($m['backtest_count'] ?? 1));
         $snapshots   = max(1, (int) ($m['unique_snapshots'] ?? 1));
         $lookbacks   = max(1, (int) ($m['unique_lookbacks'] ?? 1));
+        $openRatio   = max(0.0, (float) ($m['open_ratio'] ?? 0.0)); // 0..100 (%)
 
         $sampleScore = min(25.0, 25.0 * sqrt(min($totalTrades, 25) / 25.0))
                      + min(10.0, 10.0 * sqrt(min($oosTrades, 8) / 8.0));
@@ -394,16 +534,21 @@ final class BacktestMetricsHelper
             $edgeScore += 5.0;
         }
 
-        return round(min(100.0, max(5.0, $sampleScore + $depthScore + $stabilityScore + $edgeScore)), 2);
+        // Penalti ringan kepastian jika > 20% sinyal menggantung belum selesai
+        $openPenalty = ($openRatio > 20.0) ? min(15.0, ($openRatio - 20.0) * 0.35) : 0.0;
+
+        return round(min(100.0, max(5.0, $sampleScore + $depthScore + $stabilityScore + $edgeScore - $openPenalty)), 2);
     }
 
     /**
-     * Hitung Skor Komposit Penentuan Setup Terbaik (Profitabilitas + Stabilitas OOS + Reliabilitas Sampel).
+     * Hitung Skor Komposit Penentuan Setup & TP Terbaik:
+     * Mengutamakan profitabilitas tervalidasi, stabilitas OOS, dan mempenalti posisi menggantung terlalu banyak.
      */
     public static function calculateCompositeScore(array $m): float
     {
         $totalTrades = max(0, (int) ($m['total_trades'] ?? 0));
         $oosTrades   = max(0, (int) ($m['oos_trades'] ?? 0));
+        $openSignals = max(0, (int) ($m['open_signals'] ?? 0));
         $combWr      = (float) ($m['combined_wr'] ?? 0.0);
         $oosWr       = (float) ($m['oos_wr'] ?? 0.0);
         $combPf      = min((float) ($m['combined_pf'] ?? 0.0), 5.0);
@@ -411,10 +556,16 @@ final class BacktestMetricsHelper
         $combNet     = (float) ($m['combined_net'] ?? 0.0);
         $avgOosNet   = (float) ($m['avg_oos_net'] ?? (float) ($m['oos_net'] ?? 0.0));
         $certainty   = (float) ($m['certainty_score'] ?? 0.0);
+        $avgHold     = (float) ($m['avg_holding_bars'] ?? 0.0);
+        $tp1HitRate  = (float) ($m['tp1_hit_rate'] ?? $combWr);
 
         if ($totalTrades === 0) {
-            return -999.0;
+            return $openSignals > 0 ? -500.0 : -999.0;
         }
+
+        $openRatio = (float) ($m['open_ratio'] ?? (
+            ($totalTrades + $openSignals) > 0 ? ($openSignals / ($totalTrades + $openSignals)) * 100.0 : 0.0
+        ));
 
         $tradeReliability = min(1.0, sqrt($totalTrades / 10.0));
         $oosReliability   = min(1.0, sqrt($oosTrades / 5.0));
@@ -425,6 +576,13 @@ final class BacktestMetricsHelper
         $lowSamplePenalty = ($totalTrades < 5) ? -45.0 : 0.0;
         $unprofitablePenalty = ($combNet <= 0.0 || $combPf < 1.0) ? -35.0 : 0.0;
 
+        // Penalti posisi menggantung: jika >12% sinyal masih terbuka belum pernah mencapai TP1/SL
+        $hangingPenalty = ($openRatio > 12.0) ? -(($openRatio - 12.0) * 0.75) : 0.0;
+        // Penalti kelambatan modal tertahan >22 bar rata-rata per trade
+        $sluggishPenalty = ($avgHold > 22.0) ? -min(15.0, ($avgHold - 22.0) * 0.45) : 0.0;
+        // Bonus efisiensi TP bila sedikit yang menggantung & mayoritas menembus TP1
+        $tpEfficiencyBonus = ($openRatio <= 12.0 && $tp1HitRate >= 55.0) ? 5.0 : 0.0;
+
         $profitComponent = ($combNet * 1.2)
             + ($avgOosNet * 1.5)
             + (($combPf - 1.0) * 12.0)
@@ -434,8 +592,11 @@ final class BacktestMetricsHelper
 
         $rawScore = ($profitComponent * (0.55 + (0.45 * $tradeReliability)))
             + ($certainty * 0.15)
+            + $tpEfficiencyBonus
             + $lowSamplePenalty
-            + $unprofitablePenalty;
+            + $unprofitablePenalty
+            + $hangingPenalty
+            + $sluggishPenalty;
 
         return round($rawScore, 4);
     }
@@ -469,12 +630,23 @@ final class BacktestMetricsHelper
         $combPf     = (float) ($comb['profit_factor'] ?? 0.0);
         $combNet    = (float) ($comb['total_net_return'] ?? 0.0);
         $totalTrade = (int) ($comb['total_signals'] ?? 0);
+        $openSig    = (int) ($comb['open_signals'] ?? 0);
+        $openRatio  = (float) ($comb['open_ratio'] ?? 0.0);
+        $avgHold    = (float) ($comb['avg_holding_bars'] ?? 0.0);
+        $avgTp1Pct  = (float) ($comb['avg_tp1_pct'] ?? 0.0);
+        $avgTp2Pct  = (float) ($comb['avg_tp2_pct'] ?? 0.0);
+        $tp1HitRate = (float) ($comb['tp1_hit_rate'] ?? 0.0);
 
         $prevCount        = (int) $profile->backtest_count;
         $prevLastBarDate  = (string) ($profile->last_bar_date ?? '');
         $prevLastLookback = (int) ($profile->last_lookback_bars ?? 0);
 
+        $existingRaw = !empty($profile->tested_meta) ? json_decode((string) $profile->tested_meta, true) : null;
         $meta = $profile->getDecodedTestedMeta();
+        if (is_array($existingRaw) && !empty($existingRaw['tp_stats']) && is_array($existingRaw['tp_stats'])) {
+            $meta['tp_stats'] = $existingRaw['tp_stats'];
+        }
+
         $isNewerDate   = ($lastBarDate !== '' && $prevLastBarDate !== '' && strcmp($lastBarDate, $prevLastBarDate) > 0);
         $isNewSnapshot = ($prevCount === 0) || ($lastBarDate !== '' && !in_array($lastBarDate, $meta['dates'], true));
         $isNewLookback = ($lookbackBars > 0 && !in_array($lookbackBars, $meta['lookbacks'], true));
@@ -490,16 +662,19 @@ final class BacktestMetricsHelper
             sort($meta['lookbacks']);
         }
 
-        $profile->backtest_count   = $prevCount + 1;
-        $profile->unique_snapshots = count($meta['dates']);
-        $profile->unique_lookbacks = count($meta['lookbacks']);
-        $profile->tested_meta      = json_encode($meta);
-
         $shouldOverwriteLatest = ($prevCount === 0)
             || $isNewerDate
             || ($lookbackBars >= $prevLastLookback);
 
         if ($shouldOverwriteLatest) {
+            $meta['tp_stats'] = [
+                'open_signals'     => $openSig,
+                'open_ratio'       => $openRatio,
+                'avg_holding_bars' => $avgHold,
+                'avg_tp1_pct'      => $avgTp1Pct,
+                'avg_tp2_pct'      => $avgTp2Pct,
+                'tp1_hit_rate'     => $tp1HitRate,
+            ];
             $profile->last_bar_date          = $lastBarDate;
             $profile->last_lookback_bars     = $lookbackBars;
             $profile->oos_win_rate           = round($oosWr, 2);
@@ -511,6 +686,11 @@ final class BacktestMetricsHelper
             $profile->combined_net_return    = round($combNet, 2);
             $profile->total_trades           = $totalTrade;
         }
+
+        $profile->backtest_count   = $prevCount + 1;
+        $profile->unique_snapshots = count($meta['dates']);
+        $profile->unique_lookbacks = count($meta['lookbacks']);
+        $profile->tested_meta      = json_encode($meta);
 
         if ($prevCount === 0) {
             $profile->avg_oos_net_return = round($oosNet, 2);
@@ -524,6 +704,13 @@ final class BacktestMetricsHelper
             $profile->avg_win_rate       = round(((1.0 - $alpha) * (float) $profile->avg_win_rate) + ($alpha * $combWr), 2);
         }
 
+        $tpMeta = $meta['tp_stats'] ?? [
+            'open_signals' => $openSig,
+            'open_ratio' => $openRatio,
+            'avg_holding_bars' => $avgHold,
+            'tp1_hit_rate' => $tp1HitRate,
+        ];
+
         $profile->certainty_score = self::calculateCertaintyScore([
             'total_trades'     => (int) $profile->total_trades,
             'oos_trades'       => (int) $profile->oos_trades,
@@ -536,19 +723,24 @@ final class BacktestMetricsHelper
             'backtest_count'   => (int) $profile->backtest_count,
             'unique_snapshots' => (int) $profile->unique_snapshots,
             'unique_lookbacks' => (int) $profile->unique_lookbacks,
+            'open_ratio'       => (float) ($tpMeta['open_ratio'] ?? 0.0),
         ]);
 
         $profile->composite_score = self::calculateCompositeScore([
-            'total_trades'    => (int) $profile->total_trades,
-            'oos_trades'      => (int) $profile->oos_trades,
-            'combined_wr'     => (float) $profile->combined_win_rate,
-            'oos_wr'          => (float) $profile->oos_win_rate,
-            'combined_pf'     => (float) $profile->combined_profit_factor,
-            'oos_pf'          => (float) $profile->oos_profit_factor,
-            'combined_net'    => (float) $profile->combined_net_return,
-            'oos_net'         => (float) $profile->oos_net_return,
-            'avg_oos_net'     => (float) $profile->avg_oos_net_return,
-            'certainty_score' => (float) $profile->certainty_score,
+            'total_trades'     => (int) $profile->total_trades,
+            'oos_trades'       => (int) $profile->oos_trades,
+            'open_signals'     => (int) ($tpMeta['open_signals'] ?? 0),
+            'open_ratio'       => (float) ($tpMeta['open_ratio'] ?? 0.0),
+            'avg_holding_bars' => (float) ($tpMeta['avg_holding_bars'] ?? 0.0),
+            'tp1_hit_rate'     => (float) ($tpMeta['tp1_hit_rate'] ?? $combWr),
+            'combined_wr'      => (float) $profile->combined_win_rate,
+            'oos_wr'           => (float) $profile->oos_win_rate,
+            'combined_pf'      => (float) $profile->combined_profit_factor,
+            'oos_pf'           => (float) $profile->oos_profit_factor,
+            'combined_net'     => (float) $profile->combined_net_return,
+            'oos_net'          => (float) $profile->oos_net_return,
+            'avg_oos_net'      => (float) $profile->avg_oos_net_return,
+            'certainty_score'  => (float) $profile->certainty_score,
         ]);
 
         $profile->last_tested_at = $now;

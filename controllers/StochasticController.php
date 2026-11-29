@@ -256,6 +256,7 @@ final class StochasticController extends Controller
         $runBacktest = (bool) $request->get('backtest', false) || $runOptimize;
         $backtestResult = null;
         $optimizeResult = null;
+        $btTpModel = (string) $request->get('btTpModel', $params['timeframe'] === StochasticService::TIMEFRAME_1D ? 'standard' : 'adaptive');
 
         if ($runBacktest) {
             $btLookback = (int) $request->get('btLookback', 300);
@@ -263,7 +264,6 @@ final class StochasticController extends Controller
             $btSlippage = (float) $request->get('btSlippage', 0.10);
             $btTrendFilter = (bool) $request->get('btTrendFilter', 1);
             $btCandleConfirm = (bool) $request->get('btCandleConfirm', 1);
-            $btTpModel = (string) $request->get('btTpModel', $params['timeframe'] === StochasticService::TIMEFRAME_1D ? 'standard' : 'adaptive');
 
             $backtestService = new \app\services\StochasticBacktestService();
 
@@ -281,6 +281,7 @@ final class StochasticController extends Controller
                     $params['periodK'] = (int) $optimizeResult['best']['periodK'];
                     $params['smoothK'] = (int) $optimizeResult['best']['smoothK'];
                     $params['periodD'] = (int) $optimizeResult['best']['periodD'];
+                    $btTpModel = (string) ($optimizeResult['best']['tpModel'] ?? $btTpModel);
                     $backtestResult = $optimizeResult['best']['backtest'];
                 } else {
                     $backtestResult = $optimizeResult;
@@ -314,6 +315,7 @@ final class StochasticController extends Controller
             'runBacktest' => $runBacktest,
             'backtestResult' => $backtestResult,
             'optimizeResult' => $optimizeResult,
+            'btTpModel' => $btTpModel,
         ]);
     }
 }

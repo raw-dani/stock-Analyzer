@@ -56,6 +56,9 @@ final class RsiBacktestService
         $trendFilter = (bool) ($options['trendFilter'] ?? false);
         $candleConfirmation = (bool) ($options['candleConfirmation'] ?? false);
         $tpModel = (string) ($options['tpModel'] ?? ($timeframe === self::TIMEFRAME_1D ? 'standard' : 'adaptive'));
+        if (!in_array($tpModel, BacktestMetricsHelper::getTpModelNames(), true)) {
+            $tpModel = 'adaptive';
+        }
         $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
 
         // 1. Ambil Candle Berurutan Kronologis (ASC) melalui RsiDoubleBottomService (session-aware & noise-filtered)
@@ -288,18 +291,9 @@ final class RsiBacktestService
         $maxSl = $close * 0.970; // Minimal ruang napas 3.0%
         $stopLoss = round(max($minSl, min($maxSl, $rawSl)), 2);
         $risk = max(0.01, $close - $stopLoss);
-
-        if ($tpModel === 'adaptive') {
-            // Adaptive TP untuk Swing & Intraday:
-            // TP1 = 1.4R (realistis tercapai untuk amankan 50% posisi + geser BEP)
-            // TP2 = 2.5R (target ekstensi lanjutan)
-            $tp1 = round($close + ($risk * 1.4), 2);
-            $tp2 = round($close + ($risk * 2.5), 2);
-        } else {
-            // Standard / Long-term Model
-            $tp1 = round($close + ($risk * 1.8), 2);
-            $tp2 = round($close + ($risk * 3.0), 2);
-        }
+        $tpLevels = BacktestMetricsHelper::calculateTpLevels($close, $stopLoss, $atr14, $tpModel);
+        $tp1 = $tpLevels['tp1'];
+        $tp2 = $tpLevels['tp2'];
 
         return [
             'index' => $idx,
@@ -309,8 +303,8 @@ final class RsiBacktestService
             'target_tp1' => $tp1,
             'target_tp2' => $tp2,
             'risk_pct' => round((($close - $stopLoss) / $close) * 100, 2),
-            'tp1_gain_pct' => round((($tp1 - $close) / $close) * 100, 2),
-            'tp2_gain_pct' => round((($tp2 - $close) / $close) * 100, 2),
+            'tp1_gain_pct' => $tpLevels['tp1_pct'],
+            'tp2_gain_pct' => $tpLevels['tp2_pct'],
             'rsi_at_signal' => round($curRsi, 2),
             'signal_type' => $signalType,
             'signal_name' => $signalName,

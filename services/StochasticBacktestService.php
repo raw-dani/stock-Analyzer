@@ -165,27 +165,18 @@ final class StochasticBacktestService
                         continue;
                     }
 
-                    // Skor komposit anti-overfitting: prioritaskan OOS + konsistensi sample size
-                    $oosWr = (float) $test['win_rate'];
-                    $oosPf = min(5.0, (float) $test['profit_factor']);
-                    $combPf = min(5.0, (float) $comb['profit_factor']);
-                    $combRet = (float) $comb['total_net_return'];
-                    $sampleMultiplier = $totalSig >= 6 ? 1.0 : ($totalSig >= 3 ? 0.75 : 0.40);
-
-                    $score = (
-                        ($oosWr * 0.35)
-                        + ($oosPf * 12.0)
-                        + ((float) $comb['win_rate'] * 0.20)
-                        + ($combPf * 8.0)
-                        + max(-20.0, min(30.0, $combRet))
-                    ) * $sampleMultiplier;
+                    $score = $this->scoreStochResult($train, $test, $comb);
 
                     $leaderboard[] = [
                         'periodK' => $k,
                         'smoothK' => $sk,
                         'periodD' => $d,
+                        'tpModel' => $tpModel,
                         'score' => round($score, 2),
                         'total_signals' => $totalSig,
+                        'open_signals' => (int) ($comb['open_signals'] ?? 0),
+                        'open_ratio' => (float) ($comb['open_ratio'] ?? 0.0),
+                        'avg_holding_bars' => (float) ($comb['avg_holding_bars'] ?? 0.0),
                         'oos_signals' => (int) $test['total_signals'],
                         'oos_win_rate' => (float) $test['win_rate'],
                         'oos_profit_factor' => (float) $test['profit_factor'],
@@ -208,6 +199,64 @@ final class StochasticBacktestService
         }
 
         usort($leaderboard, fn ($a, $b) => $b['score'] <=> $a['score']);
+
+        // Learning Penentuan TP Optimal pada 6 kombinasi (K, Smooth, D) terbaik agar tidak banyak posisi menggantung
+        $topOsc = array_slice($leaderboard, 0, 6);
+        $tpCandidates = BacktestMetricsHelper::getTpModelNames();
+        foreach ($topOsc as $cand) {
+            foreach ($tpCandidates as $tpCandidate) {
+                if ($tpCandidate === $cand['tpModel']) {
+                    continue;
+                }
+                $tpRes = $this->runBacktestOnCandles($stock, $candles, [
+                    'timeframe' => $timeframe,
+                    'periodK' => $cand['periodK'],
+                    'smoothK' => $cand['smoothK'],
+                    'periodD' => $cand['periodD'],
+                    'lookbackCandles' => $lookbackCandles,
+                    'feePct' => $feePct,
+                    'slippagePct' => $slippagePct,
+                    'totalCostPct' => $totalCostPct,
+                    'splitRatio' => $splitRatio,
+                    'trendFilter' => $trendFilter,
+                    'candleConfirmation' => $candleConfirmation,
+                    'tpModel' => $tpCandidate,
+                    'maxHoldBars' => $maxHoldBars,
+                ]);
+                if (empty($tpRes['success'])) {
+                    continue;
+                }
+                $cComb = $tpRes['combined'];
+                $cTest = $tpRes['test'];
+                $cTrain = $tpRes['train'];
+                if ((int) $cComb['total_signals'] === 0) {
+                    continue;
+                }
+                $cScore = $this->scoreStochResult($cTrain, $cTest, $cComb);
+                $leaderboard[] = [
+                    'periodK' => $cand['periodK'],
+                    'smoothK' => $cand['smoothK'],
+                    'periodD' => $cand['periodD'],
+                    'tpModel' => $tpCandidate,
+                    'score' => round($cScore, 2),
+                    'total_signals' => (int) $cComb['total_signals'],
+                    'open_signals' => (int) ($cComb['open_signals'] ?? 0),
+                    'open_ratio' => (float) ($cComb['open_ratio'] ?? 0.0),
+                    'avg_holding_bars' => (float) ($cComb['avg_holding_bars'] ?? 0.0),
+                    'oos_signals' => (int) $cTest['total_signals'],
+                    'oos_win_rate' => (float) $cTest['win_rate'],
+                    'oos_profit_factor' => (float) $cTest['profit_factor'],
+                    'oos_avg_net' => (float) $cTest['avg_net_return'],
+                    'train_win_rate' => (float) $cTrain['win_rate'],
+                    'comb_win_rate' => (float) $cComb['win_rate'],
+                    'comb_profit_factor' => (float) $cComb['profit_factor'],
+                    'comb_total_return' => (float) $cComb['total_net_return'],
+                    'backtest' => $tpRes,
+                ];
+            }
+        }
+
+        usort($leaderboard, fn ($a, $b) => $b['score'] <=> $a['score']);
         $top5 = array_slice($leaderboard, 0, 5);
         $best = $top5[0];
 
@@ -217,6 +266,36 @@ final class StochasticBacktestService
             'best' => $best,
             'leaderboard' => $top5,
         ];
+    }
+
+    private function scoreStochResult(array $train, array $test, array $comb): float
+    {
+        return BacktestMetricsHelper::calculateCompositeScore([
+            'total_trades'     => (int) ($comb['total_signals'] ?? 0),
+            'oos_trades'       => (int) ($test['total_signals'] ?? 0),
+            'open_signals'     => (int) ($comb['open_signals'] ?? 0),
+            'open_ratio'       => (float) ($comb['open_ratio'] ?? 0.0),
+            'avg_holding_bars' => (float) ($comb['avg_holding_bars'] ?? 0.0),
+            'tp1_hit_rate'     => (float) ($comb['tp1_hit_rate'] ?? 0.0),
+            'combined_wr'      => (float) ($comb['win_rate'] ?? 0.0),
+            'oos_wr'           => (float) ($test['win_rate'] ?? 0.0),
+            'combined_pf'      => (float) ($comb['profit_factor'] ?? 0.0),
+            'oos_pf'           => (float) ($test['profit_factor'] ?? 0.0),
+            'combined_net'     => (float) ($comb['total_net_return'] ?? 0.0),
+            'oos_net'          => (float) ($test['total_net_return'] ?? 0.0),
+            'avg_oos_net'      => (float) ($test['total_net_return'] ?? 0.0),
+            'certainty_score'  => BacktestMetricsHelper::calculateCertaintyScore([
+                'total_trades' => (int) ($comb['total_signals'] ?? 0),
+                'oos_trades'   => (int) ($test['total_signals'] ?? 0),
+                'is_win_rate'  => (float) ($train['win_rate'] ?? 0.0),
+                'oos_win_rate' => (float) ($test['win_rate'] ?? 0.0),
+                'combined_pf'  => (float) ($comb['profit_factor'] ?? 0.0),
+                'oos_pf'       => (float) ($test['profit_factor'] ?? 0.0),
+                'combined_net' => (float) ($comb['total_net_return'] ?? 0.0),
+                'oos_net'      => (float) ($test['total_net_return'] ?? 0.0),
+                'open_ratio'   => (float) ($comb['open_ratio'] ?? 0.0),
+            ]),
+        ]);
     }
 
     /**
@@ -461,15 +540,9 @@ final class StochasticBacktestService
         $maxSl = $close * ($isIntraday ? 0.978 : 0.970); // Min ruang napas 2.2% intraday / 3.0% daily
         $rawSl = min($windowLow * 0.99, $close - (2.0 * $atr14));
         $stopLoss = round(max($minSl, min($maxSl, $rawSl)), 2);
-        $risk = max(0.01, $close - $stopLoss);
-
-        if ($tpModel === 'adaptive') {
-            $tp1 = round($close + ($risk * 1.3), 2);
-            $tp2 = round($close + ($risk * 2.5), 2);
-        } else {
-            $tp1 = round($close + ($risk * 1.6), 2);
-            $tp2 = round($close + ($risk * 2.8), 2);
-        }
+        $tpLevels = BacktestMetricsHelper::calculateTpLevels($close, $stopLoss, $atr14, $tpModel);
+        $tp1 = $tpLevels['tp1'];
+        $tp2 = $tpLevels['tp2'];
 
         return [
             'index' => $idx,
@@ -479,8 +552,8 @@ final class StochasticBacktestService
             'target_tp1' => $tp1,
             'target_tp2' => $tp2,
             'risk_pct' => round((($close - $stopLoss) / $close) * 100, 2),
-            'tp1_gain_pct' => round((($tp1 - $close) / $close) * 100, 2),
-            'tp2_gain_pct' => round((($tp2 - $close) / $close) * 100, 2),
+            'tp1_gain_pct' => $tpLevels['tp1_pct'],
+            'tp2_gain_pct' => $tpLevels['tp2_pct'],
             'k_at_signal' => round($curK, 2),
             'd_at_signal' => round($curD, 2),
             'signal_type' => $signalType,

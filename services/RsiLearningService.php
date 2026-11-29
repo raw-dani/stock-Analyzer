@@ -138,10 +138,10 @@ final class RsiLearningService
         $source = (string) ($options['source'] ?? RsiBacktestTrial::SOURCE_LEARNING);
 
         $periods = ($mode === self::MODE_DEEP) ? self::DEEP_PERIODS : self::QUICK_PERIODS;
-        $tpModels = ['adaptive', 'standard'];
+        $tpModels = BacktestMetricsHelper::getTpModelNames();
         $filterCombos = ($mode === self::MODE_DEEP)
             ? [[1, 1], [1, 0], [0, 1], [0, 0]]
-            : [[1, 1], [1, 0], [0, 1]];
+            : [[1, 1], [1, 0]];
 
         // Muat candle 1 kali saja (termasuk warm-up ekstra untuk horizon 500 bar di mode deep)
         $maxFetchLookback = ($mode === self::MODE_DEEP) ? max($primaryLookback, 500) : max($primaryLookback, 350);

@@ -213,10 +213,7 @@ $chartId = 'stochastic-echarts-container';
             </div>
             <div class="col-md-2 col-6">
                 <label class="form-label small fw-bold">Target Profit Model</label>
-                <?= Html::dropDownList('btTpModel', Yii::$app->request->get('btTpModel', $currentTimeframe === 24 ? 'standard' : 'adaptive'), [
-                    'adaptive' => 'Adaptive (1.2R + BEP)',
-                    'standard' => 'Standard (1.6R)',
-                ], ['class' => 'form-select form-select-sm']) ?>
+                <?= Html::dropDownList('btTpModel', $btTpModel ?? Yii::$app->request->get('btTpModel', $currentTimeframe === 24 ? 'standard' : 'adaptive'), \app\services\BacktestMetricsHelper::getTpModels(), ['class' => 'form-select form-select-sm']) ?>
             </div>
             <div class="col-md-2 col-6">
                 <label class="form-label small fw-bold">Filter Proteksi</label>

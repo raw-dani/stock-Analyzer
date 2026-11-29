@@ -66,7 +66,7 @@ final class MaBacktestService
         $trendFilter = (bool) ($options['trendFilter'] ?? true);
         $confirmFilter = (bool) ($options['confirmFilter'] ?? true);
         $tpModel = (string) ($options['tpModel'] ?? ($timeframe === self::TIMEFRAME_1D ? 'standard' : 'adaptive'));
-        if (!in_array($tpModel, ['adaptive', 'standard'], true)) {
+        if (!in_array($tpModel, BacktestMetricsHelper::getTpModelNames(), true)) {
             $tpModel = 'standard';
         }
         $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
@@ -333,14 +333,9 @@ final class MaBacktestService
             $stopLoss = round($close * 0.97, 2);
         }
 
-        $risk = max(0.01, $close - $stopLoss);
-        if ($tpModel === 'adaptive') {
-            $tp1 = round($close + ($risk * 1.4), 2);
-            $tp2 = round($close + ($risk * 2.5), 2);
-        } else {
-            $tp1 = round($close + ($risk * 1.8), 2);
-            $tp2 = round($close + ($risk * 3.0), 2);
-        }
+        $tpLevels = BacktestMetricsHelper::calculateTpLevels($close, $stopLoss, $atr, $tpModel);
+        $tp1 = $tpLevels['tp1'];
+        $tp2 = $tpLevels['tp2'];
 
         return [
             'index'         => $idx,
@@ -350,8 +345,8 @@ final class MaBacktestService
             'target_tp1'    => $tp1,
             'target_tp2'    => $tp2,
             'risk_pct'      => round((($close - $stopLoss) / $close) * 100, 2),
-            'tp1_gain_pct'  => round((($tp1 - $close) / $close) * 100, 2),
-            'tp2_gain_pct'  => round((($tp2 - $close) / $close) * 100, 2),
+            'tp1_gain_pct'  => $tpLevels['tp1_pct'],
+            'tp2_gain_pct'  => $tpLevels['tp2_pct'],
             'rsi_at_signal' => round($currRsi, 1),
             'rvol'          => round($rvol, 2),
             'signal_type'   => $signalType,

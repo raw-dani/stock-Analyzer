@@ -65,13 +65,13 @@ $trades = $res['recentTrades'] ?? [];
                 <div class="card-header bg-transparent py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom border-primary border-opacity-10">
                     <div>
                         <strong class="text-primary small">
-                            <?= \app\helpers\SvgHelper::icon('cpu', ['class' => 'me-1']) ?> Hasil Parameter Learning (%K, Smooth, %D) — Top 5 Setup Optimal <?= Html::encode($stock->symbol) ?>
+                            <?= \app\helpers\SvgHelper::icon('cpu', ['class' => 'me-1']) ?> Hasil Parameter &amp; TP Learning — Top 5 Setup Optimal <?= Html::encode($stock->symbol) ?>
                         </strong>
                         <small class="text-muted d-block">
-                            Menguji <strong><?= (int) ($optimizeResult['tested_combinations'] ?? 0) ?></strong> kombinasi secara Walk-Forward. Setup #1 otomatis diterapkan pada Chart &amp; Trading Plan.
+                            Menguji <strong><?= (int) ($optimizeResult['tested_combinations'] ?? 0) ?></strong> kombinasi (%K, Smooth, %D + Model TP) agar tidak banyak posisi menggantung.
                         </small>
                     </div>
-                    <span class="badge bg-primary text-white">Best: (<?= (int) $optimizeResult['best']['periodK'] ?>, <?= (int) $optimizeResult['best']['smoothK'] ?>, <?= (int) $optimizeResult['best']['periodD'] ?>)</span>
+                    <span class="badge bg-primary text-white">Best: (<?= (int) $optimizeResult['best']['periodK'] ?>, <?= (int) $optimizeResult['best']['smoothK'] ?>, <?= (int) $optimizeResult['best']['periodD'] ?>) &bull; <?= Html::encode(\app\services\BacktestMetricsHelper::getTpLabel((string) ($optimizeResult['best']['tpModel'] ?? 'adaptive'))) ?></span>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover align-middle mb-0 text-center small">
@@ -79,17 +79,21 @@ $trades = $res['recentTrades'] ?? [];
                             <tr>
                                 <th class="ps-3 text-start">Peringkat</th>
                                 <th>Period (%K, Smooth, %D)</th>
-                                <th>Total Sinyal</th>
+                                <th>Model TP Optimal</th>
+                                <th>Trades (Tuntas / Open)</th>
                                 <th>OOS Win Rate</th>
                                 <th>OOS Profit Factor</th>
-                                <th>Train Win Rate</th>
+                                <th>Rata Hold</th>
                                 <th>Total Net Return</th>
                                 <th class="pe-3 text-end">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($optimizeResult['leaderboard'] as $idx => $row): ?>
-                                <?php $isCurrent = ((int)$row['periodK'] === (int)($p['periodK'] ?? 14) && (int)$row['smoothK'] === (int)($p['smoothK'] ?? 3) && (int)$row['periodD'] === (int)($p['periodD'] ?? 3)); ?>
+                                <?php
+                                $rowTp = (string) ($row['tpModel'] ?? ($p['tpModel'] ?? 'adaptive'));
+                                $isCurrent = ((int)$row['periodK'] === (int)($p['periodK'] ?? 14) && (int)$row['smoothK'] === (int)($p['smoothK'] ?? 3) && (int)$row['periodD'] === (int)($p['periodD'] ?? 3) && $rowTp === (string) ($p['tpModel'] ?? ''));
+                                ?>
                                 <tr class="<?= $isCurrent ? 'table-primary fw-semibold' : '' ?>">
                                     <td class="ps-3 text-start">
                                         <?php if ($idx === 0): ?>
@@ -101,12 +105,20 @@ $trades = $res['recentTrades'] ?? [];
                                     <td class="font-monospace fw-bold">
                                         (<?= (int) $row['periodK'] ?>, <?= (int) $row['smoothK'] ?>, <?= (int) $row['periodD'] ?>)
                                     </td>
-                                    <td><?= (int) $row['total_signals'] ?> (<?= (int) $row['oos_signals'] ?> OOS)</td>
+                                    <td>
+                                        <span class="badge bg-light text-dark border"><?= Html::encode(\app\services\BacktestMetricsHelper::getTpLabel($rowTp)) ?></span>
+                                    </td>
+                                    <td>
+                                        <?= (int) $row['total_signals'] ?> (<?= (int) $row['oos_signals'] ?> OOS)
+                                        <?php if (!empty($row['open_signals'])): ?>
+                                            <span class="badge bg-warning text-dark ms-1" style="font-size:0.65rem;"><?= (int) $row['open_signals'] ?> open</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="fw-bold <?= $row['oos_win_rate'] >= 50 ? 'text-success' : 'text-danger' ?>">
                                         <?= number_format((float) $row['oos_win_rate'], 1) ?>%
                                     </td>
                                     <td class="fw-bold"><?= number_format((float) $row['oos_profit_factor'], 2) ?></td>
-                                    <td><?= number_format((float) $row['train_win_rate'], 1) ?>%</td>
+                                    <td class="text-muted"><?= number_format((float) ($row['avg_holding_bars'] ?? 0), 1) ?> bar</td>
                                     <td class="fw-bold <?= $row['comb_total_return'] >= 0 ? 'text-success' : 'text-danger' ?>">
                                         <?= ($row['comb_total_return'] >= 0 ? '+' : '') . number_format((float) $row['comb_total_return'], 2) ?>%
                                     </td>
@@ -122,7 +134,7 @@ $trades = $res['recentTrades'] ?? [];
                                                 'smoothK' => $row['smoothK'],
                                                 'periodD' => $row['periodD'],
                                                 'btLookback' => $p['lookbackCandles'],
-                                                'btTpModel' => $p['tpModel'],
+                                                'btTpModel' => $rowTp,
                                                 'btTrendFilter' => !empty($p['trendFilter']) ? 1 : 0,
                                                 'btCandleConfirm' => !empty($p['candleConfirmation']) ? 1 : 0,
                                                 'backtest' => 1,
@@ -209,23 +221,26 @@ $trades = $res['recentTrades'] ?? [];
                     <div class="card-body p-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <span class="badge bg-dark text-white px-2 py-1">KESELURUHAN (FULL DATA)</span>
-                            <small class="text-muted fw-bold"><?= $comb['total_signals'] ?> Total Trade</small>
+                            <small class="text-muted fw-bold">
+                                <?= (int) $comb['total_signals'] ?> Tuntas<?php if (!empty($comb['open_signals'])): ?> &bull; <span class="text-warning-emphasis"><?= (int) $comb['open_signals'] ?> Open</span><?php endif; ?>
+                            </small>
                         </div>
                         <div class="h3 mb-0 fw-bold text-dark">
                             <?= ($comb['total_net_return'] >= 0 ? '+' : '') . number_format($comb['total_net_return'], 2) ?>% <small class="fs-6 text-muted fw-normal">Kumulatif</small>
                         </div>
                         <div class="small mt-2 text-dark">
+                            <?php $rLabels = \app\services\BacktestMetricsHelper::getTpRLabels((string) ($p['tpModel'] ?? 'adaptive')); ?>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Target TP1:</span>
+                                <span>Hit Target TP1 (<?= Html::encode($rLabels['tp1']) ?>):</span>
                                 <strong class="text-success"><?= number_format($comb['tp1_hit_rate'], 1) ?>%</strong>
                             </div>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Target TP2:</span>
+                                <span>Hit Target TP2 (<?= Html::encode($rLabels['tp2']) ?>):</span>
                                 <strong class="text-success"><?= number_format($comb['tp2_hit_rate'], 1) ?>%</strong>
                             </div>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Stop Loss (Cut Loss):</span>
-                                <strong class="text-danger"><?= number_format($comb['sl_hit_rate'], 1) ?>%</strong>
+                                <span>Hit SL / Rata Hold:</span>
+                                <strong><span class="text-danger"><?= number_format($comb['sl_hit_rate'], 1) ?>%</span> &bull; <?= number_format((float) ($comb['avg_holding_bars'] ?? 0), 1) ?> bar</strong>
                             </div>
                         </div>
                     </div>

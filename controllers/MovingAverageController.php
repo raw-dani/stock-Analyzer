@@ -205,6 +205,7 @@ final class MovingAverageController extends Controller
             'fastPeriod' => $fastPeriod,
             'slowPeriod' => $slowPeriod,
             'maType'     => $params['maType'],
+            'tpModel'    => $btTpModel,
             'lookback'   => 150,
         ]);
 

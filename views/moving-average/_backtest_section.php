@@ -130,25 +130,30 @@ $trades = $res['recentTrades'] ?? [];
                     <div class="card-body p-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <span class="badge bg-dark text-white px-2 py-1">KESELURUHAN (FULL DATA)</span>
-                            <small class="text-muted fw-bold"><?= (int) $comb['total_signals'] ?> Total Trade</small>
+                            <small class="text-muted fw-bold">
+                                <?= (int) $comb['total_signals'] ?> Tuntas<?php if (!empty($comb['open_signals'])): ?> &bull; <span class="text-warning-emphasis"><?= (int) $comb['open_signals'] ?> Open</span><?php endif; ?>
+                            </small>
                         </div>
                         <div class="h3 mb-0 fw-bold text-dark">
                             <?= ($comb['total_net_return'] >= 0 ? '+' : '') . number_format((float) $comb['total_net_return'], 2) ?>% <small class="fs-6 text-muted fw-normal">Kumulatif</small>
                         </div>
                         <div class="small mt-2 text-dark">
-                            <?php $tp1RLabel = (($p['tpModel'] ?? 'standard') === 'adaptive') ? '1.4R' : '1.8R'; ?>
-                            <?php $tp2RLabel = (($p['tpModel'] ?? 'standard') === 'adaptive') ? '2.5R' : '3.0R'; ?>
+                            <?php
+                            $rLabels = \app\services\BacktestMetricsHelper::getTpRLabels((string) ($p['tpModel'] ?? 'standard'));
+                            $tp1RLabel = $rLabels['tp1'];
+                            $tp2RLabel = $rLabels['tp2'];
+                            ?>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Target TP1 (<?= $tp1RLabel ?>):</span>
+                                <span>Hit Target TP1 (<?= Html::encode($tp1RLabel) ?>):</span>
                                 <strong class="text-success"><?= number_format((float) $comb['tp1_hit_rate'], 1) ?>%</strong>
                             </div>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Target TP2 (<?= $tp2RLabel ?>):</span>
+                                <span>Hit Target TP2 (<?= Html::encode($tp2RLabel) ?>):</span>
                                 <strong class="text-success"><?= number_format((float) $comb['tp2_hit_rate'], 1) ?>%</strong>
                             </div>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Stop Loss (Cut Loss):</span>
-                                <strong class="text-danger"><?= number_format((float) $comb['sl_hit_rate'], 1) ?>%</strong>
+                                <span>Hit SL / Rata Hold:</span>
+                                <strong><span class="text-danger"><?= number_format((float) $comb['sl_hit_rate'], 1) ?>%</span> &bull; <?= number_format((float) ($comb['avg_holding_bars'] ?? 0), 1) ?> bar</strong>
                             </div>
                         </div>
                     </div>

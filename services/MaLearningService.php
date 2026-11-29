@@ -165,10 +165,10 @@ final class MaLearningService
 
         $pairs = ($mode === self::MODE_DEEP) ? self::DEEP_PAIRS : self::QUICK_PAIRS;
         $maTypes = ['sma', 'ema'];
-        $tpModels = ['adaptive', 'standard'];
+        $tpModels = BacktestMetricsHelper::getTpModelNames();
         $filterCombos = ($mode === self::MODE_DEEP)
             ? [[1, 1], [1, 0], [0, 1], [0, 0]]
-            : [[1, 1], [1, 0]];
+            : [[1, 1]];
 
         // Muat candle 1 kali dengan ruang warm-up cukup untuk MA200 + horizon 500 bar
         $maxFetchLookback = ($mode === self::MODE_DEEP) ? max($primaryLookback + 220, 720) : max($primaryLookback + 220, 520);
@@ -388,9 +388,9 @@ final class MaLearningService
     }
 
     /**
-     * Peta [stock_id => ['ma_type', 'fast_period', 'slow_period']] untuk scanAll() useLearned.
+     * Peta [stock_id => ['ma_type', 'fast_period', 'slow_period', 'tp_model']] untuk scanAll() useLearned.
      *
-     * @return array<int, array{ma_type: string, fast_period: int, slow_period: int}>
+     * @return array<int, array{ma_type: string, fast_period: int, slow_period: int, tp_model: string}>
      */
     public function getLearnedOverrideMap(int $timeframe): array
     {
@@ -401,6 +401,7 @@ final class MaLearningService
                 'ma_type'     => (string) $p['ma_type'],
                 'fast_period' => (int) $p['fast_period'],
                 'slow_period' => (int) $p['slow_period'],
+                'tp_model'    => (string) ($p['tp_model'] ?? 'standard'),
             ];
         }
         return $map;

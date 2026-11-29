@@ -120,6 +120,7 @@ final class MovingAverageService
             $stockFast = $override !== null ? (int) ($override['fast_period'] ?? $fastPeriod) : $fastPeriod;
             $stockSlow = $override !== null ? (int) ($override['slow_period'] ?? $slowPeriod) : $slowPeriod;
             $stockType = $override !== null ? (string) ($override['ma_type'] ?? $maType) : $maType;
+            $stockTpModel = $override !== null ? (string) ($override['tp_model'] ?? ($options['tpModel'] ?? 'standard')) : (string) ($options['tpModel'] ?? 'standard');
 
             $analysis = $this->analyzeStock((int) $stock->id, [
                 'fastPeriod' => $stockFast,
@@ -127,6 +128,7 @@ final class MovingAverageService
                 'timeframe'  => $timeframe,
                 'lookback'   => $lookback,
                 'maType'     => $stockType,
+                'tpModel'    => $stockTpModel,
             ]);
 
             if ($analysis === null) {
@@ -282,8 +284,9 @@ final class MovingAverageService
             $candleSignal
         );
 
-        // Kalkulasi Posisi Presisi: Entry, Stop Loss berbasis ATR, Target TP1, TP2, TP3, R:R
-        $levels = $this->calculateTradingLevels($currClose, $currLow, $currHigh, $currFast, $currSlow, $setup['action'], $atr);
+        // Kalkulasi Posisi Presisi: Entry, Stop Loss berbasis ATR, Target TP1, TP2, TP3, R:R (selaras dengan TP Model Learning)
+        $tpModel = (string) ($options['tpModel'] ?? 'standard');
+        $levels = $this->calculateTradingLevels($currClose, $currLow, $currHigh, $currFast, $currSlow, $setup['action'], $atr, $tpModel);
 
         // Persentase jarak harga ke MA
         $distFastPct = round((($currClose - $currFast) / $currFast) * 100, 2);
@@ -531,7 +534,8 @@ final class MovingAverageService
         float $fastMa,
         float $slowMa,
         string $action,
-        float $atr = 0.0
+        float $atr = 0.0,
+        string $tpModel = 'standard'
     ): array {
         if ($action === 'SELL' || $action === 'TAKE_PROFIT') {
             return [
@@ -575,17 +579,13 @@ final class MovingAverageService
         $risk = max(0.01, $entry - $stopLoss);
         $stopLossPct = round(($risk / $entry) * 100, 1);
 
-        // Target 1: Minimal 1.8x Risk (Konservatif / Swing High)
-        $target1 = round($entry + ($risk * 1.8), 2);
-        $target1Pct = round((($target1 - $entry) / $entry) * 100, 1);
-
-        // Target 2: 3.0x Risk (Runner)
-        $target2 = round($entry + ($risk * 3.0), 2);
-        $target2Pct = round((($target2 - $entry) / $entry) * 100, 1);
-
-        // Target 3: 4.2x Risk (Moonbag / Ekstensi Tren Penuh)
-        $target3 = round($entry + ($risk * 4.2), 2);
-        $target3Pct = round((($target3 - $entry) / $entry) * 100, 1);
+        $tpLevels = BacktestMetricsHelper::calculateTpLevels($entry, $stopLoss, $atr, $tpModel);
+        $target1 = $tpLevels['tp1'];
+        $target1Pct = round($tpLevels['tp1_pct'], 1);
+        $target2 = $tpLevels['tp2'];
+        $target2Pct = round($tpLevels['tp2_pct'], 1);
+        $target3 = $tpLevels['tp3'];
+        $target3Pct = round($tpLevels['tp3_pct'], 1);
 
         $rrRatio = round(($target1 - $entry) / $risk, 1);
 

@@ -217,4 +217,72 @@ final class MaLearningServiceTest extends Unit
         $this->assertSame(1, $stats['open_signals']);
         $this->assertSame(100.0, $stats['tp1_hit_rate']);
     }
+
+    public function testTpLearningCalibratesAtrSmartAndPenalizesHangingPositions(): void
+    {
+        // Entry $100, SL lebar $93.50 (-6.5% risk), ATR harian hanya $2.00 (2% volatilitas)
+        $tightTp = \app\services\BacktestMetricsHelper::calculateTpLevels(100.0, 93.5, 2.0, 'tight');
+        $smartTp = \app\services\BacktestMetricsHelper::calculateTpLevels(100.0, 93.5, 2.0, 'atr_smart');
+        $stdTp   = \app\services\BacktestMetricsHelper::calculateTpLevels(100.0, 93.5, 2.0, 'standard');
+
+        // Tight & ATR-Smart memberi TP1 jauh lebih realistis dibanding 1.8R (+11.7%)
+        $this->assertLessThan($stdTp['tp1'], $tightTp['tp1']);
+        $this->assertLessThan($stdTp['tp1'], $smartTp['tp1']);
+        $this->assertLessThan(6.0, $smartTp['tp1_pct']);
+
+        // Setup dengan banyak posisi menggantung (open_ratio 50%) harus kalah skor vs setup rapi (0% open)
+        $cleanSetupScore = \app\services\BacktestMetricsHelper::calculateCompositeScore([
+            'total_trades'     => 14,
+            'oos_trades'       => 5,
+            'open_signals'     => 0,
+            'open_ratio'       => 0.0,
+            'avg_holding_bars' => 11.0,
+            'tp1_hit_rate'     => 64.0,
+            'combined_wr'      => 64.0,
+            'oos_wr'           => 60.0,
+            'combined_pf'      => 1.8,
+            'oos_pf'           => 1.6,
+            'combined_net'     => 15.0,
+            'oos_net'          => 6.0,
+            'avg_oos_net'      => 6.0,
+            'certainty_score'  => 78.0,
+        ]);
+
+        $hangingSetupScore = \app\services\BacktestMetricsHelper::calculateCompositeScore([
+            'total_trades'     => 14,
+            'oos_trades'       => 5,
+            'open_signals'     => 14,
+            'open_ratio'       => 50.0,
+            'avg_holding_bars' => 42.0,
+            'tp1_hit_rate'     => 50.0,
+            'combined_wr'      => 64.0,
+            'oos_wr'           => 60.0,
+            'combined_pf'      => 1.8,
+            'oos_pf'           => 1.6,
+            'combined_net'     => 15.0,
+            'oos_net'          => 6.0,
+            'avg_oos_net'      => 6.0,
+            'certainty_score'  => 78.0,
+        ]);
+
+        $this->assertGreaterThan($hangingSetupScore + 25.0, $cleanSetupScore);
+
+        // Pastikan optimasi MA membandingkan berbagai model TP dan menyimpan tp_stats di tested_meta
+        $stock = Stock::findOne(['symbol' => 'AMZN']);
+        $this->assertNotNull($stock);
+
+        $tx = Yii::$app->db->beginTransaction();
+        try {
+            MaLearningProfile::deleteAll(['stock_id' => $stock->id]);
+            $res = $this->learner->optimizeForStock($stock, 24, ['mode' => MaLearningService::MODE_QUICK]);
+            $this->assertTrue($res['success']);
+            $best = $res['best_profile'];
+            $this->assertNotNull($best);
+            $meta = \app\services\BacktestMetricsHelper::extractTpMeta($best);
+            $this->assertGreaterThan(0.0, $meta['avg_tp1_pct']);
+            $this->assertGreaterThan(0.0, $meta['avg_holding_bars']);
+        } finally {
+            $tx->rollBack();
+        }
+    }
 }
