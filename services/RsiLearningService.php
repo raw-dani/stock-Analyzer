@@ -389,6 +389,27 @@ final class RsiLearningService
     }
 
     /**
+     * Peta [stock_id => ['tp_model', 'tp_meta']] untuk mengkalibrasi TP live scanner index.
+     *
+     * @return array<int, array{tp_model: string, tp_meta: array}>
+     */
+    public function getLearnedTpOverrideMap(int $timeframe): array
+    {
+        $profiles = $this->getLearnedProfileMap($timeframe);
+        $map = [];
+        foreach ($profiles as $stockId => $p) {
+            $rawMeta = !empty($p['tested_meta']) ? json_decode((string) $p['tested_meta'], true) : null;
+            $tpMeta = is_array($rawMeta['tp_stats'] ?? null) ? $rawMeta['tp_stats'] : [];
+            $tpMeta['certainty_score'] = (float) ($p['certainty_score'] ?? ($tpMeta['certainty_score'] ?? 0.0));
+            $map[$stockId] = [
+                'tp_model' => (string) ($p['tp_model'] ?? 'adaptive'),
+                'tp_meta'  => $tpMeta,
+            ];
+        }
+        return $map;
+    }
+
+    /**
      * Peta [stock_id => array] info profil terbaik per saham di 1 timeframe (untuk badge di Scanner Index).
      *
      * @return array<int, array<string, mixed>>

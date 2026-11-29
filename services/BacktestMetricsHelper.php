@@ -301,6 +301,9 @@ final class BacktestMetricsHelper
                 'avg_holding_bars' => 0.0,
                 'avg_tp1_pct'      => 0.0,
                 'avg_tp2_pct'      => 0.0,
+                'mfe_p35'          => 0.0,
+                'mfe_p60'          => 0.0,
+                'mfe_p80'          => 0.0,
                 'win_rate'         => 0.0,
                 'tp1_hit_rate'     => 0.0,
                 'tp2_hit_rate'     => 0.0,
@@ -338,6 +341,20 @@ final class BacktestMetricsHelper
         $avgTp1Pct = round(array_sum(array_map(fn ($s) => (float) ($s['tp1_gain_pct'] ?? 0.0), $closedSignals)) / $count, 2);
         $avgTp2Pct = round(array_sum(array_map(fn ($s) => (float) ($s['tp2_gain_pct'] ?? 0.0), $closedSignals)) / $count, 2);
 
+        // Kuantil MFE historis dari trade yang profit/realistis untuk kalibrasi TP live
+        $winningMfes = array_values(array_map(
+            fn ($s) => max(0.0, (float) ($s['mfe_pct'] ?? 0.0)),
+            array_filter($closedSignals, fn ($s) => !empty($s['is_winner']) || !empty($s['hit_tp1']))
+        ));
+        if (count($winningMfes) < 2) {
+            $winningMfes = array_values(array_map(fn ($s) => max(0.0, (float) ($s['mfe_pct'] ?? 0.0)), $closedSignals));
+        }
+        sort($winningMfes);
+        $mCount = count($winningMfes);
+        $mfeP35 = $mCount > 0 ? round($winningMfes[(int) floor(($mCount - 1) * 0.35)], 2) : 0.0;
+        $mfeP60 = $mCount > 0 ? round($winningMfes[(int) floor(($mCount - 1) * 0.60)], 2) : 0.0;
+        $mfeP80 = $mCount > 0 ? round($winningMfes[(int) floor(($mCount - 1) * 0.80)], 2) : 0.0;
+
         return [
             'total_signals'    => $count,
             'open_signals'     => $openSignalsCount,
@@ -345,6 +362,9 @@ final class BacktestMetricsHelper
             'avg_holding_bars' => $avgHold,
             'avg_tp1_pct'      => $avgTp1Pct,
             'avg_tp2_pct'      => $avgTp2Pct,
+            'mfe_p35'          => $mfeP35,
+            'mfe_p60'          => $mfeP60,
+            'mfe_p80'          => $mfeP80,
             'win_rate'         => round(($wins / $count) * 100, 1),
             'tp1_hit_rate'     => round(($tp1Hits / $count) * 100, 1),
             'tp2_hit_rate'     => round(($tp2Hits / $count) * 100, 1),
@@ -455,9 +475,9 @@ final class BacktestMetricsHelper
     }
 
     /**
-     * Ekstrak statistik efisiensi TP & posisi menggantung dari tested_meta profil learning.
+     * Ekstrak statistik efisiensi TP & distribusi MFE historis dari tested_meta profil learning.
      *
-     * @return array{open_signals:int, open_ratio:float, avg_holding_bars:float, avg_tp1_pct:float, avg_tp2_pct:float, tp1_hit_rate:float}
+     * @return array{open_signals:int, open_ratio:float, avg_holding_bars:float, avg_tp1_pct:float, avg_tp2_pct:float, tp1_hit_rate:float, mfe_p35:float, mfe_p60:float, mfe_p80:float, certainty_score:float}
      */
     public static function extractTpMeta(?ActiveRecord $profile): array
     {
@@ -468,6 +488,10 @@ final class BacktestMetricsHelper
             'avg_tp1_pct'      => 0.0,
             'avg_tp2_pct'      => 0.0,
             'tp1_hit_rate'     => 0.0,
+            'mfe_p35'          => 0.0,
+            'mfe_p60'          => 0.0,
+            'mfe_p80'          => 0.0,
+            'certainty_score'  => 0.0,
         ];
         if ($profile === null || empty($profile->tested_meta)) {
             return $defaults;
@@ -484,7 +508,63 @@ final class BacktestMetricsHelper
             'avg_tp1_pct'      => (float) ($s['avg_tp1_pct'] ?? 0.0),
             'avg_tp2_pct'      => (float) ($s['avg_tp2_pct'] ?? 0.0),
             'tp1_hit_rate'     => (float) ($s['tp1_hit_rate'] ?? 0.0),
+            'mfe_p35'          => (float) ($s['mfe_p35'] ?? 0.0),
+            'mfe_p60'          => (float) ($s['mfe_p60'] ?? 0.0),
+            'mfe_p80'          => (float) ($s['mfe_p80'] ?? 0.0),
+            'certainty_score'  => (float) ($profile->certainty_score ?? ($s['certainty_score'] ?? 0.0)),
         ];
+    }
+
+    /**
+     * Kalibrasi level rekomendasi TP1, TP2, TP3 live dengan memadukan Model TP terpilih
+     * dan kuantil distribusi MFE (Maximum Favorable Excursion) empiris dari riwayat backtesting.
+     *
+     * @return array{tp1: float, tp2: float, tp3: float, tp1_pct: float, tp2_pct: float, tp3_pct: float, tp_calibrated: bool, tp_source: string}
+     */
+    public static function calibrateLiveTpLevels(
+        float $entry,
+        float $stopLoss,
+        float $atr,
+        ?string $tpModel = 'balanced',
+        array $tpMeta = []
+    ): array {
+        $model = !empty($tpModel) && in_array($tpModel, self::getTpModelNames(), true) ? $tpModel : 'standard';
+        $base = self::calculateTpLevels($entry, $stopLoss, $atr, $model);
+
+        $mfe35 = (float) ($tpMeta['mfe_p35'] ?? 0.0);
+        $mfe60 = (float) ($tpMeta['mfe_p60'] ?? 0.0);
+        $mfe80 = (float) ($tpMeta['mfe_p80'] ?? 0.0);
+        $certainty = (float) ($tpMeta['certainty_score'] ?? 0.0);
+
+        if ($entry > 0.0 && $mfe35 > 0.0 && $mfe60 > 0.0) {
+            $weight = ($certainty > 0.0)
+                ? min(0.65, max(0.25, ($certainty / 100.0) * 0.70))
+                : 0.45;
+            $risk = max(0.01, $entry - $stopLoss);
+            $empTp1 = $entry * (1.0 + ($mfe35 / 100.0));
+            $empTp2 = $entry * (1.0 + ($mfe60 / 100.0));
+            $empTp3 = $entry * (1.0 + (($mfe80 > 0.0 ? $mfe80 : $mfe60 * 1.35) / 100.0));
+
+            $tp1 = round(max($entry + ($risk * 0.65), ((1.0 - $weight) * $base['tp1']) + ($weight * $empTp1)), 2);
+            $tp2 = round(max($tp1 + ($risk * 0.45), $tp1 * 1.01, ((1.0 - $weight) * $base['tp2']) + ($weight * $empTp2)), 2);
+            $tp3 = round(max($tp2 + ($risk * 0.55), $tp2 * 1.012, ((1.0 - $weight) * $base['tp3']) + ($weight * $empTp3)), 2);
+
+            return [
+                'tp1'           => $tp1,
+                'tp2'           => $tp2,
+                'tp3'           => $tp3,
+                'tp1_pct'       => round((($tp1 - $entry) / $entry) * 100, 2),
+                'tp2_pct'       => round((($tp2 - $entry) / $entry) * 100, 2),
+                'tp3_pct'       => round((($tp3 - $entry) / $entry) * 100, 2),
+                'tp_calibrated' => true,
+                'tp_source'     => self::getTpLabel($model) . ' + Empiris MFE Backtest',
+            ];
+        }
+
+        return array_merge($base, [
+            'tp_calibrated' => false,
+            'tp_source'     => 'Model ' . self::getTpLabel($model),
+        ]);
     }
 
     /**
@@ -636,6 +716,9 @@ final class BacktestMetricsHelper
         $avgTp1Pct  = (float) ($comb['avg_tp1_pct'] ?? 0.0);
         $avgTp2Pct  = (float) ($comb['avg_tp2_pct'] ?? 0.0);
         $tp1HitRate = (float) ($comb['tp1_hit_rate'] ?? 0.0);
+        $mfeP35     = (float) ($comb['mfe_p35'] ?? 0.0);
+        $mfeP60     = (float) ($comb['mfe_p60'] ?? 0.0);
+        $mfeP80     = (float) ($comb['mfe_p80'] ?? 0.0);
 
         $prevCount        = (int) $profile->backtest_count;
         $prevLastBarDate  = (string) ($profile->last_bar_date ?? '');
@@ -662,11 +745,14 @@ final class BacktestMetricsHelper
             sort($meta['lookbacks']);
         }
 
+        $hasValidMfeStats = isset($meta['tp_stats']['mfe_p35'], $meta['tp_stats']['mfe_p60'])
+            && !($mfeP60 > 0.0 && (float) $meta['tp_stats']['mfe_p60'] <= 0.0);
+
         $shouldOverwriteLatest = ($prevCount === 0)
             || $isNewerDate
             || ($lookbackBars >= $prevLastLookback);
 
-        if ($shouldOverwriteLatest) {
+        if ($shouldOverwriteLatest || !$hasValidMfeStats) {
             $meta['tp_stats'] = [
                 'open_signals'     => $openSig,
                 'open_ratio'       => $openRatio,
@@ -674,7 +760,13 @@ final class BacktestMetricsHelper
                 'avg_tp1_pct'      => $avgTp1Pct,
                 'avg_tp2_pct'      => $avgTp2Pct,
                 'tp1_hit_rate'     => $tp1HitRate,
+                'mfe_p35'          => $mfeP35,
+                'mfe_p60'          => $mfeP60,
+                'mfe_p80'          => $mfeP80,
             ];
+        }
+
+        if ($shouldOverwriteLatest) {
             $profile->last_bar_date          = $lastBarDate;
             $profile->last_lookback_bars     = $lookbackBars;
             $profile->oos_win_rate           = round($oosWr, 2);
@@ -690,7 +782,6 @@ final class BacktestMetricsHelper
         $profile->backtest_count   = $prevCount + 1;
         $profile->unique_snapshots = count($meta['dates']);
         $profile->unique_lookbacks = count($meta['lookbacks']);
-        $profile->tested_meta      = json_encode($meta);
 
         if ($prevCount === 0) {
             $profile->avg_oos_net_return = round($oosNet, 2);
@@ -725,6 +816,11 @@ final class BacktestMetricsHelper
             'unique_lookbacks' => (int) $profile->unique_lookbacks,
             'open_ratio'       => (float) ($tpMeta['open_ratio'] ?? 0.0),
         ]);
+
+        if (isset($meta['tp_stats']) && is_array($meta['tp_stats'])) {
+            $meta['tp_stats']['certainty_score'] = (float) $profile->certainty_score;
+        }
+        $profile->tested_meta = json_encode($meta);
 
         $profile->composite_score = self::calculateCompositeScore([
             'total_trades'     => (int) $profile->total_trades,

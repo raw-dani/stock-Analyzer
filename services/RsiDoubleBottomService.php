@@ -46,7 +46,8 @@ final class RsiDoubleBottomService
         int $minSeparation = 5,
         int $maxSeparation = 30,
         float $necklineMin = 2.0,
-        array $periodOverrides = []
+        array $periodOverrides = [],
+        array $tpOverrides = []
     ): array {
         @ini_set('max_execution_time', '300');
         @set_time_limit(300);
@@ -62,8 +63,24 @@ final class RsiDoubleBottomService
         foreach ($stocks as $stock) {
             $stockPeriod = isset($periodOverrides[(int) $stock->id]) ? (int) $periodOverrides[(int) $stock->id] : $period;
             $stockPeriod = max(self::MIN_RSI_PERIOD, min(self::MAX_RSI_PERIOD, $stockPeriod));
+            $tpConf = $tpOverrides[(int) $stock->id] ?? [];
+            $stockTpModel = $tpConf['tp_model'] ?? null;
+            $stockTpMeta = is_array($tpConf['tp_meta'] ?? null) ? $tpConf['tp_meta'] : [];
             try {
-                $p = $this->detectPattern($stock->id, $timeframe, $lookback, $tol, $stockPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin);
+                $p = $this->detectPattern(
+                    $stock->id,
+                    $timeframe,
+                    $lookback,
+                    $tol,
+                    $stockPeriod,
+                    $maxRsi,
+                    $minSeparation,
+                    $maxSeparation,
+                    $necklineMin,
+                    false,
+                    $stockTpModel,
+                    $stockTpMeta
+                );
             } catch (\Throwable $e) {
                 \Yii::warning("RSI scan failed {$stock->symbol}: " . $e->getMessage(), 'app\services\rsidoublebottom');
                 continue;
@@ -96,7 +113,9 @@ final class RsiDoubleBottomService
         int $minSeparation = 5,
         int $maxSeparation = 30,
         float $necklineMin = 2.0,
-        bool $includeSeries = false
+        bool $includeSeries = false,
+        ?string $tpModel = null,
+        array $tpMeta = []
     ): ?array {
         $this->validateOptions($tf, $lookback, $tol, $period, $maxRsi, $minSeparation, $maxSeparation, $necklineMin);
         [$candles, $approx] = $this->loadCandles($stockId, $tf, $lookback);
@@ -123,7 +142,7 @@ final class RsiDoubleBottomService
             $ma50 = $allMa50;
         }
 
-        $found = $this->analyzeRsiStrategy($candles, $rsi, $ema20, $ma50, $tol, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, $tf);
+        $found = $this->analyzeRsiStrategy($candles, $rsi, $ema20, $ma50, $tol, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, $tf, $tpModel, $tpMeta);
         if ($found === null) {
             return null;
         }
@@ -435,7 +454,9 @@ final class RsiDoubleBottomService
         int $minSeparation,
         int $maxSeparation,
         float $necklineMin,
-        int $tf = 24
+        int $tf = 24,
+        ?string $tpModel = null,
+        array $tpMeta = []
     ): ?array {
         $n = count($candles);
         if ($n < 20) {
@@ -726,24 +747,37 @@ final class RsiDoubleBottomService
             }
         }
 
-        // Kalkulasi Target Profit yang Akurat:
-        // TP1 (Konservatif / Swing High / Ratio 1.2R di 1H): Kunci profit pertama
-        $tp1Multiplier = $is1H ? 1.2 : 1.5;
-        $candidateTp1 = max($curPrice + ($riskAmount * $tp1Multiplier), min($swingHigh, $curPrice + ($riskAmount * 1.8)));
-        if ($candidateTp1 <= $curPrice) {
-            $candidateTp1 = $curPrice + ($riskAmount * 1.4);
+        // Kalkulasi Target Profit yang Akurat (terintegrasi Learning TP Model + Empiris MFE bila tersedia):
+        $tpCalibrated = false;
+        $tpSource = $is1H ? 'Standar Swing / Fib (1.2R - 4.0R)' : 'Standar Swing / Fib (1.5R - 4.0R)';
+        $usedTpModel = $tpModel;
+
+        if ($tpModel !== null || !empty($tpMeta)) {
+            $cal = BacktestMetricsHelper::calibrateLiveTpLevels($curPrice, $slPrice, $atr14, $tpModel ?? ($is1H ? 'adaptive' : 'standard'), $tpMeta);
+            $tp1Price = $cal['tp1'];
+            $tp2Price = $cal['tp2'];
+            $tp3Price = $cal['tp3'];
+            $tpCalibrated = $cal['tp_calibrated'];
+            $tpSource = $cal['tp_source'];
+        } else {
+            // TP1 (Konservatif / Swing High / Ratio 1.2R di 1H): Kunci profit pertama
+            $tp1Multiplier = $is1H ? 1.2 : 1.5;
+            $candidateTp1 = max($curPrice + ($riskAmount * $tp1Multiplier), min($swingHigh, $curPrice + ($riskAmount * 1.8)));
+            if ($candidateTp1 <= $curPrice) {
+                $candidateTp1 = $curPrice + ($riskAmount * 1.4);
+            }
+            $tp1Price = round($candidateTp1, 2);
+
+            // TP2 (Moderate / Breakout Resistance / Fibonacci Extension 1.272 atau 2.8R): Profit lanjutan
+            $fibExt127 = $swingLow + (1.272 * $swingDiff);
+            $candidateTp2 = max($tp1Price * 1.015, max($fibExt127, $curPrice + ($riskAmount * 2.8)));
+            $tp2Price = round($candidateTp2, 2);
+
+            // TP3 (Agresif / Golden Target Fibonacci Extension 1.618 atau 4.0R): Maksimal tren kenaikan
+            $fibExt161 = $swingLow + (1.618 * $swingDiff);
+            $candidateTp3 = max($tp2Price * 1.02, max($fibExt161, $curPrice + ($riskAmount * 4.0)));
+            $tp3Price = round($candidateTp3, 2);
         }
-        $tp1Price = round($candidateTp1, 2);
-
-        // TP2 (Moderate / Breakout Resistance / Fibonacci Extension 1.272 atau 2.8R): Profit lanjutan
-        $fibExt127 = $swingLow + (1.272 * $swingDiff);
-        $candidateTp2 = max($tp1Price * 1.015, max($fibExt127, $curPrice + ($riskAmount * 2.8)));
-        $tp2Price = round($candidateTp2, 2);
-
-        // TP3 (Agresif / Golden Target Fibonacci Extension 1.618 atau 4.0R): Maksimal tren kenaikan
-        $fibExt161 = $swingLow + (1.618 * $swingDiff);
-        $candidateTp3 = max($tp2Price * 1.02, max($fibExt161, $curPrice + ($riskAmount * 4.0)));
-        $tp3Price = round($candidateTp3, 2);
 
         $tp1Pct = $curPrice > 0 ? round((($tp1Price - $curPrice) / $curPrice) * 100, 2) : 0.0;
         $tp2Pct = $curPrice > 0 ? round((($tp2Price - $curPrice) / $curPrice) * 100, 2) : 0.0;
@@ -815,6 +849,9 @@ final class RsiDoubleBottomService
             'tp1_pct' => $tp1Pct,
             'tp2_pct' => $tp2Pct,
             'tp3_pct' => $tp3Pct,
+            'tp_model' => $usedTpModel,
+            'tp_calibrated' => $tpCalibrated,
+            'tp_source' => $tpSource,
             'target_price' => $tp1Price,
             'potential_upside' => $upsidePct,
             'potential_risk' => $riskPct,

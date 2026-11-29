@@ -321,11 +321,18 @@ $chartId = 'stochastic-echarts-container';
     <div class="col-6 col-md-4 col-lg">
         <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid var(--brand-emerald) !important;">
             <div class="card-body p-3">
-                <span class="small text-muted fw-bold text-uppercase d-block mb-1">Target TP1</span>
+                <span class="small text-muted fw-bold text-uppercase d-block mb-1">
+                    <?= !empty($analysis['tp_calibrated']) ? 'Target TP1 (Kalibrasi P35)' : 'Target TP1' ?>
+                </span>
                 <h4 class="fw-bold text-success mb-0 font-monospace">
                     $<?= number_format((float) $analysis['target_profit_1'], 2) ?>
                 </h4>
                 <small class="text-success">+<?= $analysis['target_profit_1_pct'] ?>% Gain</small>
+                <?php if (!empty($analysis['tp_source'])): ?>
+                    <small class="d-block mt-1 <?= !empty($analysis['tp_calibrated']) ? 'text-success fw-semibold' : 'text-muted' ?>" style="font-size: 0.68rem;">
+                        <?= Html::encode($analysis['tp_source']) ?>
+                    </small>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -334,14 +341,43 @@ $chartId = 'stochastic-echarts-container';
     <div class="col-6 col-md-4 col-lg">
         <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid #0f766e !important;">
             <div class="card-body p-3">
-                <span class="small text-muted fw-bold text-uppercase d-block mb-1">Target TP2 (Ekspansi)</span>
+                <span class="small text-muted fw-bold text-uppercase d-block mb-1">
+                    <?= !empty($analysis['tp_calibrated']) ? 'Target TP2 (Kalibrasi P60)' : 'Target TP2 (Ekspansi)' ?>
+                </span>
                 <h4 class="fw-bold mb-0 font-monospace" style="color: #0f766e;">
                     $<?= number_format((float) $analysis['target_profit_2'], 2) ?>
                 </h4>
                 <small style="color: #0f766e;">+<?= $analysis['target_profit_2_pct'] ?>% Gain</small>
+                <?php if (!empty($analysis['tp_source'])): ?>
+                    <small class="d-block mt-1 <?= !empty($analysis['tp_calibrated']) ? 'text-success fw-semibold' : 'text-muted' ?>" style="font-size: 0.68rem;">
+                        <?= Html::encode($analysis['tp_source']) ?>
+                    </small>
+                <?php endif; ?>
             </div>
         </div>
     </div>
+
+    <?php if (!empty($analysis['target_profit_3'])): ?>
+    <!-- Target Profit 3 Card -->
+    <div class="col-6 col-md-4 col-lg">
+        <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid #d97706 !important;">
+            <div class="card-body p-3">
+                <span class="small text-muted fw-bold text-uppercase d-block mb-1">
+                    <?= !empty($analysis['tp_calibrated']) ? 'Target TP3 (Kalibrasi P80)' : 'Target TP3 (Runner)' ?>
+                </span>
+                <h4 class="fw-bold mb-0 font-monospace text-dark">
+                    $<?= number_format((float) $analysis['target_profit_3'], 2) ?>
+                </h4>
+                <small class="text-warning-emphasis">+<?= $analysis['target_profit_3_pct'] ?? 0 ?>% Gain</small>
+                <?php if (!empty($analysis['tp_source'])): ?>
+                    <small class="d-block mt-1 <?= !empty($analysis['tp_calibrated']) ? 'text-success fw-semibold' : 'text-muted' ?>" style="font-size: 0.68rem;">
+                        <?= Html::encode($analysis['tp_source']) ?>
+                    </small>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <!-- Risk:Reward / Score Card -->
     <div class="col-12 col-md-4 col-lg">

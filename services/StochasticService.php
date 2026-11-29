@@ -297,6 +297,8 @@ final class StochasticService
             $currOpen
         );
 
+        $tpModel = isset($options['tpModel']) ? (string) $options['tpModel'] : null;
+        $learnedTpMeta = is_array($options['learnedTpMeta'] ?? null) ? $options['learnedTpMeta'] : [];
         $tradePlan = $this->calculateTradePlan(
             $currClose,
             $currLow,
@@ -304,7 +306,9 @@ final class StochasticService
             $atr,
             $signalData['action'],
             $signalData['signal'],
-            $shakeoutData
+            $shakeoutData,
+            $tpModel,
+            $learnedTpMeta
         );
 
         // Evaluasi kelayakan Quick Rebound (+3% Cepat) di TF 1H
@@ -368,6 +372,11 @@ final class StochasticService
             'target_profit_1_pct' => $tradePlan['tp1_pct'],
             'target_profit_2' => $tradePlan['tp2'],
             'target_profit_2_pct' => $tradePlan['tp2_pct'],
+            'target_profit_3' => $tradePlan['tp3'] ?? null,
+            'target_profit_3_pct' => $tradePlan['tp3_pct'] ?? null,
+            'tp_model' => $tradePlan['tp_model'] ?? null,
+            'tp_calibrated' => $tradePlan['tp_calibrated'] ?? false,
+            'tp_source' => $tradePlan['tp_source'] ?? null,
             'risk_reward_ratio' => $tradePlan['risk_reward_ratio'],
             'candles' => $chartCandles,
             'dates' => $chartDates,
@@ -846,10 +855,16 @@ final class StochasticService
         float $atr,
         string $action,
         string $signal,
-        array $shakeoutData = []
+        array $shakeoutData = [],
+        ?string $tpModel = null,
+        array $learnedTpMeta = []
     ): array {
         $entryPrice = $close;
         $bufferAtr = max($atr * 0.7, $close * 0.012);
+        $tpCalibrated = false;
+        $tpSource = null;
+        $tp3 = null;
+        $tp3Pct = null;
 
         if ($signal === self::SIGNAL_SHAKEOUT_LOW && !empty($shakeoutData['detected']) && !empty($shakeoutData['shakeout_low'])) {
             // Stop loss tepat di bawah jarum sweep low shakeout dengan buffer tipis 0.8%
@@ -857,13 +872,22 @@ final class StochasticService
             $risk = max(0.01, $entryPrice - $stopLoss);
             $stopLossPct = round(($risk / $entryPrice) * 100, 2);
 
-            // TP1 target 2.0x risk
-            $tp1 = round($entryPrice + ($risk * 2.0), 2);
-            $tp1Pct = round((($tp1 - $entryPrice) / $entryPrice) * 100, 2);
-
-            // TP2 target ekspansi 3.5x risk
-            $tp2 = round($entryPrice + ($risk * 3.5), 2);
-            $tp2Pct = round((($tp2 - $entryPrice) / $entryPrice) * 100, 2);
+            if ($tpModel !== null || !empty($learnedTpMeta)) {
+                $cal = BacktestMetricsHelper::calibrateLiveTpLevels($entryPrice, $stopLoss, $atr, $tpModel ?? 'balanced', $learnedTpMeta);
+                $tp1 = $cal['tp1'];
+                $tp1Pct = $cal['tp1_pct'];
+                $tp2 = $cal['tp2'];
+                $tp2Pct = $cal['tp2_pct'];
+                $tp3 = $cal['tp3'];
+                $tp3Pct = $cal['tp3_pct'];
+                $tpCalibrated = $cal['tp_calibrated'];
+                $tpSource = $cal['tp_source'];
+            } else {
+                $tp1 = round($entryPrice + ($risk * 2.0), 2);
+                $tp1Pct = round((($tp1 - $entryPrice) / $entryPrice) * 100, 2);
+                $tp2 = round($entryPrice + ($risk * 3.5), 2);
+                $tp2Pct = round((($tp2 - $entryPrice) / $entryPrice) * 100, 2);
+            }
 
             $rr = round(($tp1 - $entryPrice) / $risk, 2);
         } elseif ($action === self::ACTION_STRONG_BUY || $action === self::ACTION_BUY) {
@@ -872,24 +896,46 @@ final class StochasticService
             $risk = max(0.01, $entryPrice - $stopLoss);
             $stopLossPct = round(($risk / $entryPrice) * 100, 2);
 
-            // TP1 target moderat (1.6x Risk)
-            $tp1 = round($entryPrice + ($risk * 1.6), 2);
-            $tp1Pct = round((($tp1 - $entryPrice) / $entryPrice) * 100, 2);
-
-            // TP2 target ekspansi (2.8x Risk)
-            $tp2 = round($entryPrice + ($risk * 2.8), 2);
-            $tp2Pct = round((($tp2 - $entryPrice) / $entryPrice) * 100, 2);
+            if ($tpModel !== null || !empty($learnedTpMeta)) {
+                $cal = BacktestMetricsHelper::calibrateLiveTpLevels($entryPrice, $stopLoss, $atr, $tpModel ?? 'balanced', $learnedTpMeta);
+                $tp1 = $cal['tp1'];
+                $tp1Pct = $cal['tp1_pct'];
+                $tp2 = $cal['tp2'];
+                $tp2Pct = $cal['tp2_pct'];
+                $tp3 = $cal['tp3'];
+                $tp3Pct = $cal['tp3_pct'];
+                $tpCalibrated = $cal['tp_calibrated'];
+                $tpSource = $cal['tp_source'];
+            } else {
+                $tp1 = round($entryPrice + ($risk * 1.6), 2);
+                $tp1Pct = round((($tp1 - $entryPrice) / $entryPrice) * 100, 2);
+                $tp2 = round($entryPrice + ($risk * 2.8), 2);
+                $tp2Pct = round((($tp2 - $entryPrice) / $entryPrice) * 100, 2);
+            }
 
             $rr = round(($tp1 - $entryPrice) / $risk, 2);
         } else {
             // Untuk sinyal Sell / Take profit / Watch
             $stopLoss = round($low * 0.98, 2);
             $stopLossPct = 2.0;
-            $tp1 = round($entryPrice * 1.03, 2);
-            $tp1Pct = 3.0;
-            $tp2 = round($entryPrice * 1.06, 2);
-            $tp2Pct = 6.0;
-            $rr = 1.5;
+            if ($tpModel !== null || !empty($learnedTpMeta)) {
+                $cal = BacktestMetricsHelper::calibrateLiveTpLevels($entryPrice, $stopLoss, $atr, $tpModel ?? 'balanced', $learnedTpMeta);
+                $tp1 = $cal['tp1'];
+                $tp1Pct = $cal['tp1_pct'];
+                $tp2 = $cal['tp2'];
+                $tp2Pct = $cal['tp2_pct'];
+                $tp3 = $cal['tp3'];
+                $tp3Pct = $cal['tp3_pct'];
+                $tpCalibrated = $cal['tp_calibrated'];
+                $tpSource = $cal['tp_source'];
+                $rr = round(($tp1 - $entryPrice) / max(0.01, $entryPrice - $stopLoss), 2);
+            } else {
+                $tp1 = round($entryPrice * 1.03, 2);
+                $tp1Pct = 3.0;
+                $tp2 = round($entryPrice * 1.06, 2);
+                $tp2Pct = 6.0;
+                $rr = 1.5;
+            }
         }
 
         return [
@@ -900,6 +946,11 @@ final class StochasticService
             'tp1_pct' => $tp1Pct,
             'tp2' => $tp2,
             'tp2_pct' => $tp2Pct,
+            'tp3' => $tp3,
+            'tp3_pct' => $tp3Pct,
+            'tp_model' => $tpModel,
+            'tp_calibrated' => $tpCalibrated,
+            'tp_source' => $tpSource,
             'risk_reward_ratio' => $rr,
         ];
     }

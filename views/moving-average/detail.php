@@ -363,13 +363,18 @@ $markLines = [
     <div class="col-6 col-md-4 col-lg">
         <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100 border-start border-success border-4">
             <div class="card-body p-3">
-                <div class="text-success small fw-semibold text-uppercase">TP1 (Konservatif)</div>
+                <div class="text-success small fw-semibold text-uppercase">TP1 <?= !empty($analysis['tp_calibrated']) ? '(Kalibrasi P35)' : '(Konservatif)' ?></div>
                 <div class="h4 mb-0 fw-bold text-success">
                     <?= Yii::$app->formatter->asCurrency($analysis['target_1']) ?>
                 </div>
                 <div class="small text-success mt-1">
                     <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?> Target: <strong>+<?= $analysis['target_1_pct'] ?>%</strong>
                 </div>
+                <?php if (!empty($analysis['tp_source'])): ?>
+                    <div class="small mt-1 <?= !empty($analysis['tp_calibrated']) ? 'text-success fw-semibold' : 'text-muted' ?>" style="font-size: 0.7rem;">
+                        <?= Html::encode($analysis['tp_source']) ?>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -378,13 +383,18 @@ $markLines = [
     <div class="col-6 col-md-4 col-lg">
         <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100 border-start border-success border-4">
             <div class="card-body p-3">
-                <div class="text-success small fw-semibold text-uppercase">TP2 (Runner)</div>
+                <div class="text-success small fw-semibold text-uppercase">TP2 <?= !empty($analysis['tp_calibrated']) ? '(Kalibrasi P60)' : '(Runner)' ?></div>
                 <div class="h4 mb-0 fw-bold text-success">
                     <?= Yii::$app->formatter->asCurrency($analysis['target_2']) ?>
                 </div>
                 <div class="small text-success mt-1">
                     <?= \app\helpers\SvgHelper::icon('trophy') ?> Target: <strong>+<?= $analysis['target_2_pct'] ?>%</strong>
                 </div>
+                <?php if (!empty($analysis['tp_source'])): ?>
+                    <div class="small mt-1 <?= !empty($analysis['tp_calibrated']) ? 'text-success fw-semibold' : 'text-muted' ?>" style="font-size: 0.7rem;">
+                        <?= Html::encode($analysis['tp_source']) ?>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -393,13 +403,18 @@ $markLines = [
     <div class="col-12 col-md-4 col-lg">
         <div class="card border-0 shadow-sm bg-warning bg-opacity-10 h-100 border-start border-warning border-4">
             <div class="card-body p-3">
-                <div class="text-warning-emphasis small fw-semibold text-uppercase">TP3 (Moonbag)</div>
+                <div class="text-warning-emphasis small fw-semibold text-uppercase">TP3 <?= !empty($analysis['tp_calibrated']) ? '(Kalibrasi P80)' : '(Moonbag)' ?></div>
                 <div class="h4 mb-0 fw-bold text-dark">
                     <?= !empty($analysis['target_3']) ? Yii::$app->formatter->asCurrency($analysis['target_3']) : '-' ?>
                 </div>
                 <div class="small text-success mt-1">
                     <?= \app\helpers\SvgHelper::icon('rocket-takeoff', ['class' => 'text-warning']) ?> Target: <strong>+<?= $analysis['target_3_pct'] ?? '0' ?>%</strong>
                 </div>
+                <?php if (!empty($analysis['tp_source'])): ?>
+                    <div class="small mt-1 <?= !empty($analysis['tp_calibrated']) ? 'text-success fw-semibold' : 'text-muted' ?>" style="font-size: 0.7rem;">
+                        <?= Html::encode($analysis['tp_source']) ?>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>

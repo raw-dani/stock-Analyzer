@@ -388,20 +388,24 @@ final class MaLearningService
     }
 
     /**
-     * Peta [stock_id => ['ma_type', 'fast_period', 'slow_period', 'tp_model']] untuk scanAll() useLearned.
+     * Peta [stock_id => ['ma_type', 'fast_period', 'slow_period', 'tp_model', 'tp_meta']] untuk scanAll() useLearned.
      *
-     * @return array<int, array{ma_type: string, fast_period: int, slow_period: int, tp_model: string}>
+     * @return array<int, array{ma_type: string, fast_period: int, slow_period: int, tp_model: string, tp_meta: array}>
      */
     public function getLearnedOverrideMap(int $timeframe): array
     {
         $profiles = $this->getLearnedProfileMap($timeframe);
         $map = [];
         foreach ($profiles as $stockId => $p) {
+            $rawMeta = !empty($p['tested_meta']) ? json_decode((string) $p['tested_meta'], true) : null;
+            $tpMeta = is_array($rawMeta['tp_stats'] ?? null) ? $rawMeta['tp_stats'] : [];
+            $tpMeta['certainty_score'] = (float) ($p['certainty_score'] ?? ($tpMeta['certainty_score'] ?? 0.0));
             $map[$stockId] = [
                 'ma_type'     => (string) $p['ma_type'],
                 'fast_period' => (int) $p['fast_period'],
                 'slow_period' => (int) $p['slow_period'],
                 'tp_model'    => (string) ($p['tp_model'] ?? 'standard'),
+                'tp_meta'     => $tpMeta,
             ];
         }
         return $map;

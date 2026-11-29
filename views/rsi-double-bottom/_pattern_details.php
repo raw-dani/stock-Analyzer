@@ -209,36 +209,54 @@ $slTightPct = $curPrice > 0 ? round((($curPrice - $slTight) / $curPrice) * 100, 
                                 <small class="text-muted fw-normal d-block" style="font-size: 0.72rem;">Tight SL: $<?= number_format($slTight, 2) ?> (-<?= number_format($slTightPct, 2) ?>%)</small>
                             </td>
                         </tr>
+                        <?php
+                        $tpCalibrated = !empty($pattern['tp_calibrated']);
+                        $tpSourceLabel = $pattern['tp_source'] ?? null;
+                        ?>
                         <tr class="table-success bg-opacity-25 border-bottom">
                             <td class="fw-bold text-success py-2">
-                                <?= \app\helpers\SvgHelper::icon('bullseye', ['class' => 'me-1']) ?> Target Profit 1 (TP1 Konservatif)
+                                <?= \app\helpers\SvgHelper::icon('bullseye', ['class' => 'me-1']) ?>
+                                Target Profit 1 (<?= $tpCalibrated ? 'TP1 Kalibrasi P35' : 'TP1 Konservatif' ?>)
                             </td>
                             <td class="text-end py-2">
                                 <span class="fw-bold text-success fs-5">$<?= number_format($tp1, 2) ?></span>
                                 <span class="badge bg-success text-white fw-bold ms-1">+<?= number_format($tp1Pct, 2) ?>%</span>
                                 <?php if ($riskReward !== null): ?>
-                                    <small class="d-block text-muted fw-normal" style="font-size: 0.75rem;">Risk/Reward 1:<?= number_format((float) $riskReward, 1) ?> (Swing High / Min 1.5R - 1.8R)</small>
+                                    <small class="d-block text-muted fw-normal" style="font-size: 0.75rem;">
+                                        Risk/Reward 1:<?= number_format((float) $riskReward, 1) ?>
+                                        <?php if (!empty($tpSourceLabel)): ?>
+                                            · <span class="<?= $tpCalibrated ? 'text-success fw-semibold' : '' ?>"><?= Html::encode($tpSourceLabel) ?></span>
+                                        <?php else: ?>
+                                            (Swing High / Min 1.5R - 1.8R)
+                                        <?php endif; ?>
+                                    </small>
                                 <?php endif; ?>
                             </td>
                         </tr>
                         <tr class="border-bottom">
                             <td class="text-muted py-2">
-                                <?= \app\helpers\SvgHelper::icon('graph-up-arrow', ['class' => 'text-primary me-1']) ?> Target Profit 2 (TP2 Fibonacci Ext 1.272)
+                                <?= \app\helpers\SvgHelper::icon('graph-up-arrow', ['class' => 'text-primary me-1']) ?>
+                                Target Profit 2 (<?= $tpCalibrated ? 'TP2 Kalibrasi P60' : 'TP2 Fibonacci Ext 1.272' ?>)
                             </td>
                             <td class="text-end py-2">
                                 <span class="fw-semibold text-primary fs-6">$<?= number_format($tp2, 2) ?></span>
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold ms-1">+<?= number_format($tp2Pct, 2) ?>%</span>
-                                <small class="d-block text-muted fw-normal" style="font-size: 0.72rem;">Extended 2.8R Target</small>
+                                <small class="d-block text-muted fw-normal" style="font-size: 0.72rem;">
+                                    <?= !empty($tpSourceLabel) ? Html::encode($tpSourceLabel) : 'Extended 2.8R Target' ?>
+                                </small>
                             </td>
                         </tr>
                         <tr>
                             <td class="text-muted py-2">
-                                <?= \app\helpers\SvgHelper::icon('trophy', ['class' => 'text-warning me-1']) ?> Target Profit 3 (TP3 Golden Ext 1.618)
+                                <?= \app\helpers\SvgHelper::icon('trophy', ['class' => 'text-warning me-1']) ?>
+                                Target Profit 3 (<?= $tpCalibrated ? 'TP3 Kalibrasi P80' : 'TP3 Golden Ext 1.618' ?>)
                             </td>
                             <td class="text-end py-2">
                                 <span class="fw-semibold text-dark fs-6">$<?= number_format($tp3, 2) ?></span>
                                 <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-bold ms-1">+<?= number_format($tp3Pct, 2) ?>%</span>
-                                <small class="d-block text-muted fw-normal" style="font-size: 0.72rem;">Extended 4.0R Trend Rider</small>
+                                <small class="d-block text-muted fw-normal" style="font-size: 0.72rem;">
+                                    <?= !empty($tpSourceLabel) ? Html::encode($tpSourceLabel) : 'Extended 4.0R Trend Rider' ?>
+                                </small>
                             </td>
                         </tr>
                     </tbody>

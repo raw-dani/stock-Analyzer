@@ -238,4 +238,63 @@ final class RsiLearningServiceTest extends Unit
             $memDb->close();
         }
     }
+
+    public function testLearnedTpOverridesAndLiveDetectionCalibration(): void
+    {
+        $stock = \app\models\Stock::findOne(['symbol' => 'AMZN']);
+        $this->assertNotNull($stock);
+
+        $tpMeta = [
+            'mfe_p35'         => 4.2,
+            'mfe_p60'         => 8.8,
+            'mfe_p80'         => 13.6,
+            'certainty_score' => 76.0,
+        ];
+
+        $rsiService = new \app\services\RsiDoubleBottomService();
+        $pattern = $rsiService->detectPattern(
+            (int) $stock->id,
+            24,
+            150,
+            3.0,
+            14,
+            40.0,
+            5,
+            30,
+            2.0,
+            false,
+            'atr_smart',
+            $tpMeta
+        );
+        $this->assertNotNull($pattern);
+        $this->assertTrue($pattern['tp_calibrated']);
+        $this->assertStringContainsString('Empiris MFE', $pattern['tp_source']);
+        $this->assertGreaterThan($pattern['tp1_price'], $pattern['tp2_price']);
+        $this->assertGreaterThan($pattern['tp2_price'], $pattern['tp3_price']);
+
+        $stochService = new \app\services\StochasticService();
+        $stoch = $stochService->analyzeStock((int) $stock->id, [
+            'timeframe'     => 24,
+            'tpModel'       => 'balanced',
+            'learnedTpMeta' => $tpMeta,
+        ]);
+        $this->assertNotNull($stoch);
+        $this->assertTrue($stoch['tp_calibrated']);
+        $this->assertStringContainsString('Empiris MFE', $stoch['tp_source']);
+        $this->assertGreaterThan($stoch['target_profit_1'], $stoch['target_profit_2']);
+        $this->assertGreaterThan($stoch['target_profit_2'], $stoch['target_profit_3']);
+
+        $tx = Yii::$app->db->beginTransaction();
+        try {
+            RsiLearningProfile::deleteAll(['stock_id' => $stock->id]);
+            $res = $this->learner->optimizeForStock($stock, 24, ['mode' => RsiLearningService::MODE_QUICK]);
+            $this->assertTrue($res['success']);
+            $tpMap = $this->learner->getLearnedTpOverrideMap(24);
+            $this->assertArrayHasKey((int) $stock->id, $tpMap);
+            $this->assertSame((string) $res['best_profile']->tp_model, $tpMap[(int) $stock->id]['tp_model']);
+            $this->assertArrayHasKey('mfe_p35', $tpMap[(int) $stock->id]['tp_meta']);
+        } finally {
+            $tx->rollBack();
+        }
+    }
 }

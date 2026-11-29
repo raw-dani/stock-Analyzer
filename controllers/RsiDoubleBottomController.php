@@ -59,11 +59,12 @@ final class RsiDoubleBottomController extends Controller
         $learner = new \app\services\RsiLearningService();
         $learnedMap = $learner->getLearnedProfileMap($timeframe);
         $periodOverrides = $useLearned ? $learner->getLearnedPeriodMap($timeframe) : [];
+        $tpOverrides = $useLearned ? $learner->getLearnedTpOverrideMap($timeframe) : [];
 
         Yii::info("RSI Strategy Scan: timeframe={$timeframe} lookback={$lookback} tolerance={$tolerance} period={$rsiPeriod} maxRsi={$maxRsi} useLearned=" . ($useLearned ? '1' : '0'), $logCat);
 
         $cache = Yii::$app->cache;
-        $learnedHash = $useLearned ? md5(json_encode($periodOverrides)) : '0';
+        $learnedHash = $useLearned ? md5(json_encode([$periodOverrides, $tpOverrides])) : '0';
         $args = [$timeframe, $lookback, $tolerance, $rsiPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, $learnedHash];
         $cacheKey = \app\services\ScannerCacheService::buildCacheKey('rsi_scan', $args, $timeframe);
         $results = $cache ? $cache->get($cacheKey) : false;
@@ -72,7 +73,7 @@ final class RsiDoubleBottomController extends Controller
         if ($results === false) {
             $service = new RsiDoubleBottomService();
             try {
-                $results = $service->scanAll($timeframe, $lookback, $tolerance, $rsiPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, $periodOverrides);
+                $results = $service->scanAll($timeframe, $lookback, $tolerance, $rsiPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, $periodOverrides, $tpOverrides);
             } catch (\InvalidArgumentException $e) {
                 Yii::warning("RSI Strategy Scan: {$e->getMessage()}", $logCat);
                 $lookback = $defaultLookback;
@@ -82,7 +83,7 @@ final class RsiDoubleBottomController extends Controller
                 $minSeparation = $defaultMinSep;
                 $maxSeparation = $defaultMaxSep;
                 $necklineMin = $defaultNeckline;
-                $results = $service->scanAll($timeframe, $lookback, $tolerance, $rsiPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, $periodOverrides);
+                $results = $service->scanAll($timeframe, $lookback, $tolerance, $rsiPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, $periodOverrides, $tpOverrides);
             }
             if ($cache) {
                 $cache->set($cacheKey, $results, \app\services\ScannerCacheService::DEFAULT_TTL);
@@ -256,22 +257,7 @@ final class RsiDoubleBottomController extends Controller
         $maxSeparation = (int) $req->get('maxSeparation', $defaultMaxSep);
         $necklineMin   = (float) $req->get('necklineMin', $defaultNeckline);
 
-        $service = new RsiDoubleBottomService();
-        try {
-            $pattern = $service->detectPattern($stock->id, $timeframe, $lookback, $tolerance, $rsiPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, true);
-        } catch (\InvalidArgumentException $e) {
-            Yii::warning("RSI detail {$symbol}: {$e->getMessage()}", $defaults['logCategory'] ?? 'app\services\rsidoublebottom');
-            $timeframe = self::TIMEFRAME_1D;
-            $lookback = $defaultLookback;
-            $tolerance = $defaultTol;
-            $rsiPeriod = $defaults['rsiPeriod'] ?? 14;
-            $maxRsi = $defaults['maxRsiForBottom'] ?? 40.0;
-            $minSeparation = $defaultMinSep;
-            $maxSeparation = $defaultMaxSep;
-            $necklineMin = $defaultNeckline;
-            $pattern = $service->detectPattern($stock->id, $timeframe, $lookback, $tolerance, $rsiPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, true);
-        }
-
+        // Jalankan backtest terlebih dahulu agar kalibrasi TP berbasis MFE learning & backtest selalu mutakhir
         $runBacktest = (bool) $req->get('backtest', false) || ($runLearn && !empty($learningResult['success']));
         $backtestResult = null;
         $recordedProfile = null;
@@ -300,6 +286,37 @@ final class RsiDoubleBottomController extends Controller
             } elseif ($runLearn && $bestLearned !== null) {
                 $recordedProfile = $bestLearned;
             }
+        }
+
+        // Kalibrasi TP live Trading Plan dari memori Learning / hasil backtesting aktual
+        $liveTpMeta = [];
+        if ($bestLearned !== null && ($autoAppliedLearned || $bestLearned->tp_model === $btTpModel)) {
+            $liveTpMeta = \app\services\BacktestMetricsHelper::extractTpMeta($bestLearned);
+        }
+        if ((empty($liveTpMeta['mfe_p35']) || empty($liveTpMeta['mfe_p60']))
+            && !empty($backtestResult['success'])
+            && !empty($backtestResult['combined'])
+        ) {
+            $liveTpMeta = $backtestResult['combined'];
+        }
+        $liveTpModel = ($autoAppliedLearned || $runBacktest || ($bestLearned !== null && $bestLearned->tp_model === $btTpModel))
+            ? $btTpModel
+            : null;
+
+        $service = new RsiDoubleBottomService();
+        try {
+            $pattern = $service->detectPattern($stock->id, $timeframe, $lookback, $tolerance, $rsiPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, true, $liveTpModel, $liveTpMeta);
+        } catch (\InvalidArgumentException $e) {
+            Yii::warning("RSI detail {$symbol}: {$e->getMessage()}", $defaults['logCategory'] ?? 'app\services\rsidoublebottom');
+            $timeframe = self::TIMEFRAME_1D;
+            $lookback = $defaultLookback;
+            $tolerance = $defaultTol;
+            $rsiPeriod = $defaults['rsiPeriod'] ?? 14;
+            $maxRsi = $defaults['maxRsiForBottom'] ?? 40.0;
+            $minSeparation = $defaultMinSep;
+            $maxSeparation = $defaultMaxSep;
+            $necklineMin = $defaultNeckline;
+            $pattern = $service->detectPattern($stock->id, $timeframe, $lookback, $tolerance, $rsiPeriod, $maxRsi, $minSeparation, $maxSeparation, $necklineMin, true, $liveTpModel, $liveTpMeta);
         }
 
         $leaderboard = $learner->getLeaderboard((int) $stock->id, $timeframe, 15);

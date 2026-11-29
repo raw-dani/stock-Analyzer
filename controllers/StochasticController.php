@@ -302,7 +302,13 @@ final class StochasticController extends Controller
             }
         }
 
-        $analysis = $this->stochasticService->analyzeStock((int) $stock->id, $params);
+        $analyzeOpts = $params;
+        if ($runBacktest && !empty($backtestResult['success'])) {
+            $analyzeOpts['tpModel'] = $btTpModel;
+            $analyzeOpts['learnedTpMeta'] = $backtestResult['combined'] ?? [];
+        }
+
+        $analysis = $this->stochasticService->analyzeStock((int) $stock->id, $analyzeOpts);
         if ($analysis === null) {
             throw new NotFoundHttpException("Data historis tidak mencukupi untuk menganalisis {$symbol}.");
         }

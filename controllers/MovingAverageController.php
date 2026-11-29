@@ -200,20 +200,6 @@ final class MovingAverageController extends Controller
             $maPairs[$params['maPair']] = "MA{$fastPeriod} / MA{$slowPeriod} (Optimal Learning)";
         }
 
-        $analysis = $this->service->analyzeStock((int) $stock->id, [
-            'timeframe'  => $timeframe,
-            'fastPeriod' => $fastPeriod,
-            'slowPeriod' => $slowPeriod,
-            'maType'     => $params['maType'],
-            'tpModel'    => $btTpModel,
-            'lookback'   => 150,
-        ]);
-
-        if ($analysis === null) {
-            Yii::$app->session->setFlash('warning', "Data harga historis untuk {$symbol} belum mencukupi untuk kalkulasi Moving Average.");
-            return $this->redirect(['index']);
-        }
-
         $runBacktest = (bool) $req->get('backtest', false) || ($runLearn && !empty($learningResult['success']));
         $backtestResult = null;
         $recordedProfile = null;
@@ -243,6 +229,29 @@ final class MovingAverageController extends Controller
             } elseif ($runLearn && $bestLearned !== null) {
                 $recordedProfile = $bestLearned;
             }
+        }
+
+        // Kalibrasi TP live Trading Plan dari memori Learning / hasil backtesting aktual
+        $liveTpMeta = [];
+        if ($bestLearned !== null && ($autoAppliedLearned || $bestLearned->tp_model === $btTpModel)) {
+            $liveTpMeta = \app\services\BacktestMetricsHelper::extractTpMeta($bestLearned);
+        } elseif (!empty($backtestResult['success']) && !empty($backtestResult['combined'])) {
+            $liveTpMeta = $backtestResult['combined'];
+        }
+
+        $analysis = $this->service->analyzeStock((int) $stock->id, [
+            'timeframe'     => $timeframe,
+            'fastPeriod'    => $fastPeriod,
+            'slowPeriod'    => $slowPeriod,
+            'maType'        => $params['maType'],
+            'tpModel'       => $btTpModel,
+            'learnedTpMeta' => $liveTpMeta,
+            'lookback'      => 150,
+        ]);
+
+        if ($analysis === null) {
+            Yii::$app->session->setFlash('warning', "Data harga historis untuk {$symbol} belum mencukupi untuk kalkulasi Moving Average.");
+            return $this->redirect(['index']);
         }
 
         $leaderboard = $learner->getLeaderboard((int) $stock->id, $timeframe, 15);

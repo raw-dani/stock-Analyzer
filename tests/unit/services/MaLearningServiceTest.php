@@ -281,8 +281,91 @@ final class MaLearningServiceTest extends Unit
             $meta = \app\services\BacktestMetricsHelper::extractTpMeta($best);
             $this->assertGreaterThan(0.0, $meta['avg_tp1_pct']);
             $this->assertGreaterThan(0.0, $meta['avg_holding_bars']);
+            $this->assertArrayHasKey('mfe_p35', $meta);
+            $this->assertArrayHasKey('mfe_p60', $meta);
+            $this->assertArrayHasKey('mfe_p80', $meta);
         } finally {
             $tx->rollBack();
         }
+    }
+
+    public function testEmpiricalMfeCalibrationForLiveTpLevels(): void
+    {
+        $closedSignals = [
+            ['is_open' => false, 'is_winner' => true, 'hit_tp1' => true, 'hit_tp2' => false, 'hit_sl' => false, 'trade_net_ret' => 3.0, 'mfe_pct' => 4.0, 'mae_pct' => -1.1, 'holding_bars' => 5],
+            ['is_open' => false, 'is_winner' => true, 'hit_tp1' => true, 'hit_tp2' => true, 'hit_sl' => false, 'trade_net_ret' => 8.0, 'mfe_pct' => 9.5, 'mae_pct' => -1.5, 'holding_bars' => 10],
+            ['is_open' => false, 'is_winner' => true, 'hit_tp1' => true, 'hit_tp2' => true, 'hit_sl' => false, 'trade_net_ret' => 12.0, 'mfe_pct' => 14.0, 'mae_pct' => -0.8, 'holding_bars' => 14],
+            ['is_open' => false, 'is_winner' => false, 'hit_tp1' => false, 'hit_tp2' => false, 'hit_sl' => true, 'trade_net_ret' => -3.5, 'mfe_pct' => 1.2, 'mae_pct' => -3.5, 'holding_bars' => 4],
+        ];
+        $stats = \app\services\BacktestMetricsHelper::compileStats($closedSignals);
+
+        $this->assertGreaterThan(0.0, $stats['mfe_p35']);
+        $this->assertGreaterThanOrEqual($stats['mfe_p35'], $stats['mfe_p60']);
+        $this->assertGreaterThanOrEqual($stats['mfe_p60'], $stats['mfe_p80']);
+
+        $uncalibrated = \app\services\BacktestMetricsHelper::calibrateLiveTpLevels(100.0, 95.0, 2.5, 'atr_smart', []);
+        $this->assertFalse($uncalibrated['tp_calibrated']);
+
+        $calibrated = \app\services\BacktestMetricsHelper::calibrateLiveTpLevels(100.0, 95.0, 2.5, 'atr_smart', [
+            'mfe_p35'         => 4.2,
+            'mfe_p60'         => 9.8,
+            'mfe_p80'         => 14.5,
+            'certainty_score' => 82.0,
+        ]);
+        $this->assertTrue($calibrated['tp_calibrated']);
+        $this->assertStringContainsString('Empiris MFE', $calibrated['tp_source']);
+        $this->assertGreaterThan(100.0, $calibrated['tp1']);
+        $this->assertGreaterThan($calibrated['tp1'], $calibrated['tp2']);
+        $this->assertGreaterThan($calibrated['tp2'], $calibrated['tp3']);
+        $this->assertNotEquals($uncalibrated['tp2'], $calibrated['tp2']);
+
+        $stock = Stock::findOne(['symbol' => 'AMZN']);
+        $this->assertNotNull($stock);
+
+        $maService = new \app\services\MovingAverageService();
+        $analysis = $maService->analyzeStock((int) $stock->id, [
+            'timeframe'     => 24,
+            'tpModel'       => 'atr_smart',
+            'learnedTpMeta' => [
+                'mfe_p35'         => 4.5,
+                'mfe_p60'         => 9.2,
+                'mfe_p80'         => 14.0,
+                'certainty_score' => 75.0,
+            ],
+        ]);
+        $this->assertNotNull($analysis);
+        $this->assertTrue($analysis['tp_calibrated']);
+        $this->assertStringContainsString('Empiris MFE', $analysis['tp_source']);
+        $this->assertGreaterThan($analysis['target_1'], $analysis['target_2']);
+        $this->assertGreaterThan($analysis['target_2'], $analysis['target_3']);
+
+        // Pastikan profil lama (mis. hasil deep run 500 bar tanpa tp_stats MFE) tetap ter-backfill MFE saat quick run 300 bar
+        $legacyProfile = new MaLearningProfile([
+            'stock_id'           => (int) $stock->id,
+            'symbol'             => $stock->symbol,
+            'timeframe'          => 24,
+            'fast_period'        => 8,
+            'slow_period'        => 21,
+            'ma_type'            => 'SMA',
+            'tp_model'           => 'balanced',
+            'trend_filter'       => 1,
+            'confirm_filter'     => 1,
+            'backtest_count'     => 3,
+            'last_bar_date'      => '2026-10-15',
+            'last_lookback_bars' => 500,
+            'tested_meta'        => json_encode(['dates' => ['2026-10-15'], 'lookbacks' => [300, 500]]),
+        ]);
+        \app\services\BacktestMetricsHelper::applyBacktestToProfile($legacyProfile, [
+            'last_bar_date'   => '2026-10-15',
+            'lookback_candles'=> 300,
+            'in_sample'       => ['win_rate' => 60.0],
+            'out_of_sample'   => ['total_signals' => 4, 'win_rate' => 55.0, 'profit_factor' => 1.5, 'total_net_return' => 6.0],
+            'combined'        => ['total_signals' => 12, 'win_rate' => 58.0, 'profit_factor' => 1.7, 'total_net_return' => 14.0, 'open_signals' => 1, 'open_ratio' => 7.7, 'avg_holding_bars' => 12.0, 'avg_tp1_pct' => 5.1, 'avg_tp2_pct' => 9.8, 'tp1_hit_rate' => 66.7, 'mfe_p35' => 5.4, 'mfe_p60' => 9.9, 'mfe_p80' => 13.7],
+        ], 'learning', time());
+        $backfilled = \app\services\BacktestMetricsHelper::extractTpMeta($legacyProfile);
+        $this->assertSame(500, (int) $legacyProfile->last_lookback_bars);
+        $this->assertSame(5.4, $backfilled['mfe_p35']);
+        $this->assertSame(9.9, $backfilled['mfe_p60']);
+        $this->assertSame(13.7, $backfilled['mfe_p80']);
     }
 }

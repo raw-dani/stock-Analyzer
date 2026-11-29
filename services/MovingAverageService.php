@@ -121,14 +121,16 @@ final class MovingAverageService
             $stockSlow = $override !== null ? (int) ($override['slow_period'] ?? $slowPeriod) : $slowPeriod;
             $stockType = $override !== null ? (string) ($override['ma_type'] ?? $maType) : $maType;
             $stockTpModel = $override !== null ? (string) ($override['tp_model'] ?? ($options['tpModel'] ?? 'standard')) : (string) ($options['tpModel'] ?? 'standard');
+            $stockTpMeta = ($override !== null && is_array($override['tp_meta'] ?? null)) ? $override['tp_meta'] : [];
 
             $analysis = $this->analyzeStock((int) $stock->id, [
-                'fastPeriod' => $stockFast,
-                'slowPeriod' => $stockSlow,
-                'timeframe'  => $timeframe,
-                'lookback'   => $lookback,
-                'maType'     => $stockType,
-                'tpModel'    => $stockTpModel,
+                'fastPeriod'    => $stockFast,
+                'slowPeriod'    => $stockSlow,
+                'timeframe'     => $timeframe,
+                'lookback'      => $lookback,
+                'maType'        => $stockType,
+                'tpModel'       => $stockTpModel,
+                'learnedTpMeta' => $stockTpMeta,
             ]);
 
             if ($analysis === null) {
@@ -284,9 +286,10 @@ final class MovingAverageService
             $candleSignal
         );
 
-        // Kalkulasi Posisi Presisi: Entry, Stop Loss berbasis ATR, Target TP1, TP2, TP3, R:R (selaras dengan TP Model Learning)
+        // Kalkulasi Posisi Presisi: Entry, Stop Loss berbasis ATR, Target TP1, TP2, TP3, R:R (terintegrasi Learning TP + Empiris MFE)
         $tpModel = (string) ($options['tpModel'] ?? 'standard');
-        $levels = $this->calculateTradingLevels($currClose, $currLow, $currHigh, $currFast, $currSlow, $setup['action'], $atr, $tpModel);
+        $learnedTpMeta = is_array($options['learnedTpMeta'] ?? null) ? $options['learnedTpMeta'] : [];
+        $levels = $this->calculateTradingLevels($currClose, $currLow, $currHigh, $currFast, $currSlow, $setup['action'], $atr, $tpModel, $learnedTpMeta);
 
         // Persentase jarak harga ke MA
         $distFastPct = round((($currClose - $currFast) / $currFast) * 100, 2);
@@ -340,6 +343,9 @@ final class MovingAverageService
             'target_3' => $levels['target_3'],
             'target_3_pct' => $levels['target_3_pct'],
             'rr_ratio' => $levels['rr_ratio'],
+            'tp_model' => $levels['tp_model'] ?? $tpModel,
+            'tp_calibrated' => $levels['tp_calibrated'] ?? false,
+            'tp_source' => $levels['tp_source'] ?? null,
             'checklist' => $checklist,
             'timeframe' => $timeframe,
             'timeframe_label' => self::getTimeframes()[$timeframe] ?? 'Daily',
@@ -535,7 +541,8 @@ final class MovingAverageService
         float $slowMa,
         string $action,
         float $atr = 0.0,
-        string $tpModel = 'standard'
+        string $tpModel = 'standard',
+        array $learnedTpMeta = []
     ): array {
         if ($action === 'SELL' || $action === 'TAKE_PROFIT') {
             return [
@@ -550,6 +557,9 @@ final class MovingAverageService
                 'target_3' => round(min($slowMa * 0.97, $close * 0.92), 2),
                 'target_3_pct' => round(abs((min($slowMa * 0.97, $close * 0.92) - $close) / $close) * 100, 1),
                 'rr_ratio' => 0.0,
+                'tp_model' => $tpModel,
+                'tp_calibrated' => false,
+                'tp_source' => 'Exit / Take Profit Mode',
             ];
         }
 
@@ -579,7 +589,7 @@ final class MovingAverageService
         $risk = max(0.01, $entry - $stopLoss);
         $stopLossPct = round(($risk / $entry) * 100, 1);
 
-        $tpLevels = BacktestMetricsHelper::calculateTpLevels($entry, $stopLoss, $atr, $tpModel);
+        $tpLevels = BacktestMetricsHelper::calibrateLiveTpLevels($entry, $stopLoss, $atr, $tpModel, $learnedTpMeta);
         $target1 = $tpLevels['tp1'];
         $target1Pct = round($tpLevels['tp1_pct'], 1);
         $target2 = $tpLevels['tp2'];
@@ -601,6 +611,9 @@ final class MovingAverageService
             'target_3' => $target3,
             'target_3_pct' => $target3Pct,
             'rr_ratio' => $rrRatio,
+            'tp_model' => $tpModel,
+            'tp_calibrated' => $tpLevels['tp_calibrated'],
+            'tp_source' => $tpLevels['tp_source'],
         ];
     }
 
