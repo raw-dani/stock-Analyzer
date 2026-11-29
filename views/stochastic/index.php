@@ -1,436 +1,526 @@
 <?php
 
-declare(strict_types=1);
+use app\services\StochasticService;
+use yii\helpers\Html;
+use yii\helpers\Url;
 
 /** @var yii\web\View $this */
 /** @var array $results */
 /** @var array $params */
 /** @var array $stats */
+/** @var array $sectors */
 /** @var array $symbols */
 /** @var array $tvSymbols */
+/** @var bool $fromCache */
+/** @var bool $useLearned */
+/** @var array $learnedMap */
 /** @var array $timeframes */
 /** @var array $presets */
-/** @var array $sectors */
-/** @var bool|null $fromCache */
 
-use yii\bootstrap5\Html;
-use yii\helpers\Url;
-
-$this->title = 'Stochastic Oscillator Strategy & Position Scanner';
-$this->params['breadcrumbs'][] = 'Stochastic Strategy';
-
-$symbolsStr = implode(', ', $symbols ?? []);
-$tvSymbolsStr = implode(', ', $tvSymbols ?? []);
-
-$currentGet = Yii::$app->request->get();
-$filterWith = fn(array $overrides) => Url::to(array_merge(['/stochastic/index'], $currentGet, $overrides));
-
-$badgeAction = [
-    'STRONG_BUY' => 'success shadow-sm',
-    'BUY' => 'primary shadow-sm',
-    'HOLD' => 'info text-white shadow-sm',
-    'SELL' => 'danger shadow-sm',
-    'TAKE_PROFIT' => 'warning text-dark shadow-sm',
-    'WATCH' => 'secondary',
-];
+$this->title = 'Scanner Sinyal Stochastic Oscillator & Adaptive Learning';
+$currentTfLabel = $timeframes[$params['timeframe']] ?? '1 Hari (Daily)';
+$learnedCount = count($learnedMap);
 ?>
 
-<!-- 1. Unified App Hero Header -->
-<div class="card border-0 shadow-sm mb-4 app-hero-header">
-    <div class="card-body p-3 p-md-4">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div class="d-flex align-items-center gap-3">
-                <div class="app-hero-icon text-info rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: rgba(14, 165, 233, 0.1);">
-                    <?= \app\helpers\SvgHelper::icon('activity') ?>
-                </div>
-                <div>
-                    <h1 class="app-hero-title h4 fw-bold mb-1 text-dark">
-                        <?= Html::encode($this->title) ?>
-                    </h1>
-                    <p class="app-hero-desc small text-muted mb-0">
-                        Penentuan waktu beli (<em>entry</em>), jenuh jual/beli, <strong>🛡️ Shakeout Low (Wyckoff Spring)</strong>, dan pembalikan arah berbasis <strong>Slow Stochastic (14, 3, 3)</strong>.
-                    </p>
-                </div>
-            </div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <!-- Timeframe Group -->
-                <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border">
-                    <?php foreach ($timeframes as $tfKey => $tfLabel): ?>
-                        <?= Html::a(
-                            Html::encode($tfLabel),
-                            $filterWith(['timeframe' => $tfKey]),
-                            ['class' => 'btn-tf btn btn-sm rounded-pill px-3 ' . ((int) ($params['timeframe'] ?? 24) === (int) $tfKey ? 'active btn-primary text-white shadow-sm' : 'btn-light text-secondary border-0')]
-                        ) ?>
-                    <?php endforeach; ?>
-                </div>
+<style>
+    .stoch-hero {
+        background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%);
+        color: #f8fafc;
+        border-radius: 14px;
+        padding: 22px 26px;
+        margin-bottom: 18px;
+        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.16);
+    }
+    .stoch-kpi-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 14px 16px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+        height: 100%;
+    }
+    .stoch-kpi-label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+        font-weight: 600;
+    }
+    .stoch-kpi-value {
+        font-size: 24px;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.2;
+        margin-top: 4px;
+    }
+    .preset-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+        border: 1px solid #cbd5e1;
+        background: #fff;
+        color: #334155;
+        transition: all 0.15s ease;
+    }
+    .preset-pill:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+        border-color: #94a3b8;
+    }
+    .preset-pill.active {
+        background: #312e81;
+        color: #fff;
+        border-color: #312e81;
+    }
+    .stoch-table th {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #475569;
+        background: #f8fafc;
+        border-bottom: 2px solid #cbd5e1 !important;
+        white-space: nowrap;
+    }
+    .stoch-table td {
+        vertical-align: middle;
+        font-size: 13px;
+    }
+</style>
 
-                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill shadow-xs" data-bs-toggle="modal" data-bs-target="#tvModal" <?= empty($tvSymbols) ? 'disabled' : '' ?>>
-                    <?= \app\helpers\SvgHelper::icon('tv') ?> TradingView (<?= count($tvSymbols ?? []) ?>)
-                </button>
+<div class="stoch-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span class="badge bg-indigo text-white px-2 py-1" style="background:#4f46e5;">Stochastic Oscillator</span>
+            <span class="badge bg-light text-dark"><?= Html::encode($currentTfLabel) ?></span>
+            <?php if ($fromCache): ?>
+                <span class="badge bg-info text-dark" title="Hasil dimuat dari cache 10 menit">⚡ Cache Aktif</span>
+            <?php else: ?>
+                <span class="badge bg-success" title="Dihitung langsung dari database harga">🔄 Live Compute</span>
+            <?php endif; ?>
+            <?php if ($learnedCount > 0): ?>
+                <span class="badge" style="background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff;">
+                    ✨ <?= $learnedCount ?> Emiten Terpelajari
+                </span>
+            <?php endif; ?>
+        </div>
+        <h3 class="mb-1 fw-bold text-white">Scanner Sinyal Stochastic Oscillator &amp; TP Calibration</h3>
+        <div class="small text-light opacity-75">
+            Deteksi Golden Cross Oversold, Bullish Divergence, Shakeout Sweep, Fibonacci Golden Zone &amp; Adaptive Learning per emiten.
+        </div>
+    </div>
 
-                <?= Html::a(
-                    \app\helpers\SvgHelper::icon('download') . ' Export CSV',
-                    Url::to(array_merge(['/stochastic/export'], $currentGet)),
-                    ['class' => 'btn btn-sm btn-outline-success rounded-pill shadow-xs']
-                ) ?>
+    <div class="d-flex flex-wrap gap-2">
+        <?= Html::a(
+            '📥 Export CSV',
+            array_merge(['stochastic/export'], Yii::$app->request->queryParams),
+            ['class' => 'btn btn-outline-light btn-sm fw-semibold']
+        ) ?>
+        <button type="button" class="btn btn-warning btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#tvModal">
+            📺 Watchlist TradingView (<?= count($tvSymbols) ?>)
+        </button>
+    </div>
+</div>
+
+<!-- 5 KPI Summary Cards -->
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-4 col-lg">
+        <div class="stoch-kpi-card">
+            <div class="stoch-kpi-label">Total Emiten Cocok</div>
+            <div class="stoch-kpi-value"><?= (int) ($stats['total_scanned'] ?? 0) ?></div>
+            <div class="small text-success fw-semibold mt-1">
+                <?= (int) ($stats['total_buy'] ?? 0) ?> Buy &bull; <?= (int) ($stats['total_sell'] ?? 0) ?> Sell/TP
             </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg">
+        <div class="stoch-kpi-card border-primary">
+            <div class="stoch-kpi-label">Quick Rebound (+3%)</div>
+            <div class="stoch-kpi-value text-primary"><?= (int) ($stats['quick_3pct_count'] ?? 0) ?></div>
+            <div class="small text-muted mt-1">Peluang pantulan intraday</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg">
+        <div class="stoch-kpi-card" style="border-color:#c4b5fd;">
+            <div class="stoch-kpi-label">Fib Golden Zone (50-61.8%)</div>
+            <div class="stoch-kpi-value" style="color:#6d28d9;"><?= (int) ($stats['fib_pocket_count'] ?? 0) ?></div>
+            <div class="small text-muted mt-1">Area retracement kuat</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-6 col-lg">
+        <div class="stoch-kpi-card">
+            <div class="stoch-kpi-label">Shakeout &amp; Divergence</div>
+            <div class="stoch-kpi-value text-success">
+                <?= (int) ($stats['shakeout_low_count'] ?? 0) + (int) ($stats['bullish_divergence'] ?? 0) ?>
+            </div>
+            <div class="small text-muted mt-1">
+                <?= (int) ($stats['shakeout_low_count'] ?? 0) ?> Shakeout &bull; <?= (int) ($stats['bullish_divergence'] ?? 0) ?> Div
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6 col-lg">
+        <div class="stoch-kpi-card">
+            <div class="stoch-kpi-label">Zona Oversold / Overbought</div>
+            <div class="stoch-kpi-value">
+                <span class="text-success"><?= (int) ($stats['oversold_count'] ?? 0) ?></span>
+                <span class="text-muted fs-6">/</span>
+                <span class="text-danger"><?= (int) ($stats['overbought_count'] ?? 0) ?></span>
+            </div>
+            <div class="small text-muted mt-1">&percnt;K &lt; 20 vs &percnt;K &gt; 80</div>
         </div>
     </div>
 </div>
 
-<?= $this->render('//layouts/_sync_status_badge', [
-    'fromCache' => $fromCache ?? false,
-    'timeframe' => (int) ($params['timeframe'] ?? 24),
-]) ?>
-
-<!-- 2. Unified KPI Metric Cards -->
-<div class="row g-3 mb-4">
-    <div class="col-6 col-md-4 col-lg">
-        <a href="<?= $filterWith(['strategy' => 'all']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-indigo <?= ($params['strategy'] ?? 'all') === 'all' ? 'kpi-selected border border-primary' : '' ?>">
-            <div class="card-body p-3 d-flex flex-column justify-content-between">
-                <div class="kpi-header d-flex justify-content-between align-items-center mb-1">
-                    <span class="kpi-label small fw-bold text-uppercase text-muted">Total Saham</span>
-                    <?= \app\helpers\SvgHelper::icon('grid', ['class' => 'text-muted']) ?>
-                </div>
-                <div class="kpi-value h3 fw-bold mb-1 text-dark"><?= number_format((int) ($stats['total_scanned'] ?? 0)) ?></div>
-                <div class="kpi-subtext small text-muted">Semua Hasil Scan</div>
-            </div>
-        </a>
-    </div>
-
-    <div class="col-6 col-md-4 col-lg">
-        <a href="<?= $filterWith(['strategy' => 'buy_all']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-emerald <?= ($params['strategy'] ?? '') === 'buy_all' ? 'kpi-selected border border-success' : '' ?>">
-            <div class="card-body p-3 d-flex flex-column justify-content-between">
-                <div class="kpi-header d-flex justify-content-between align-items-center mb-1">
-                    <span class="kpi-label small fw-bold text-uppercase text-success">Sinyal Beli (Buy)</span>
-                    <?= \app\helpers\SvgHelper::icon('check-circle', ['class' => 'text-success']) ?>
-                </div>
-                <div class="kpi-value h3 fw-bold mb-1 text-success"><?= number_format((int) ($stats['total_buy'] ?? 0)) ?></div>
-                <div class="kpi-subtext small text-success">Setup Beli Aktif</div>
-            </div>
-        </a>
-    </div>
-
-    <div class="col-6 col-md-4 col-lg">
-        <a href="<?= $filterWith(['strategy' => 'shakeout_low']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-amber <?= ($params['strategy'] ?? '') === 'shakeout_low' ? 'kpi-selected border border-warning' : '' ?>">
-            <div class="card-body p-3 d-flex flex-column justify-content-between">
-                <div class="kpi-header d-flex justify-content-between align-items-center mb-1">
-                    <span class="kpi-label small fw-bold text-uppercase text-warning-emphasis">
-                        <?= \app\helpers\SvgHelper::icon('lightning-charge-fill', ['class' => 'text-warning me-1']) ?>Shakeout Low
-                    </span>
-                    <span class="badge bg-warning-subtle text-warning-emphasis px-1 py-0" style="font-size:0.65rem;">HIGH WINRATE</span>
-                </div>
-                <div class="kpi-value h3 fw-bold mb-1 text-dark"><?= number_format((int) ($stats['shakeout_low_count'] ?? 0)) ?></div>
-                <div class="kpi-subtext small text-muted">False Breakdown &amp; Reclaim</div>
-            </div>
-        </a>
-    </div>
-
-    <div class="col-6 col-md-4 col-lg">
-        <a href="<?= $filterWith(['strategy' => 'golden_cross_oversold']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-cyan <?= ($params['strategy'] ?? '') === 'golden_cross_oversold' ? 'kpi-selected border border-info' : '' ?>">
-            <div class="card-body p-3 d-flex flex-column justify-content-between">
-                <div class="kpi-header d-flex justify-content-between align-items-center mb-1">
-                    <span class="kpi-label small fw-bold text-uppercase text-info">Golden Cross &lt; 20</span>
-                    <?= \app\helpers\SvgHelper::icon('rocket-takeoff', ['class' => 'text-info']) ?>
-                </div>
-                <div class="kpi-value h3 fw-bold mb-1 text-info"><?= number_format((int) ($stats['golden_cross_oversold'] ?? 0)) ?></div>
-                <div class="kpi-subtext small text-muted">Rebound Jenuh Jual</div>
-            </div>
-        </a>
-    </div>
-
-    <div class="col-12 col-md-4 col-lg">
-        <a href="<?= $filterWith(['strategy' => 'sell_all']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-rose <?= ($params['strategy'] ?? '') === 'sell_all' ? 'kpi-selected border border-danger' : '' ?>">
-            <div class="card-body p-3 d-flex flex-column justify-content-between">
-                <div class="kpi-header d-flex justify-content-between align-items-center mb-1">
-                    <span class="kpi-label small fw-bold text-uppercase text-danger">Take Profit / Exit</span>
-                    <?= \app\helpers\SvgHelper::icon('exclamation-triangle', ['class' => 'text-danger']) ?>
-                </div>
-                <div class="kpi-value h3 fw-bold mb-1 text-danger"><?= number_format((int) ($stats['overbought_count'] ?? 0)) ?></div>
-                <div class="kpi-subtext small text-danger">Death Cross &amp; Overbought</div>
-            </div>
-        </a>
-    </div>
-</div>
-
-<!-- 3. Unified Filter Card & Presets -->
-<div class="card border-0 shadow-sm mb-4 filter-card-unified">
-    <!-- Preset Pills Bar -->
-    <div class="card-header bg-white border-bottom py-2 px-3 filter-card-header">
-        <div class="preset-pills-bar d-flex flex-wrap align-items-center gap-1 mb-0">
-            <span class="small fw-bold text-muted me-2">
-                <?= \app\helpers\SvgHelper::icon('sliders2', ['class' => 'text-primary']) ?> Preset Cepat:
-            </span>
-
-            <?= Html::a(
-                \app\helpers\SvgHelper::icon('grid-fill') . ' Semua Sinyal',
-                $filterWith(['strategy' => 'all']),
-                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . (($params['strategy'] ?? 'all') === 'all' ? 'active btn-primary text-white border-primary shadow-sm' : 'btn-light text-secondary border')]
-            ) ?>
-
-            <?= Html::a(
-                \app\helpers\SvgHelper::icon('lightning-charge-fill') . ' ⚡ Quick +3% (' . ($stats['quick_3pct_count'] ?? 0) . ')',
-                $filterWith(['strategy' => 'quick_3pct', 'timeframe' => 1]),
-                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . (($params['strategy'] ?? '') === 'quick_3pct' ? 'active btn-warning text-dark border-warning shadow-sm fw-bold' : 'btn-outline-warning text-dark border')]
-            ) ?>
-
-            <?= Html::a(
-                \app\helpers\SvgHelper::icon('check-circle-fill') . ' Semua Sinyal Beli',
-                $filterWith(['strategy' => 'buy_all']),
-                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . (($params['strategy'] ?? '') === 'buy_all' ? 'active btn-primary text-white border-primary shadow-sm' : 'btn-light text-secondary border')]
-            ) ?>
-
-            <?= Html::a(
-                \app\helpers\SvgHelper::icon('lightning-charge-fill') . ' Shakeout Low (' . ($stats['shakeout_low_count'] ?? 0) . ')',
-                $filterWith(['strategy' => 'shakeout_low']),
-                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . (($params['strategy'] ?? '') === 'shakeout_low' ? 'active btn-primary text-white border-primary shadow-sm' : 'btn-light text-secondary border')]
-            ) ?>
-
-            <?= Html::a(
-                \app\helpers\SvgHelper::icon('rocket-takeoff-fill') . ' Golden Cross Oversold (' . ($stats['golden_cross_oversold'] ?? 0) . ')',
-                $filterWith(['strategy' => 'golden_cross_oversold']),
-                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . (($params['strategy'] ?? '') === 'golden_cross_oversold' ? 'active btn-primary text-white border-primary shadow-sm' : 'btn-light text-secondary border')]
-            ) ?>
-
-            <?= Html::a(
-                \app\helpers\SvgHelper::icon('bullseye') . ' Bullish Divergence (' . ($stats['bullish_divergence'] ?? 0) . ')',
-                $filterWith(['strategy' => 'bullish_divergence']),
-                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . (($params['strategy'] ?? '') === 'bullish_divergence' ? 'active btn-primary text-white border-primary shadow-sm' : 'btn-light text-secondary border')]
-            ) ?>
-
-            <?= Html::a(
-                \app\helpers\SvgHelper::icon('water') . ' Oversold (%K < 20)',
-                $filterWith(['strategy' => 'oversold_zone']),
-                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . (($params['strategy'] ?? '') === 'oversold_zone' ? 'active btn-primary text-white border-primary shadow-sm' : 'btn-light text-secondary border')]
-            ) ?>
-
-            <?= Html::a(
-                \app\helpers\SvgHelper::icon('shield-exclamation') . ' Exit / TP (' . ($stats['total_sell'] ?? 0) . ')',
-                $filterWith(['strategy' => 'sell_all']),
-                ['class' => 'preset-pill btn btn-sm rounded-pill px-3 py-1 ' . (($params['strategy'] ?? '') === 'sell_all' ? 'active btn-primary text-white border-primary shadow-sm' : 'btn-light text-secondary border')]
-            ) ?>
-        </div>
-    </div>
-
-    <!-- Filter Form Grid -->
-    <div class="card-body p-3 filter-card-body">
-        <?= Html::beginForm(['/stochastic/index'], 'get', ['class' => 'row g-3 align-items-end']) ?>
-            <?= Html::hiddenInput('timeframe', $params['timeframe'] ?? 24) ?>
-            <?= Html::hiddenInput('sort', $params['sort'] ?? 'confidence_desc') ?>
-
-            <div class="col-lg-3 col-md-6 col-12">
-                <label class="form-label small fw-bold text-dark mb-1">Strategi Stochastic</label>
-                <?= Html::dropDownList('strategy', $params['strategy'] ?? 'all', $presets, ['class' => 'form-select form-select-sm']) ?>
-            </div>
-
-            <div class="col-lg-2 col-md-3 col-6">
-                <label class="form-label small fw-bold text-dark mb-1">Min. Risk:Reward</label>
-                <?= Html::dropDownList('minRr', $params['minRr'] ?? 0.0, [
-                    '0' => 'Semua R:R',
-                    '1.5' => 'Min. 1.5 : 1',
-                    '2.0' => 'Min. 2.0 : 1',
-                    '3.0' => 'Min. 3.0 : 1 (Asimetris)',
-                ], ['class' => 'form-select form-select-sm']) ?>
-            </div>
-
-            <div class="col-lg-2 col-md-3 col-6">
-                <label class="form-label small fw-bold text-dark mb-1">Cari Simbol</label>
-                <?= Html::textInput('symbol', $params['symbol'] ?? '', ['class' => 'form-control form-control-sm text-uppercase', 'placeholder' => 'Contoh: AAPL, NVDA']) ?>
-            </div>
-
-            <div class="col-lg-3 col-md-6 col-6">
-                <label class="form-label small fw-bold text-dark mb-1">Sektor</label>
+<!-- Strategy Presets Bar -->
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body py-2 px-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="small fw-bold text-muted me-1">Preset Strategi:</span>
+            <?php foreach ($presets as $key => $label): ?>
                 <?php
-                $sectorOptions = ['all' => 'Semua Sektor'];
-                foreach ($sectors as $sec) {
-                    $sectorOptions[$sec] = $sec;
-                }
+                $isActive = ($params['strategy'] === $key);
+                $presetUrl = Url::to(array_merge(
+                    ['stochastic/index'],
+                    $params,
+                    ['strategy' => $key, 'useLearned' => $useLearned ? 1 : 0]
+                ));
                 ?>
-                <?= Html::dropDownList('sector', $params['sector'] ?? 'all', $sectorOptions, ['class' => 'form-select form-select-sm']) ?>
-            </div>
-
-            <div class="col-lg-2 col-md-6 col-6 d-flex gap-2">
-                <?= Html::submitButton(\app\helpers\SvgHelper::icon('search') . ' Pindai', ['class' => 'btn btn-primary btn-sm flex-grow-1 shadow-sm']) ?>
-                <?= Html::a(\app\helpers\SvgHelper::icon('arrow-counterclockwise'), ['/stochastic/index', 'timeframe' => $params['timeframe'] ?? 24], ['class' => 'btn btn-outline-secondary btn-sm', 'title' => 'Reset Filter']) ?>
-            </div>
-        <?= Html::endForm() ?>
+                <a href="<?= Html::encode($presetUrl) ?>" class="preset-pill <?= $isActive ? 'active' : '' ?>">
+                    <?= Html::encode($label) ?>
+                </a>
+            <?php endforeach; ?>
+        </div>
     </div>
 </div>
 
-<!-- 4. Tabel Hasil Scanner Unified -->
-<div class="table-card-unified">
-    <div class="table-card-header">
-        <div>
-            <h5 class="mb-0">
-                <?= \app\helpers\SvgHelper::icon('table', ['class' => 'text-primary me-1']) ?> Daftar Sinyal &amp; Setup Stochastic Oscillator
-            </h5>
-            <small class="text-muted">Menampilkan <?= count($results) ?> saham teranalisis</small>
-        </div>
-        <div class="small text-muted">
-            Parameter: <strong>Slow Stochastic (14, 3, 3)</strong>
-        </div>
+<!-- Filter & Oscillator Parameters Form -->
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body">
+        <form method="get" action="<?= Url::to(['stochastic/index']) ?>" id="stoch-filter-form">
+            <div class="row g-2 align-items-end">
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Timeframe</label>
+                    <select name="timeframe" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <?php foreach ($timeframes as $tfVal => $tfName): ?>
+                            <option value="<?= (int) $tfVal ?>" <?= (int) $params['timeframe'] === (int) $tfVal ? 'selected' : '' ?>>
+                                <?= Html::encode($tfName) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Strategi</label>
+                    <select name="strategy" class="form-select form-select-sm">
+                        <?php foreach ($presets as $key => $label): ?>
+                            <option value="<?= Html::encode($key) ?>" <?= $params['strategy'] === $key ? 'selected' : '' ?>>
+                                <?= Html::encode($label) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Ticker / Symbol</label>
+                    <input type="text" name="symbol" class="form-control form-control-sm" placeholder="Contoh: AMZN, BBCA"
+                           value="<?= Html::encode($params['symbol']) ?>">
+                </div>
+
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Sektor</label>
+                    <select name="sector" class="form-select form-select-sm">
+                        <option value="all">Semua Sektor</option>
+                        <?php foreach ($sectors as $sec): ?>
+                            <option value="<?= Html::encode($sec) ?>" <?= $params['sector'] === $sec ? 'selected' : '' ?>>
+                                <?= Html::encode($sec) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="col-6 col-md-1">
+                    <label class="form-label small fw-semibold mb-1">Min. R:R</label>
+                    <input type="number" step="0.1" min="0" name="minRr" class="form-control form-control-sm"
+                           value="<?= Html::encode((string) $params['minRr']) ?>">
+                </div>
+
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Urutkan</label>
+                    <select name="sort" class="form-select form-select-sm">
+                        <option value="confidence_desc" <?= $params['sort'] === 'confidence_desc' ? 'selected' : '' ?>>Confidence Tertinggi</option>
+                        <option value="quick_score" <?= $params['sort'] === 'quick_score' ? 'selected' : '' ?>>Quick Rebound Score</option>
+                        <option value="rr_desc" <?= $params['sort'] === 'rr_desc' ? 'selected' : '' ?>>Risk/Reward Tertinggi</option>
+                        <option value="k_asc" <?= $params['sort'] === 'k_asc' ? 'selected' : '' ?>>%K Terendah (Oversold)</option>
+                        <option value="k_desc" <?= $params['sort'] === 'k_desc' ? 'selected' : '' ?>>%K Tertinggi</option>
+                        <option value="change_desc" <?= $params['sort'] === 'change_desc' ? 'selected' : '' ?>>Perubahan % Tertinggi</option>
+                        <option value="price_desc" <?= $params['sort'] === 'price_desc' ? 'selected' : '' ?>>Harga Tertinggi</option>
+                        <option value="price_asc" <?= $params['sort'] === 'price_asc' ? 'selected' : '' ?>>Harga Terendah</option>
+                        <option value="symbol_asc" <?= $params['sort'] === 'symbol_asc' ? 'selected' : '' ?>>Abjad A-Z</option>
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-1 d-grid">
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Scan</button>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3 pt-2 border-top">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="useLearnedSwitch"
+                           name="useLearned" value="1" <?= $useLearned ? 'checked' : '' ?>
+                           onchange="this.form.submit()">
+                    <label class="form-check-label small fw-semibold" for="useLearnedSwitch">
+                        ✨ Pakai Setup Stochastic &amp; Kalibrasi TP Optimal Terpelajari (Per-Saham)
+                        <?php if ($learnedCount > 0): ?>
+                            <span class="badge bg-success ms-1"><?= $learnedCount ?> profil siap</span>
+                        <?php else: ?>
+                            <span class="badge bg-secondary ms-1">Belum ada profil tersimpan</span>
+                        <?php endif; ?>
+                    </label>
+                </div>
+
+                <div class="d-flex gap-2 align-items-center">
+                    <button class="btn btn-link btn-sm text-decoration-none p-0" type="button"
+                            data-bs-toggle="collapse" data-bs-target="#stochAdvancedParams">
+                        ⚙️ Parameter Osilator (%K: <?= (int) $params['periodK'] ?>, Smooth: <?= (int) $params['smoothK'] ?>, %D: <?= (int) $params['periodD'] ?>)
+                    </button>
+                    <?= Html::a('Reset', ['stochastic/index'], ['class' => 'btn btn-outline-secondary btn-sm py-0 px-2']) ?>
+                </div>
+            </div>
+
+            <div class="collapse mt-3" id="stochAdvancedParams">
+                <div class="row g-2 bg-light p-2 rounded border">
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small mb-1">%K Period (3-50)</label>
+                        <input type="number" min="3" max="50" name="periodK" class="form-control form-control-sm"
+                               value="<?= (int) $params['periodK'] ?>">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small mb-1">Smooth %K (1-15)</label>
+                        <input type="number" min="1" max="15" name="smoothK" class="form-control form-control-sm"
+                               value="<?= (int) $params['smoothK'] ?>">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small mb-1">%D Period (1-15)</label>
+                        <input type="number" min="1" max="15" name="periodD" class="form-control form-control-sm"
+                               value="<?= (int) $params['periodD'] ?>">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small mb-1">Lookback Bar</label>
+                        <input type="number" min="30" max="400" name="lookback" class="form-control form-control-sm"
+                               value="<?= (int) $params['lookback'] ?>">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small mb-1">Min. Confidence</label>
+                        <input type="number" min="0" max="95" name="minConf" class="form-control form-control-sm"
+                               value="<?= (int) $params['minConf'] ?>">
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small mb-1">Bursa</label>
+                        <input type="text" name="exchange" class="form-control form-control-sm" placeholder="IDX / NASDAQ"
+                               value="<?= Html::encode($params['exchange']) ?>">
+                    </div>
+                </div>
+            </div>
+        </form>
     </div>
+</div>
+
+<!-- Results Table -->
+<div class="card shadow-sm border-0">
     <div class="table-responsive">
-        <table class="table table-unified table-hover align-middle mb-0" id="table-stochastic">
-            <thead class="table-light text-muted small text-uppercase">
+        <table class="table table-hover align-middle mb-0 stoch-table" id="table-stochastic">
+            <thead>
                 <tr>
-                    <th class="ps-3">Saham</th>
-                    <th class="text-end">Harga Saat Ini</th>
-                    <th class="text-center">Stochastic (%K / %D)</th>
-                    <th>Setup &amp; Sinyal</th>
-                    <th class="text-center">Skor</th>
-                    <th class="text-end">Area Beli (Entry)</th>
-                    <th class="text-end">Stop Loss</th>
-                    <th class="text-end">TP1 (Gain)</th>
-                    <th class="text-end">TP2 (Gain)</th>
+                    <th>Saham</th>
+                    <th class="text-end">Harga</th>
+                    <th>Stoch (%K/%D) &amp; Setup</th>
+                    <th>Tren, Fib &amp; Volume</th>
+                    <th>Sinyal Utama</th>
+                    <th class="text-center">Validasi &amp; Quick</th>
+                    <th class="text-center">Confidence</th>
+                    <th class="text-end">Entry / SL</th>
+                    <th class="text-end">TP1 / TP2 / TP3</th>
                     <th class="text-center">R:R</th>
                     <th class="text-center">Aksi</th>
-                    <th class="pe-3 text-end">Aksi Detail</th>
+                    <th class="text-end">Detail</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($results)): ?>
                     <tr>
-                        <td colspan="12" class="text-center py-5">
-                            <div class="text-muted">
-                                <?= \app\helpers\SvgHelper::icon('search', ['class' => 'fs-1 d-block mb-3 opacity-50']) ?>
-                                <h6 class="fw-bold">Tidak ada saham yang sesuai kriteria filter saat ini</h6>
-                                <p class="small mb-3">Coba ubah kriteria filter, pilih preset lain, atau gunakan timeframe berbeda.</p>
-                                <?= Html::a('Reset Filter', ['/stochastic/index', 'timeframe' => $params['timeframe'] ?? 24], ['class' => 'btn btn-sm btn-outline-primary rounded-pill px-3']) ?>
-                            </div>
+                        <td colspan="12" class="text-center py-5 text-muted">
+                            Tidak ada saham yang memenuhi kriteria filter Stochastic saat ini. Coba ubah preset strategi atau turunkan filter R:R.
                         </td>
                     </tr>
                 <?php else: ?>
                     <?php foreach ($results as $r): ?>
                         <?php
-                        $currK = (float) $r['curr_k'];
-                        $currD = (float) $r['curr_d'];
-                        $changePct = (float) ($r['change_pct'] ?? 0);
-                        $changeColor = $changePct >= 0 ? 'text-success' : 'text-danger';
-                        $changeSign = $changePct > 0 ? '+' : '';
-                        $zoneColor = $currK < 20.0 ? '#10b981' : ($currK > 80.0 ? '#ef4444' : '#0284c7');
-                        $action = $r['action'] ?? 'WATCH';
-                        $actionClass = $badgeAction[$action] ?? 'secondary';
+                        $sid = (int) ($r['stock_id'] ?? 0);
+                        $learnedProf = $learnedMap[$sid] ?? null;
+                        $chg = (float) ($r['change_pct'] ?? 0);
+                        $chgClass = $chg >= 0 ? 'text-success' : 'text-danger';
+                        $action = (string) ($r['action'] ?? StochasticService::ACTION_WATCH);
+                        $actionBadge = match ($action) {
+                            StochasticService::ACTION_STRONG_BUY => 'bg-success',
+                            StochasticService::ACTION_BUY => 'bg-primary',
+                            StochasticService::ACTION_SELL => 'bg-danger',
+                            StochasticService::ACTION_TAKE_PROFIT => 'bg-warning text-dark',
+                            default => 'bg-secondary',
+                        };
+                        $checklistPass = 0;
+                        foreach (($r['checklist'] ?? []) as $chk) {
+                            if (!empty($chk['pass'])) {
+                                $checklistPass++;
+                            }
+                        }
+                        $detailUrlParams = [
+                            'stochastic/detail',
+                            'symbol' => $r['symbol'],
+                            'timeframe' => $params['timeframe'],
+                        ];
+                        if (empty($r['used_learned'])) {
+                            $detailUrlParams['periodK'] = $r['period_k'] ?? $params['periodK'];
+                            $detailUrlParams['smoothK'] = $r['smooth_k'] ?? $params['smoothK'];
+                            $detailUrlParams['periodD'] = $r['period_d'] ?? $params['periodD'];
+                        }
                         ?>
                         <tr>
-                            <!-- Simbol & Nama -->
-                            <td class="ps-3">
-                                <div class="d-flex align-items-center gap-2">
-                                    <div class="symbol-badge bg-light border fw-bold px-2 py-1 rounded font-monospace text-dark" style="font-size:0.85rem;">
-                                        <?= Html::encode($r['symbol']) ?>
-                                    </div>
-                                    <div class="overflow-hidden">
-                                        <div class="fw-semibold text-dark text-truncate" style="max-width: 140px;" title="<?= Html::encode($r['name']) ?>">
-                                            <?= Html::encode($r['name'] ?: $r['symbol']) ?>
-                                        </div>
-                                        <div class="text-muted small" style="font-size: 0.70rem;">
-                                            <?= Html::encode($r['sector'] ?: 'US Stock') ?>
-                                        </div>
-                                    </div>
-                                </div>
-                            </td>
-
-                            <!-- Harga Saat Ini -->
-                            <td class="text-end font-monospace">
-                                <div class="fw-bold text-dark">$<?= number_format((float) $r['current_price'], 2) ?></div>
-                                <div class="<?= $changeColor ?> small" style="font-size: 0.72rem;">
-                                    <?= $changeSign ?><?= number_format($changePct, 2) ?>%
-                                </div>
-                            </td>
-
-                            <!-- Stochastic %K / %D -->
-                            <td class="text-center font-monospace">
-                                <div class="d-inline-flex align-items-center gap-1 px-2 py-1 rounded border" style="background-color: #f8fafc;">
-                                    <span class="fw-bold" style="color: <?= $zoneColor ?>;">%K <?= number_format($currK, 1) ?></span>
-                                    <span class="text-muted small">/</span>
-                                    <span class="text-secondary small">%D <?= number_format($currD, 1) ?></span>
-                                </div>
-                                <div class="mt-1" style="font-size:0.68rem;">
-                                    <?php if ($currK < 20.0): ?>
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle py-0 px-1">Oversold</span>
-                                    <?php elseif ($currK > 80.0): ?>
-                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle py-0 px-1">Overbought</span>
-                                    <?php else: ?>
-                                        <span class="text-muted">Netral (<?= round($currK) ?>)</span>
-                                    <?php endif; ?>
-                                </div>
-                            </td>
-
-                            <!-- Setup & Sinyal -->
                             <td>
-                                <div class="d-flex align-items-center gap-1 flex-wrap">
-                                    <?php if (!empty($r['is_quick_rebound'])): ?>
-                                        <span class="badge bg-warning text-dark border border-warning shadow-sm" style="font-size:0.75rem;" title="Quick Rebound Candidate (TF 1H): Skor <?= $r['quick_rebound_score'] ?? 0 ?>%">
-                                            <?= \app\helpers\SvgHelper::icon('lightning-charge-fill') ?> QUICK +3% (Skor <?= $r['quick_rebound_score'] ?? 0 ?>%)
+                                <a href="<?= Url::to($detailUrlParams) ?>" class="fw-bold text-decoration-none text-dark fs-6">
+                                    <?= Html::encode($r['symbol']) ?>
+                                </a>
+                                <div class="small text-muted text-truncate" style="max-width:155px;" title="<?= Html::encode($r['name']) ?>">
+                                    <?= Html::encode($r['name']) ?>
+                                </div>
+                                <div class="small text-muted" style="font-size:11px;">
+                                    <?= Html::encode($r['exchange'] ?: '-') ?> &bull; <?= Html::encode($r['sector'] ?: '-') ?>
+                                </div>
+                            </td>
+
+                            <td class="text-end text-nowrap">
+                                <div class="fw-bold"><?= number_format((float) $r['current_price'], 2) ?></div>
+                                <div class="small fw-semibold <?= $chgClass ?>">
+                                    <?= ($chg >= 0 ? '+' : '') . number_format($chg, 2) ?>%
+                                </div>
+                                <div class="text-muted" style="font-size:11px;">ATR <?= number_format((float) ($r['atr_pct'] ?? 0), 1) ?>%</div>
+                            </td>
+
+                            <td class="text-nowrap">
+                                <div class="fw-bold">
+                                    %K <?= number_format((float) $r['curr_k'], 1) ?>
+                                    <span class="text-muted fw-normal">/ %D <?= number_format((float) $r['curr_d'], 1) ?></span>
+                                </div>
+                                <div class="mt-1">
+                                    <?php if (!empty($r['used_learned'])): ?>
+                                        <span class="badge" style="background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff;font-size:10px;">
+                                            ✨ Stoch(<?= (int) $r['period_k'] ?>,<?= (int) $r['smooth_k'] ?>,<?= (int) $r['period_d'] ?>)
+                                        </span>
+                                    <?php else: ?>
+                                        <span class="badge bg-light text-dark border" style="font-size:10px;">
+                                            Stoch(<?= (int) ($r['period_k'] ?? 14) ?>,<?= (int) ($r['smooth_k'] ?? 3) ?>,<?= (int) ($r['period_d'] ?? 3) ?>)
                                         </span>
                                     <?php endif; ?>
-                                    <span class="badge bg-<?= Html::encode($r['strategy_badge']) ?>-subtle text-<?= Html::encode($r['strategy_badge']) ?>-emphasis border border-<?= Html::encode($r['strategy_badge']) ?>-subtle fw-semibold" style="font-size:0.75rem;">
-                                        <?= Html::encode($r['strategy_name']) ?>
-                                    </span>
                                 </div>
-                                <?php if (!empty($r['shakeout_low']['detected'])): ?>
-                                    <div class="mt-1">
-                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:0.67rem;">
-                                            <i class="bi bi-shield-check me-1"></i>Support $<?= number_format($r['shakeout_low']['support_level'], 2) ?> (Sweep -<?= $r['shakeout_low']['sweep_pct'] ?>%)
-                                        </span>
+                                <?php if (is_array($learnedProf) && empty($r['used_learned'])): ?>
+                                    <?php
+                                    $lpLabel = sprintf(
+                                        'Stoch(%d,%d,%d)',
+                                        (int) ($learnedProf['period_k'] ?? 14),
+                                        (int) ($learnedProf['smooth_k'] ?? 3),
+                                        (int) ($learnedProf['period_d'] ?? 3)
+                                    );
+                                    ?>
+                                    <div class="text-primary mt-1" style="font-size:10px;">
+                                        Best: <?= Html::encode($lpLabel) ?> (Kepastian <?= number_format((float) ($learnedProf['certainty_score'] ?? 0), 0) ?>%)
                                     </div>
                                 <?php endif; ?>
-                                <div class="text-muted text-truncate mt-1 small" style="font-size: 0.73rem; max-width: 240px;" title="<?= Html::encode($r['description']) ?>">
+                            </td>
+
+                            <td>
+                                <div class="d-flex flex-wrap gap-1 mb-1">
+                                    <span class="badge <?= !empty($r['is_above_ema20']) ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary' ?>" style="font-size:10px;">
+                                        EMA20 <?= !empty($r['is_above_ema20']) ? '↑' : '↓' ?>
+                                    </span>
+                                    <span class="badge <?= !empty($r['is_above_ma50']) ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-secondary-subtle text-secondary' ?>" style="font-size:10px;">
+                                        MA50 <?= !empty($r['is_above_ma50']) ? '↑' : '↓' ?>
+                                    </span>
+                                    <?php if (!empty($r['is_golden_pocket'])): ?>
+                                        <span class="badge bg-warning text-dark" style="font-size:10px;">Fib Golden</span>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="small text-muted" style="font-size:11px;">
+                                    RVOL <?= number_format((float) $r['rvol'], 2) ?>x &bull; <?= Html::encode($r['candle_pattern'] ?? '-') ?>
+                                </div>
+                            </td>
+
+                            <td>
+                                <div class="fw-semibold text-dark"><?= Html::encode($r['strategy_badge'] ?? $r['strategy_name']) ?></div>
+                                <div class="small text-muted" style="font-size:11px; max-width:190px;">
                                     <?= Html::encode($r['description']) ?>
                                 </div>
                             </td>
 
-                            <!-- Skor Winrate -->
-                            <td class="text-center font-monospace">
-                                <span class="badge bg-light text-dark border fw-bold px-2 py-1">
-                                    <?= (int) ($r['confidence_score'] ?? 50) ?>%
+                            <td class="text-center text-nowrap">
+                                <span class="badge <?= $checklistPass >= 4 ? 'bg-success' : ($checklistPass >= 3 ? 'bg-info text-dark' : 'bg-light text-dark border') ?>">
+                                    <?= $checklistPass ?>/6 Check
                                 </span>
+                                <?php if (!empty($r['is_quick_rebound'])): ?>
+                                    <div class="mt-1">
+                                        <span class="badge bg-primary" style="font-size:10px;">⚡ Quick +3% (<?= (int) $r['quick_rebound_score'] ?>)</span>
+                                    </div>
+                                <?php endif; ?>
                             </td>
 
-                            <!-- Area Beli (Entry) -->
-                            <td class="text-end font-monospace fw-semibold text-dark">
-                                $<?= number_format((float) $r['entry_price'], 2) ?>
-                            </td>
-
-                            <!-- Stop Loss -->
-                            <td class="text-end font-monospace text-danger">
-                                <div>$<?= number_format((float) $r['stop_loss'], 2) ?></div>
-                                <small class="text-danger opacity-75">-<?= $r['stop_loss_pct'] ?>%</small>
-                            </td>
-
-                            <!-- Target Profit 1 (TP1) -->
-                            <td class="text-end font-monospace text-success">
-                                <div class="fw-semibold">$<?= number_format((float) $r['target_profit_1'], 2) ?></div>
-                                <small class="text-success">+<?= $r['target_profit_1_pct'] ?>%</small>
-                            </td>
-
-                            <!-- Target Profit 2 (TP2) -->
-                            <td class="text-end font-monospace" style="color: #0f766e;">
-                                <div class="fw-semibold">$<?= number_format((float) $r['target_profit_2'], 2) ?></div>
-                                <small>+<?= $r['target_profit_2_pct'] ?>%</small>
-                            </td>
-
-                            <!-- R:R -->
                             <td class="text-center">
-                                <span class="badge bg-<?= ($r['risk_reward_ratio'] >= 2.0) ? 'success' : (($r['risk_reward_ratio'] >= 1.5) ? 'primary' : 'secondary') ?> fs-7">
-                                    1 : <?= $r['risk_reward_ratio'] ?>
+                                <?php $conf = (int) ($r['confidence_score'] ?? 0); ?>
+                                <span class="badge rounded-pill <?= $conf >= 80 ? 'bg-success' : ($conf >= 65 ? 'bg-primary' : 'bg-secondary') ?>">
+                                    <?= $conf ?>%
                                 </span>
                             </td>
 
-                            <!-- Aksi -->
+                            <td class="text-end text-nowrap">
+                                <div class="fw-semibold"><?= number_format((float) $r['entry_price'], 2) ?></div>
+                                <div class="small text-danger">
+                                    SL <?= number_format((float) $r['stop_loss'], 2) ?> (-<?= number_format((float) $r['stop_loss_pct'], 1) ?>%)
+                                </div>
+                            </td>
+
+                            <td class="text-end text-nowrap">
+                                <div class="small text-success fw-semibold">
+                                    TP1: <?= number_format((float) $r['target_profit_1'], 2) ?> (+<?= number_format((float) $r['target_profit_1_pct'], 1) ?>%)
+                                </div>
+                                <div class="small text-primary">
+                                    TP2: <?= number_format((float) $r['target_profit_2'], 2) ?> (+<?= number_format((float) $r['target_profit_2_pct'], 1) ?>%)
+                                </div>
+                                <?php if (!empty($r['target_profit_3'])): ?>
+                                    <div class="small text-muted" style="font-size:11px;">
+                                        TP3: <?= number_format((float) $r['target_profit_3'], 2) ?> (+<?= number_format((float) ($r['target_profit_3_pct'] ?? 0), 1) ?>%)
+                                    </div>
+                                <?php endif; ?>
+                                <?php if (!empty($r['tp_calibrated'])): ?>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:9px;">
+                                        ✨ MFE Calibrated
+                                    </span>
+                                <?php endif; ?>
+                            </td>
+
+                            <td class="text-center fw-bold text-nowrap">
+                                1 : <?= number_format((float) $r['risk_reward_ratio'], 2) ?>
+                            </td>
+
                             <td class="text-center">
-                                <span class="badge bg-<?= $actionClass ?> text-uppercase px-2 py-1" style="font-size:0.72rem;">
-                                    <?= Html::encode($action) ?>
-                                </span>
+                                <span class="badge <?= $actionBadge ?> px-2 py-1"><?= Html::encode($action) ?></span>
                             </td>
 
-                            <!-- Aksi Detail -->
-                            <td class="pe-3 text-end">
-                                <?= Html::a(
-                                    \app\helpers\SvgHelper::icon('box-arrow-up-right') . ' Plan &amp; Chart',
-                                    ['/stochastic/detail', 'symbol' => $r['symbol'], 'timeframe' => $params['timeframe'] ?? 24],
-                                    ['class' => 'btn btn-sm btn-outline-primary shadow-none py-1 px-2 text-nowrap']
-                                ) ?>
+                            <td class="text-end">
+                                <?= Html::a('Analisa & Learn', $detailUrlParams, [
+                                    'class' => 'btn btn-outline-primary btn-sm text-nowrap',
+                                ]) ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -440,34 +530,23 @@ $badgeAction = [
     </div>
 </div>
 
-<!-- Modal TradingView Watchlist Multi-Symbol -->
-<div class="modal fade" id="tvModal" tabindex="-1" aria-labelledby="tvModalLabel" aria-hidden="true">
+<!-- TradingView Watchlist Modal -->
+<div class="modal fade" id="tvModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
+        <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fw-bold" id="tvModalLabel">
-                    <?= \app\helpers\SvgHelper::icon('tv') ?> Copy Simbol untuk TradingView
-                </h5>
+                <h5 class="modal-title fw-bold">Watchlist TradingView (<?= count($tvSymbols) ?> Saham)</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p class="small text-muted mb-2">
-                    Salin daftar simbol di bawah ini untuk dimasukkan langsung ke Watchlist TradingView Anda:
-                </p>
-                <div class="mb-3">
-                    <label class="form-label small fw-bold text-dark">Format Simbol dengan Bursa (NASDAQ:AAPL, ...)</label>
-                    <textarea id="tvSymbolsArea" class="form-control form-control-sm font-monospace" rows="4" readonly><?= Html::encode($tvSymbolsStr) ?></textarea>
-                </div>
-                <div>
-                    <label class="form-label small fw-bold text-dark">Format Simbol Standar (AAPL, NVDA, ...)</label>
-                    <textarea id="plainSymbolsArea" class="form-control form-control-sm font-monospace" rows="3" readonly><?= Html::encode($symbolsStr) ?></textarea>
-                </div>
+                <p class="small text-muted mb-2">Salin daftar simbol di bawah ini lalu import ke Watchlist TradingView:</p>
+                <textarea class="form-control font-monospace small" rows="5" id="tvWatchlistText" readonly><?= Html::encode(implode(', ', $tvSymbols)) ?></textarea>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Tutup</button>
-                <button type="button" class="btn btn-sm btn-primary" onclick="navigator.clipboard.writeText(document.getElementById('tvSymbolsArea').value); alert('Simbol berhasil disalin ke clipboard!');">
-                    <?= \app\helpers\SvgHelper::icon('clipboard') ?> Salin Simbol TradingView
+                <button type="button" class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('tvWatchlistText').value); this.innerText='Tersalin!';">
+                    Salin Daftar
                 </button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Tutup</button>
             </div>
         </div>
     </div>

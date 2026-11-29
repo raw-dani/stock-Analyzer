@@ -48,7 +48,7 @@ final class StochasticBacktestService
         $periodK = (int) ($options['periodK'] ?? 14);
         $smoothK = (int) ($options['smoothK'] ?? 3);
         $periodD = (int) ($options['periodD'] ?? 3);
-        $lookbackCandles = (int) ($options['lookbackCandles'] ?? 300);
+        $lookbackCandles = max(60, (int) ($options['lookbackCandles'] ?? 300));
         $feePct = (float) ($options['feePct'] ?? 0.30);
         $slippagePct = (float) ($options['slippagePct'] ?? 0.10);
         $totalCostPct = $feePct + $slippagePct;
@@ -56,10 +56,25 @@ final class StochasticBacktestService
         $trendFilter = (bool) ($options['trendFilter'] ?? false);
         $candleConfirmation = (bool) ($options['candleConfirmation'] ?? false);
         $tpModel = (string) ($options['tpModel'] ?? ($timeframe === self::TIMEFRAME_1D ? 'standard' : 'adaptive'));
+        if (!in_array($tpModel, BacktestMetricsHelper::getTpModelNames(), true)) {
+            $tpModel = 'adaptive';
+        }
         $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
 
-        // 1. Ambil Candle Berurutan Kronologis (ASC)
-        $candles = $this->loadAscCandles((int) $stock->id, $timeframe, $lookbackCandles);
+        // 1. Ambil Candle Berurutan Kronologis (ASC) — gunakan session-aware dari StochasticService atau cache candle preloaded
+        $warmUp = max($periodK + $smoothK + $periodD + 35, 60);
+        if (!empty($options['candles']) && is_array($options['candles'])) {
+            $candles = array_slice($options['candles'], -($lookbackCandles + $warmUp));
+            $approx = (bool) ($options['approximated'] ?? false);
+        } else {
+            $stochSvc = new StochasticService();
+            [$candles, $approx] = $stochSvc->getAnalysisCandles(
+                (int) $stock->id,
+                $timeframe,
+                $lookbackCandles + $warmUp,
+                $periodK + $smoothK + $periodD + 20
+            );
+        }
         $totalBars = count($candles);
 
         if ($totalBars < $periodK + $smoothK + $periodD + 20) {
@@ -76,6 +91,7 @@ final class StochasticBacktestService
             'smoothK' => $smoothK,
             'periodD' => $periodD,
             'lookbackCandles' => $lookbackCandles,
+            'approximated' => $approx,
             'feePct' => $feePct,
             'slippagePct' => $slippagePct,
             'totalCostPct' => $totalCostPct,
@@ -107,7 +123,8 @@ final class StochasticBacktestService
         $tpModel = (string) ($options['tpModel'] ?? ($timeframe === self::TIMEFRAME_1D ? 'standard' : 'adaptive'));
         $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
 
-        $candles = $this->loadAscCandles((int) $stock->id, $timeframe, $lookbackCandles);
+        $stochSvc = new StochasticService();
+        [$candles, $approx] = $stochSvc->getAnalysisCandles((int) $stock->id, $timeframe, $lookbackCandles + 60, 45);
         $totalBars = count($candles);
         if ($totalBars < 50) {
             return [
@@ -143,6 +160,7 @@ final class StochasticBacktestService
                         'smoothK' => $sk,
                         'periodD' => $d,
                         'lookbackCandles' => $lookbackCandles,
+                        'approximated' => $approx,
                         'feePct' => $feePct,
                         'slippagePct' => $slippagePct,
                         'totalCostPct' => $totalCostPct,
@@ -318,6 +336,15 @@ final class StochasticBacktestService
         $maxHoldBars = max(0, (int) ($cfg['maxHoldBars'] ?? 0));
 
         $totalBars = count($candles);
+        $evalStart = max($periodK + $smoothK + $periodD + 15, 25, $totalBars - $lookbackCandles);
+        $evalBars = $totalBars - $evalStart;
+        if ($evalBars < 20) {
+            return [
+                'success' => false,
+                'message' => "Data historis {$stock->symbol} belum mencukupi untuk backtest Stochastic({$periodK},{$smoothK},{$periodD}).",
+                'stock'   => $stock,
+            ];
+        }
 
         // 2. Hitung Stochastic secara penuh di sepanjang bar
         $highs = array_map(fn ($c) => (float) $c['high'], $candles);
@@ -329,23 +356,17 @@ final class StochasticBacktestService
         $kSeries = $stoch['k'];
         $dSeries = $stoch['d'];
 
-        // 3. Scan sinyal historis bar demi bar (Strictly anti-lookahead)
+        // 3. Scan sinyal historis bar demi bar (Strictly anti-lookahead, O(N))
         $allSignals = [];
-        $splitIndex = (int) floor($totalBars * $splitRatio);
-        $startBar = max($periodK + $smoothK + $periodD + 10, 25);
+        $splitIndex = $evalStart + (int) floor($evalBars * $splitRatio);
 
-        for ($i = $startBar; $i < $totalBars; $i++) {
-            $sliceCandles = array_slice($candles, 0, $i + 1);
-            $sliceCloses = array_slice($closes, 0, $i + 1);
-            $sliceK = array_slice($kSeries, 0, $i + 1);
-            $sliceD = array_slice($dSeries, 0, $i + 1);
-
+        for ($i = $evalStart; $i < $totalBars; $i++) {
             $signal = $this->evaluateBarSignal(
                 $stochService,
-                $sliceCandles,
-                $sliceCloses,
-                $sliceK,
-                $sliceD,
+                $candles,
+                $closes,
+                $kSeries,
+                $dSeries,
                 $i,
                 $timeframe,
                 $trendFilter,
@@ -381,12 +402,16 @@ final class StochasticBacktestService
             'stock' => $stock,
             'params' => [
                 'timeframe' => $timeframe,
-                'timeframeLabel' => StochasticService::getTimeframes()[$timeframe] ?? "TF {$timeframe}",
+                'timeframeLabel' => StochasticService::getTimeframeLabel($timeframe),
                 'periodK' => $periodK,
                 'smoothK' => $smoothK,
                 'periodD' => $periodD,
+                'setupLabel' => sprintf('Stoch(%d,%d,%d)', $periodK, $smoothK, $periodD),
                 'lookbackCandles' => $lookbackCandles,
                 'totalBarsLoaded' => $totalBars,
+                'evalBarsCount' => $evalBars,
+                'approximated' => (bool) ($cfg['approximated'] ?? false),
+                'lastBarDate' => (string) ($candles[$totalBars - 1]['date'] ?? ''),
                 'splitRatio' => $splitRatio,
                 'feePct' => $feePct,
                 'slippagePct' => $slippagePct,
@@ -396,14 +421,14 @@ final class StochasticBacktestService
                 'tpModel' => $tpModel,
                 'maxHoldBars' => $maxHoldBars,
                 'trainRange' => [
-                    'start' => $candles[$startBar]['date'] ?? '',
+                    'start' => $candles[$evalStart]['date'] ?? '',
                     'end' => $candles[min($splitIndex - 1, $totalBars - 1)]['date'] ?? '',
-                    'bars' => $splitIndex - $startBar,
+                    'bars' => max(0, $splitIndex - $evalStart),
                 ],
                 'testRange' => [
                     'start' => $candles[min($splitIndex, $totalBars - 1)]['date'] ?? '',
                     'end' => $candles[$totalBars - 1]['date'] ?? '',
-                    'bars' => $totalBars - $splitIndex,
+                    'bars' => max(0, $totalBars - $splitIndex),
                 ],
             ],
             'train' => $trainStats,
@@ -484,8 +509,16 @@ final class StochasticBacktestService
 
         $isCrossUp = ($prevK <= $prevD && $curK > $curD);
 
+        // Window O(1) 45-bar hingga bar $idx untuk detector shakeout & divergensi
+        $sliceStart = max(0, $idx - 44);
+        $sliceLen   = $idx - $sliceStart + 1;
+        $wCandles   = array_slice($candles, $sliceStart, $sliceLen);
+        $wCloses    = array_slice($closes, $sliceStart, $sliceLen);
+        $wK         = array_slice($kSeries, $sliceStart, $sliceLen);
+        $wD         = array_slice($dSeries, $sliceStart, $sliceLen);
+
         // 1. Shakeout Low / Liquidity Sweep (Wyckoff Spring)
-        $shakeout = $stochService->detectShakeoutLow($candles, $kSeries, $dSeries, 30);
+        $shakeout = $stochService->detectShakeoutLow($wCandles, $wK, $wD, 30);
         if (!empty($shakeout['detected'])) {
             $signalType = 'SHAKEOUT_LOW';
             $signalName = 'Shakeout Low (-' . ($shakeout['sweep_pct'] ?? 0) . '%)';
@@ -499,7 +532,7 @@ final class StochasticBacktestService
         }
         // 3. Regular Bullish Divergence (wajib %K sedang naik)
         else {
-            $div = ($curK > $prevK) ? $stochService->detectDivergence($closes, $kSeries, 30) : ['type' => 'NONE'];
+            $div = ($curK > $prevK) ? $stochService->detectDivergence($wCloses, $wK, 30) : ['type' => 'NONE'];
             if ($div['type'] === 'BULLISH_REGULAR') {
                 $signalType = 'BULLISH_DIVERGENCE';
                 $signalName = 'Bullish Divergence (%K ' . round($curK, 1) . ')';
@@ -536,8 +569,8 @@ final class StochasticBacktestService
             $windowLow = min($windowLow, (float) $candles[$k]['low']);
         }
         $isIntraday = ($timeframe < self::TIMEFRAME_1D);
-        $minSl = $close * ($isIntraday ? 0.950 : 0.935); // Maks risk 5.0% intraday / 6.5% daily
-        $maxSl = $close * ($isIntraday ? 0.978 : 0.970); // Min ruang napas 2.2% intraday / 3.0% daily
+        $minSl = $close * ($isIntraday ? 0.950 : 0.935);
+        $maxSl = $close * ($isIntraday ? 0.978 : 0.970);
         $rawSl = min($windowLow * 0.99, $close - (2.0 * $atr14));
         $stopLoss = round(max($minSl, min($maxSl, $rawSl)), 2);
         $tpLevels = BacktestMetricsHelper::calculateTpLevels($close, $stopLoss, $atr14, $tpModel);
@@ -560,96 +593,6 @@ final class StochasticBacktestService
             'signal_name' => $signalName,
             'badge_class' => $badgeClass,
         ];
-    }
-
-    /**
-     * Memuat candle terurut ASC (Kronologis).
-     */
-    private function loadAscCandles(int $stockId, int $tf, int $limit): array
-    {
-        if ($tf === self::TIMEFRAME_1D) {
-            $prices = DailyPrice::find()
-                ->where(['stock_id' => $stockId])
-                ->orderBy(['date' => SORT_DESC])
-                ->limit($limit)
-                ->asArray()
-                ->all();
-            return array_reverse($prices);
-        }
-
-        try {
-            $rows = IntradayPrice::find()
-                ->where(['stock_id' => $stockId, 'timeframe' => '1h'])
-                ->orderBy(['datetime' => SORT_DESC])
-                ->limit($limit * 3)
-                ->asArray()
-                ->all();
-
-            if (!empty($rows)) {
-                $rows = array_reverse($rows);
-                if ($tf === self::TIMEFRAME_2H) {
-                    return $this->aggregate2H($rows);
-                } elseif ($tf === self::TIMEFRAME_4H) {
-                    return $this->aggregate4H($rows);
-                }
-                $out = [];
-                foreach ($rows as $r) {
-                    $out[] = [
-                        'open' => (float) $r['open'],
-                        'high' => (float) $r['high'],
-                        'low' => (float) $r['low'],
-                        'close' => (float) $r['close'],
-                        'volume' => (int) $r['volume'],
-                        'date' => $r['datetime'],
-                    ];
-                }
-                return $out;
-            }
-        } catch (\Throwable $e) {
-            // fallback daily
-        }
-
-        $daily = DailyPrice::find()
-            ->where(['stock_id' => $stockId])
-            ->orderBy(['date' => SORT_DESC])
-            ->limit($limit)
-            ->asArray()
-            ->all();
-        return array_reverse($daily);
-    }
-
-    private function aggregate2H(array $bars): array
-    {
-        $out = [];
-        $chunks = array_chunk($bars, 2);
-        foreach ($chunks as $c) {
-            $out[] = [
-                'open' => (float) $c[0]['open'],
-                'high' => max(array_column($c, 'high')),
-                'low' => min(array_column($c, 'low')),
-                'close' => (float) end($c)['close'],
-                'volume' => array_sum(array_column($c, 'volume')),
-                'date' => end($c)['datetime'],
-            ];
-        }
-        return $out;
-    }
-
-    private function aggregate4H(array $bars): array
-    {
-        $out = [];
-        $chunks = array_chunk($bars, 4);
-        foreach ($chunks as $c) {
-            $out[] = [
-                'open' => (float) $c[0]['open'],
-                'high' => max(array_column($c, 'high')),
-                'low' => min(array_column($c, 'low')),
-                'close' => (float) end($c)['close'],
-                'volume' => array_sum(array_column($c, 'volume')),
-                'date' => end($c)['datetime'],
-            ];
-        }
-        return $out;
     }
 }
 

@@ -2,765 +2,685 @@
 
 declare(strict_types=1);
 
+use app\assets\ChartAsset;
+use app\helpers\SvgHelper;
+use app\services\BacktestMetricsHelper;
+use app\services\StochasticService;
+use app\services\StochLearningService;
+use yii\bootstrap5\Html;
+use yii\helpers\Url;
+
 /** @var yii\web\View $this */
 /** @var app\models\Stock $stock */
 /** @var array $analysis */
 /** @var array $params */
 /** @var array $timeframes */
-/** @var bool|null $runBacktest */
+/** @var bool $runBacktest */
 /** @var array|null $backtestResult */
-
-use app\assets\ChartAsset;
-use app\services\StochasticService;
-use yii\bootstrap5\Html;
-use yii\helpers\Url;
+/** @var array|null $learningResult */
+/** @var int $btLookback */
+/** @var string $btTpModel */
+/** @var bool $btTrendFilter */
+/** @var bool $btCandleConfirm */
+/** @var bool $runLearn */
+/** @var string $learnMode */
+/** @var app\models\StochLearningProfile|null $bestLearned */
+/** @var bool $autoAppliedLearned */
+/** @var app\models\StochLearningProfile|null $recordedProfile */
+/** @var app\models\StochLearningProfile[] $leaderboard */
+/** @var app\models\StochLearningProfile[] $bySetup */
+/** @var array<int, app\models\StochLearningProfile|null> $crossTfSummary */
 
 ChartAsset::register($this);
 
-$this->title = 'Trading Plan Stochastic: ' . $stock->symbol . ' — ' . $analysis['strategy_name'];
-$this->params['breadcrumbs'][] = ['label' => 'Stochastic Strategy Scanner', 'url' => ['index']];
-$this->params['breadcrumbs'][] = $stock->symbol;
+$timeframe = (int) ($params['timeframe'] ?? StochasticService::TIMEFRAME_1D);
+$periodK = (int) ($params['periodK'] ?? 14);
+$smoothK = (int) ($params['smoothK'] ?? 3);
+$periodD = (int) ($params['periodD'] ?? 3);
+$lookback = (int) ($params['lookback'] ?? 80);
+$tfLabel = $timeframes[$timeframe] ?? '1D';
+$setupLabel = sprintf('Stoch(%d, %d, %d)', $periodK, $smoothK, $periodD);
 
-$currentTimeframe = (int) ($params['timeframe'] ?? StochasticService::TIMEFRAME_1D);
-$action = $analysis['action'];
-$runBacktest = $runBacktest ?? false;
-$actionBadgeColor = match ($action) {
-    StochasticService::ACTION_STRONG_BUY, StochasticService::ACTION_BUY => 'success',
-    StochasticService::ACTION_TAKE_PROFIT => 'warning text-dark',
-    StochasticService::ACTION_SELL => 'danger',
-    default => 'secondary',
+$this->title = "{$stock->symbol} — Analisis Stochastic Oscillator {$setupLabel} ({$tfLabel})";
+
+$action = (string) ($analysis['action'] ?? StochasticService::ACTION_WATCH);
+$actionBadgeClass = match ($action) {
+    StochasticService::ACTION_STRONG_BUY => 'bg-success',
+    StochasticService::ACTION_BUY => 'bg-primary',
+    StochasticService::ACTION_SELL => 'bg-danger',
+    StochasticService::ACTION_TAKE_PROFIT => 'bg-warning text-dark',
+    default => 'bg-secondary',
 };
 
-// Siapkan data untuk ECharts
-$dates = $analysis['dates'];
-$ohlc = [];
-$volData = [];
+$chg = (float) ($analysis['change_pct'] ?? 0.0);
+$chgClass = $chg >= 0 ? 'text-success' : 'text-danger';
 
-foreach ($analysis['candles'] as $c) {
-    $ohlc[] = [(float) $c['open'], (float) $c['close'], (float) $c['low'], (float) $c['high']];
+$checklist = is_array($analysis['checklist'] ?? null) ? $analysis['checklist'] : [];
+$passedCount = 0;
+foreach ($checklist as $chk) {
+    if (!empty($chk['pass'])) {
+        $passedCount++;
+    }
+}
+
+$candles = is_array($analysis['candles'] ?? null) ? $analysis['candles'] : [];
+$dates = is_array($analysis['dates'] ?? null) ? $analysis['dates'] : [];
+$kSeries = is_array($analysis['k_series'] ?? null) ? $analysis['k_series'] : [];
+$dSeries = is_array($analysis['d_series'] ?? null) ? $analysis['d_series'] : [];
+
+$ohlcData = [];
+$volData = [];
+foreach ($candles as $c) {
+    $o = round((float) $c['open'], 2);
+    $cl = round((float) $c['close'], 2);
+    $l = round((float) $c['low'], 2);
+    $h = round((float) $c['high'], 2);
+    $ohlcData[] = [$o, $cl, $l, $h];
     $volData[] = [
-        'value' => (int) $c['volume'],
-        'itemStyle' => [
-            'color' => ((float) $c['close'] >= (float) $c['open']) ? '#26a69a' : '#ef5350',
-        ],
+        'value' => (int) ($c['volume'] ?? 0),
+        'itemStyle' => ['color' => $cl >= $o ? 'rgba(25, 135, 84, 0.45)' : 'rgba(220, 53, 69, 0.45)'],
     ];
 }
 
-$kSeries = array_map(fn($v) => $v !== null ? round((float) $v, 2) : null, $analysis['k_series']);
-$dSeries = array_map(fn($v) => $v !== null ? round((float) $v, 2) : null, $analysis['d_series']);
+$entryPrice = (float) ($analysis['entry_price'] ?? 0.0);
+$stopLoss = (float) ($analysis['stop_loss'] ?? 0.0);
+$tp1 = (float) ($analysis['target_profit_1'] ?? 0.0);
+$tp2 = (float) ($analysis['target_profit_2'] ?? 0.0);
+$tp3 = (float) ($analysis['target_profit_3'] ?? round($tp2 * 1.03, 2));
 
-// MarkLines level trading
 $markLines = [
-    [
-        'yAxis' => $analysis['entry_price'],
-        'name' => 'Entry',
-        'lineStyle' => ['color' => '#0d6efd', 'type' => 'solid', 'width' => 2],
-        'label' => ['formatter' => 'Entry: $' . number_format($analysis['entry_price'], 2), 'position' => 'insideEndTop'],
+    ['yAxis' => $entryPrice, 'name' => 'Entry', 'lineStyle' => ['color' => '#0d6efd', 'type' => 'solid', 'width' => 1.5], 'label' => ['formatter' => 'Entry: ' . number_format($entryPrice, 2), 'position' => 'insideEndTop']],
+    ['yAxis' => $stopLoss, 'name' => 'SL', 'lineStyle' => ['color' => '#dc3545', 'type' => 'dashed', 'width' => 1.5], 'label' => ['formatter' => 'SL: ' . number_format($stopLoss, 2), 'position' => 'insideEndBottom']],
+    ['yAxis' => $tp1, 'name' => 'TP1', 'lineStyle' => ['color' => '#198754', 'type' => 'dashed', 'width' => 1.5], 'label' => ['formatter' => 'TP1: ' . number_format($tp1, 2), 'position' => 'insideEndTop']],
+    ['yAxis' => $tp2, 'name' => 'TP2', 'lineStyle' => ['color' => '#0dcaf0', 'type' => 'dashed', 'width' => 1.2], 'label' => ['formatter' => 'TP2: ' . number_format($tp2, 2), 'position' => 'insideEndTop']],
+];
+if ($tp3 > 0) {
+    $markLines[] = ['yAxis' => $tp3, 'name' => 'TP3', 'lineStyle' => ['color' => '#6f42c1', 'type' => 'dotted', 'width' => 1.5], 'label' => ['formatter' => 'TP3: ' . number_format($tp3, 2), 'position' => 'insideEndTop']];
+}
+if (!empty($analysis['fib50']) && (float) $analysis['fib50'] > 0) {
+    $markLines[] = ['yAxis' => (float) $analysis['fib50'], 'name' => 'Fib 50%', 'lineStyle' => ['color' => '#f59e0b', 'type' => 'dotted', 'width' => 1], 'label' => ['formatter' => 'Fib 50%: ' . number_format((float) $analysis['fib50'], 2), 'position' => 'insideStartTop']];
+}
+
+$chartOption = [
+    'animation' => false,
+    'tooltip' => [
+        'trigger' => 'axis',
+        'axisPointer' => ['type' => 'cross'],
     ],
-    [
-        'yAxis' => $analysis['stop_loss'],
-        'name' => 'Stop Loss',
-        'lineStyle' => ['color' => '#dc3545', 'type' => 'dashed', 'width' => 2],
-        'label' => ['formatter' => 'SL: $' . number_format($analysis['stop_loss'], 2) . ' (-' . $analysis['stop_loss_pct'] . '%)', 'position' => 'insideEndBottom'],
+    'axisPointer' => [
+        'link' => [['xAxisIndex' => 'all']],
     ],
-    [
-        'yAxis' => $analysis['target_profit_1'],
-        'name' => 'TP 1',
-        'lineStyle' => ['color' => '#198754', 'type' => 'dashed', 'width' => 2],
-        'label' => ['formatter' => 'TP1: $' . number_format($analysis['target_profit_1'], 2) . ' (+' . $analysis['target_profit_1_pct'] . '%)', 'position' => 'insideEndTop'],
+    'grid' => [
+        ['left' => '6%', 'right' => '6%', 'top' => '6%', 'height' => '52%'],
+        ['left' => '6%', 'right' => '6%', 'top' => '63%', 'height' => '10%'],
+        ['left' => '6%', 'right' => '6%', 'top' => '78%', 'height' => '16%'],
     ],
-    [
-        'yAxis' => $analysis['target_profit_2'],
-        'name' => 'TP 2',
-        'lineStyle' => ['color' => '#0f766e', 'type' => 'dotted', 'width' => 1.5],
-        'label' => ['formatter' => 'TP2: $' . number_format($analysis['target_profit_2'], 2) . ' (+' . $analysis['target_profit_2_pct'] . '%)', 'position' => 'insideEndTop'],
+    'xAxis' => [
+        ['type' => 'category', 'data' => $dates, 'boundaryGap' => true, 'axisLine' => ['onZero' => false], 'axisLabel' => ['show' => false], 'gridIndex' => 0],
+        ['type' => 'category', 'data' => $dates, 'boundaryGap' => true, 'axisLabel' => ['show' => false], 'gridIndex' => 1],
+        ['type' => 'category', 'data' => $dates, 'boundaryGap' => true, 'gridIndex' => 2],
+    ],
+    'yAxis' => [
+        ['scale' => true, 'splitArea' => ['show' => true], 'gridIndex' => 0],
+        ['scale' => true, 'splitNumber' => 2, 'axisLabel' => ['show' => false], 'axisLine' => ['show' => false], 'splitLine' => ['show' => false], 'gridIndex' => 1],
+        ['min' => 0, 'max' => 100, 'interval' => 20, 'gridIndex' => 2],
+    ],
+    'dataZoom' => [
+        ['type' => 'inside', 'xAxisIndex' => [0, 1, 2], 'start' => 20, 'end' => 100],
+        ['show' => true, 'xAxisIndex' => [0, 1, 2], 'type' => 'slider', 'bottom' => '0%', 'height' => 18, 'start' => 20, 'end' => 100],
+    ],
+    'series' => [
+        [
+            'name' => $stock->symbol,
+            'type' => 'candlestick',
+            'xAxisIndex' => 0,
+            'yAxisIndex' => 0,
+            'data' => $ohlcData,
+            'itemStyle' => [
+                'color' => '#198754',
+                'color0' => '#dc3545',
+                'borderColor' => '#198754',
+                'borderColor0' => '#dc3545',
+            ],
+            'markLine' => [
+                'symbol' => ['none', 'none'],
+                'silent' => true,
+                'data' => $markLines,
+            ],
+        ],
+        [
+            'name' => 'Volume',
+            'type' => 'bar',
+            'xAxisIndex' => 1,
+            'yAxisIndex' => 1,
+            'data' => $volData,
+        ],
+        [
+            'name' => '%K (' . $periodK . ',' . $smoothK . ')',
+            'type' => 'line',
+            'xAxisIndex' => 2,
+            'yAxisIndex' => 2,
+            'data' => array_map(fn ($v) => $v !== null ? round((float) $v, 2) : null, $kSeries),
+            'smooth' => true,
+            'showSymbol' => false,
+            'lineStyle' => ['color' => '#2563eb', 'width' => 2],
+            'markLine' => [
+                'symbol' => ['none', 'none'],
+                'silent' => true,
+                'data' => [
+                    ['yAxis' => 80, 'lineStyle' => ['color' => '#dc3545', 'type' => 'dashed'], 'label' => ['formatter' => '80 Overbought']],
+                    ['yAxis' => 20, 'lineStyle' => ['color' => '#198754', 'type' => 'dashed'], 'label' => ['formatter' => '20 Oversold']],
+                ],
+            ],
+        ],
+        [
+            'name' => '%D (' . $periodD . ')',
+            'type' => 'line',
+            'xAxisIndex' => 2,
+            'yAxisIndex' => 2,
+            'data' => array_map(fn ($v) => $v !== null ? round((float) $v, 2) : null, $dSeries),
+            'smooth' => true,
+            'showSymbol' => false,
+            'lineStyle' => ['color' => '#f97316', 'width' => 1.5, 'type' => 'dashed'],
+        ],
     ],
 ];
-
-if (!empty($analysis['shakeout_low']['detected']) && !empty($analysis['shakeout_low']['support_level'])) {
-    $markLines[] = [
-        'yAxis' => $analysis['shakeout_low']['support_level'],
-        'name' => 'Support (Reclaimed)',
-        'lineStyle' => ['color' => '#f59e0b', 'type' => 'dotted', 'width' => 1.8],
-        'label' => ['formatter' => 'Support Reclaimed: $' . number_format($analysis['shakeout_low']['support_level'], 2), 'position' => 'insideStartTop', 'color' => '#b45309'],
-    ];
-}
-
-$chartId = 'stochastic-echarts-container';
+$chartJson = json_encode($chartOption, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+$this->registerJs(<<<JS
+(function() {
+    var dom = document.getElementById('stochastic-echarts-container');
+    if (!dom || typeof echarts === 'undefined') return;
+    var ch = echarts.init(dom);
+    ch.setOption({$chartJson});
+    window.addEventListener('resize', function() { ch.resize(); });
+})();
+JS
+);
 ?>
 
-<!-- Header Title Bar Unified -->
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-    <div>
-        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-            <h1 class="h3 mb-0 fw-bold text-dark font-monospace">
-                <?= Html::encode($stock->symbol) ?>
-            </h1>
-            <span class="badge bg-light text-secondary border fs-6"><?= Html::encode($stock->exchange ?: 'NASDAQ') ?></span>
-            <span class="badge bg-<?= $actionBadgeColor ?> fs-6 px-3 py-1 shadow-sm">
-                <?= Html::encode($action) ?>
-            </span>
-            <span class="badge bg-primary fs-6 px-3 py-1 shadow-sm">
-                <?= \app\helpers\SvgHelper::icon('stopwatch') ?> <?= Html::encode($timeframes[$currentTimeframe] ?? 'Daily') ?>
-            </span>
-            <span class="badge bg-dark fs-6 px-3 py-1 shadow-sm">
-                Stoch (<?= (int) ($params['periodK'] ?? 14) ?>, <?= (int) ($params['smoothK'] ?? 3) ?>, <?= (int) ($params['periodD'] ?? 3) ?>)
-            </span>
-            <?php if (!empty($analysis['shakeout_low']['detected'])): ?>
-                <span class="badge bg-warning text-dark fs-6 px-3 py-1 shadow-sm border border-warning">
-                    <?= \app\helpers\SvgHelper::icon('lightning-charge-fill') ?> Shakeout Low (-<?= $analysis['shakeout_low']['sweep_pct'] ?>%)
-                </span>
-            <?php endif; ?>
-            <span class="badge bg-purple text-white fs-6 px-3 py-1 shadow-sm" style="background-color: #6f42c1;">
-                %K: <?= number_format((float)$analysis['curr_k'], 1) ?> | %D: <?= number_format((float)$analysis['curr_d'], 1) ?>
-            </span>
-        </div>
-        <p class="text-muted small mb-0">
-            <?= Html::encode($stock->name) ?> &bull; Sektor: <strong><?= Html::encode($stock->sector ?? 'Umum') ?></strong>
-            &bull; Waktu Data: <strong><?= Html::encode($analysis['dates'][count($analysis['dates']) - 1] ?? date('Y-m-d')) ?></strong>
-        </p>
-    </div>
+<style>
+    .detail-hero {
+        background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 60%, #312e81 100%);
+        color: #f8fafc;
+        border-radius: 14px;
+        padding: 20px 24px;
+        margin-bottom: 18px;
+    }
+    .price-pill-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 12px 14px;
+        height: 100%;
+    }
+</style>
+
+<!-- Top Bar Navigation -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2">
-        <div class="btn-group btn-group-sm shadow-sm" role="group">
-            <?php foreach ($timeframes as $tfKey => $tfLabel): ?>
+        <?= Html::a(
+            SvgHelper::icon('arrow-left') . ' Kembali ke Scanner',
+            ['/stochastic/index', 'timeframe' => $timeframe],
+            ['class' => 'btn btn-outline-secondary btn-sm fw-semibold']
+        ) ?>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Timeframe switcher">
+            <?php foreach ($timeframes as $tfVal => $tfName): ?>
                 <?= Html::a(
-                    Html::encode($tfLabel),
-                    ['/stochastic/detail', 'symbol' => $stock->symbol, 'timeframe' => $tfKey],
-                    ['class' => 'btn btn-sm ' . ($currentTimeframe === $tfKey ? 'btn-primary' : 'btn-outline-secondary')]
+                    Html::encode(StochasticService::getTimeframeLabel((int) $tfVal)),
+                    ['/stochastic/detail', 'symbol' => $stock->symbol, 'timeframe' => $tfVal],
+                    ['class' => 'btn ' . ((int) $timeframe === (int) $tfVal ? 'btn-primary fw-bold' : 'btn-outline-primary')]
                 ) ?>
             <?php endforeach; ?>
         </div>
+    </div>
 
-        <?= Html::a(
-            \app\helpers\SvgHelper::icon('graph-up-arrow') . ' Uji Backtest',
-            [
-                '/stochastic/detail',
-                'symbol' => $stock->symbol,
-                'timeframe' => $currentTimeframe,
-                'backtest' => 1,
-            ],
-            [
-                'class' => 'btn btn-sm ' . ($runBacktest ? 'btn-success fw-bold shadow-sm' : 'btn-outline-primary shadow-sm'),
-                'title' => 'Jalankan Validasi & Backtesting historis Stochastic per kode saham ini',
-            ]
-        ) ?>
-
-        <?= Html::a(
-            \app\helpers\SvgHelper::icon('arrow-left') . ' Kembali ke Scanner',
-            ['/stochastic/index', 'timeframe' => $currentTimeframe],
-            ['class' => 'btn btn-sm btn-outline-secondary shadow-sm']
-        ) ?>
-        <?= \app\widgets\BlogQuickPostWidget::widget([
-            'symbol' => $stock->symbol,
-            'stockName' => $stock->name,
-            'timeFrame' => (($currentTimeframe === 24 || $currentTimeframe === 0) ? '1D' : ($currentTimeframe . 'H')),
-            'strategyName' => 'stochastic-oscillator',
-            'analysisDate' => substr((string) ($analysis['dates'][count($analysis['dates']) - 1] ?? date('Y-m-d')), 0, 10),
-            'targetElementId' => $chartId,
-            'metrics' => [
-                'current_price' => $analysis['entry_price'] ?? null,
-                'stop_loss' => $analysis['stop_loss'] ?? null,
-                'target_1' => $analysis['target_profit_1'] ?? null,
-                'target_2' => $analysis['target_profit_2'] ?? null,
-                'curr_k' => $analysis['curr_k'] ?? null,
-                'curr_d' => $analysis['curr_d'] ?? null,
-                'action' => $action ?? 'BUY',
-                'strategy_name' => $analysis['strategy_name'] ?? null,
-            ],
-            'buttonClass' => 'btn btn-outline-warning text-dark btn-sm shadow-sm fw-bold',
-        ]) ?>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-dark"><?= Html::encode($setupLabel) ?></span>
+        <span class="badge <?= $actionBadgeClass ?> fs-6 px-3 py-1"><?= Html::encode($action) ?></span>
     </div>
 </div>
 
-<!-- Backtesting Section (Jika Diaktifkan) -->
-<?php if ($runBacktest && !empty($backtestResult)): ?>
+<!-- Alerts -->
+<?php if (!empty($analysis['is_fallback_tf'])): ?>
+    <div class="alert alert-warning border-warning d-flex align-items-center gap-2 py-2 small mb-3">
+        <span>⚠️</span>
+        <div>
+            Data intraday <strong><?= Html::encode($tfLabel) ?></strong> untuk <?= Html::encode($stock->symbol) ?> belum mencukupi, sehingga sistem otomatis beralih ke data <strong>Daily (1D)</strong>.
+        </div>
+    </div>
+<?php endif; ?>
+
+<?php if ($autoAppliedLearned && $bestLearned !== null): ?>
+    <div class="alert alert-success border-success bg-success bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <strong>✨ Setup Optimal Terpelajari Diterapkan Otomatis:</strong>
+            <span class="badge bg-primary ms-1"><?= Html::encode($bestLearned->getSetupLabel()) ?></span>
+            &bull; Model TP: <span class="badge bg-info text-dark"><?= Html::encode(BacktestMetricsHelper::getTpLabel((string) $bestLearned->tp_model)) ?></span>
+            &bull; Kepastian: <strong><?= number_format((float) $bestLearned->certainty_score, 1) ?>%</strong>
+            (diuji <?= (int) $bestLearned->backtest_count ?>x)
+        </div>
+        <?= Html::a(
+            'Reset ke Default (14, 3, 3)',
+            ['/stochastic/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'useDefault' => 1],
+            ['class' => 'btn btn-sm btn-outline-dark']
+        ) ?>
+    </div>
+<?php endif; ?>
+
+<!-- Hero Summary -->
+<div class="detail-hero">
+    <div class="row align-items-center g-3">
+        <div class="col-lg-7">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h2 class="mb-0 fw-bold text-white"><?= Html::encode($stock->symbol) ?></h2>
+                <span class="badge bg-light text-dark"><?= Html::encode($stock->exchange ?: 'IDX/US') ?></span>
+                <span class="badge bg-secondary"><?= Html::encode($stock->sector ?: 'General') ?></span>
+                <span class="badge" style="background:#4f46e5;"><?= Html::encode($setupLabel) ?></span>
+            </div>
+            <div class="text-light opacity-75 mb-2"><?= Html::encode($stock->name) ?></div>
+            <div class="d-flex flex-wrap gap-2 small">
+                <span class="badge bg-<?= !empty($analysis['is_above_ema20']) ? 'success' : 'danger' ?>">
+                    EMA20: <?= $analysis['ema20'] !== null ? number_format((float) $analysis['ema20'], 2) : '-' ?>
+                </span>
+                <span class="badge bg-<?= !empty($analysis['is_above_ma50']) ? 'success' : 'danger' ?>">
+                    MA50: <?= $analysis['ma50'] !== null ? number_format((float) $analysis['ma50'], 2) : '-' ?>
+                </span>
+                <span class="badge <?= !empty($analysis['is_golden_pocket']) ? 'bg-warning text-dark' : 'bg-secondary' ?>">
+                    Fib Golden Zone: <?= !empty($analysis['is_golden_pocket']) ? 'AKTIF (50%-61.8%)' : 'Di Luar Zona' ?>
+                </span>
+                <span class="badge bg-info text-dark">
+                    Candle: <?= Html::encode($analysis['candle_pattern'] ?? '-') ?>
+                </span>
+            </div>
+        </div>
+        <div class="col-lg-5 text-lg-end">
+            <div class="display-6 fw-bold text-white mb-0">
+                <?= number_format((float) $analysis['current_price'], 2) ?>
+                <span class="fs-5 ms-1 <?= $chg >= 0 ? 'text-success' : 'text-danger' ?>" style="filter:brightness(1.3);">
+                    (<?= ($chg >= 0 ? '+' : '') . number_format($chg, 2) ?>%)
+                </span>
+            </div>
+            <div class="small text-light opacity-75 mt-1">
+                %K: <strong><?= number_format((float) $analysis['curr_k'], 2) ?></strong> &bull;
+                %D: <strong><?= number_format((float) $analysis['curr_d'], 2) ?></strong> &bull;
+                Zona: <strong><?= Html::encode($analysis['zone']) ?></strong> &bull;
+                Confidence: <strong><?= (int) $analysis['confidence_score'] ?>%</strong>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 6 Highlight Price Cards (Entry, SL, TP1, TP2, TP3, R:R) -->
+<div class="row g-2 mb-4">
+    <div class="col-6 col-md-4 col-lg-2">
+        <div class="price-pill-card border-primary">
+            <div class="small text-muted fw-semibold">ENTRY PRICE</div>
+            <div class="fs-5 fw-bold text-primary"><?= number_format($entryPrice, 2) ?></div>
+            <div class="small text-muted">Sinyal: <?= Html::encode($analysis['strategy_badge'] ?? '-') ?></div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+        <div class="price-pill-card border-danger">
+            <div class="small text-muted fw-semibold">STOP LOSS</div>
+            <div class="fs-5 fw-bold text-danger"><?= number_format($stopLoss, 2) ?></div>
+            <div class="small text-danger">-<?= number_format((float) $analysis['stop_loss_pct'], 2) ?>%</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+        <div class="price-pill-card border-success">
+            <div class="small text-muted fw-semibold">TARGET PROFIT 1</div>
+            <div class="fs-5 fw-bold text-success"><?= number_format($tp1, 2) ?></div>
+            <div class="small text-success fw-semibold">+<?= number_format((float) $analysis['target_profit_1_pct'], 2) ?>%</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+        <div class="price-pill-card border-info">
+            <div class="small text-muted fw-semibold">TARGET PROFIT 2</div>
+            <div class="fs-5 fw-bold text-info"><?= number_format($tp2, 2) ?></div>
+            <div class="small text-info fw-semibold">+<?= number_format((float) $analysis['target_profit_2_pct'], 2) ?>%</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+        <div class="price-pill-card" style="border-color:#c4b5fd;">
+            <div class="small text-muted fw-semibold">TARGET PROFIT 3</div>
+            <div class="fs-5 fw-bold" style="color:#6d28d9;"><?= number_format($tp3, 2) ?></div>
+            <div class="small" style="color:#6d28d9;">
+                +<?= number_format((float) ($analysis['target_profit_3_pct'] ?? 0), 2) ?>%
+                <?php if (!empty($analysis['tp_calibrated'])): ?>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:9px;">MFE</span>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+        <div class="price-pill-card">
+            <div class="small text-muted fw-semibold">RISK : REWARD</div>
+            <div class="fs-5 fw-bold text-dark">1 : <?= number_format((float) $analysis['risk_reward_ratio'], 2) ?></div>
+            <div class="small text-muted text-truncate" title="<?= Html::encode((string) ($analysis['tp_source'] ?? '')) ?>">
+                <?= Html::encode((string) ($analysis['tp_source'] ?? 'Static RR')) ?>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Backtest & Learning Control Panel -->
+<div class="card border-0 shadow-sm mb-4" id="backtest-form-box">
+    <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold text-dark">
+            <?= SvgHelper::icon('sliders') ?> Parameter Osilator, Walk-Forward Backtest &amp; Adaptive Learning
+        </h6>
+        <small class="text-muted">Atur %K / Smooth / %D, pilih Model TP, lalu uji atau biarkan sistem mencari setup paling menguntungkan.</small>
+    </div>
+    <div class="card-body">
+        <form method="get" action="<?= Url::to(['/stochastic/detail']) ?>">
+            <input type="hidden" name="symbol" value="<?= Html::encode($stock->symbol) ?>">
+            <input type="hidden" name="timeframe" value="<?= (int) $timeframe ?>">
+
+            <div class="row g-2 align-items-end">
+                <div class="col-6 col-md-1">
+                    <label class="form-label small fw-semibold mb-1">%K Period</label>
+                    <input type="number" name="periodK" min="3" max="50" class="form-control form-control-sm" value="<?= $periodK ?>">
+                </div>
+                <div class="col-6 col-md-1">
+                    <label class="form-label small fw-semibold mb-1">Smooth %K</label>
+                    <input type="number" name="smoothK" min="1" max="15" class="form-control form-control-sm" value="<?= $smoothK ?>">
+                </div>
+                <div class="col-6 col-md-1">
+                    <label class="form-label small fw-semibold mb-1">%D Period</label>
+                    <input type="number" name="periodD" min="1" max="15" class="form-control form-control-sm" value="<?= $periodD ?>">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Horizon Backtest</label>
+                    <select name="btLookback" class="form-select form-select-sm">
+                        <?php foreach ([150 => '150 Bar', 300 => '300 Bar (Standar)', 500 => '500 Bar (Panjang)'] as $lbVal => $lbLabel): ?>
+                            <option value="<?= $lbVal ?>" <?= (int) $btLookback === $lbVal ? 'selected' : '' ?>><?= $lbLabel ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Model Target TP</label>
+                    <?= Html::dropDownList('btTpModel', $btTpModel, BacktestMetricsHelper::getTpModels(), ['class' => 'form-select form-select-sm']) ?>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Mode Auto-Learning</label>
+                    <select name="learnMode" class="form-select form-select-sm">
+                        <option value="<?= StochLearningService::MODE_QUICK ?>" <?= $learnMode === StochLearningService::MODE_QUICK ? 'selected' : '' ?>>Quick Search</option>
+                        <option value="<?= StochLearningService::MODE_DEEP ?>" <?= $learnMode === StochLearningService::MODE_DEEP ? 'selected' : '' ?>>Deep Grid (%K 5–21 Multi-Horizon)</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-3 d-flex flex-wrap gap-3 align-items-center pb-1">
+                    <div class="form-check form-switch mb-0">
+                        <input type="hidden" name="btTrendFilter" value="0">
+                        <input class="form-check-input" type="checkbox" name="btTrendFilter" value="1" id="btTrendFilterChk" <?= $btTrendFilter ? 'checked' : '' ?>>
+                        <label class="form-check-label small fw-semibold" for="btTrendFilterChk">Trend MA50 Guard</label>
+                    </div>
+                    <div class="form-check form-switch mb-0">
+                        <input type="hidden" name="btCandleConfirm" value="0">
+                        <input class="form-check-input" type="checkbox" name="btCandleConfirm" value="1" id="btCandleConfirmChk" <?= $btCandleConfirm ? 'checked' : '' ?>>
+                        <label class="form-check-label small fw-semibold" for="btCandleConfirmChk">Bullish Bar Filter</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top">
+                <button type="submit" name="backtest" value="1" class="btn btn-primary btn-sm fw-bold">
+                    <?= SvgHelper::icon('play-fill') ?> Jalankan Backtest &amp; Latih Setup
+                </button>
+                <button type="submit" name="learn" value="1" class="btn btn-warning text-dark btn-sm fw-bold">
+                    <?= SvgHelper::icon('cpu') ?> Auto-Learning Setup Terbaik
+                </button>
+                <button type="submit" class="btn btn-outline-secondary btn-sm">
+                    Terapkan Parameter Live Saja
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Backtest Result Section -->
+<?php if ($runBacktest && $backtestResult !== null): ?>
     <?= $this->render('_backtest_section', [
         'backtestResult' => $backtestResult,
-        'optimizeResult' => $optimizeResult ?? null,
-        'params' => $params,
+        'recordedProfile' => $recordedProfile,
         'stock' => $stock,
     ]) ?>
 <?php endif; ?>
 
-<!-- Parameter Tuning & Backtest Form -->
-<div class="card border-0 shadow-sm mb-4" id="backtest-form-box">
-    <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
-        <strong class="small text-secondary"><?= \app\helpers\SvgHelper::icon('sliders') ?> Parameter Analisis &amp; Pengujian Historis</strong>
-        <span class="badge bg-light text-muted border">Saham: <?= Html::encode($stock->symbol) ?></span>
-    </div>
-    <div class="card-body p-3">
-        <?= Html::beginForm(['/stochastic/detail'], 'get', ['class' => 'row g-2 align-items-end']) ?>
-            <?= Html::hiddenInput('symbol', $stock->symbol) ?>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Timeframe</label>
-                <?= Html::dropDownList('timeframe', $currentTimeframe, $timeframes, ['class' => 'form-select form-select-sm']) ?>
-            </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Period %K, Smooth, %D</label>
-                <div class="input-group input-group-sm">
-                    <?= Html::input('number', 'periodK', $params['periodK'] ?? 14, ['class' => 'form-control', 'min' => 2, 'max' => 50, 'placeholder' => 'K']) ?>
-                    <?= Html::input('number', 'smoothK', $params['smoothK'] ?? 3, ['class' => 'form-control', 'min' => 1, 'max' => 10, 'placeholder' => 'SK']) ?>
-                    <?= Html::input('number', 'periodD', $params['periodD'] ?? 3, ['class' => 'form-control', 'min' => 1, 'max' => 10, 'placeholder' => 'D']) ?>
-                </div>
-            </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Histori Backtest</label>
-                <?= Html::dropDownList('btLookback', Yii::$app->request->get('btLookback', 300), [
-                    150 => '150 Bar',
-                    300 => '300 Bar (Rekomendasi)',
-                    500 => '500 Bar',
-                ], ['class' => 'form-select form-select-sm']) ?>
-            </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Target Profit Model</label>
-                <?= Html::dropDownList('btTpModel', $btTpModel ?? Yii::$app->request->get('btTpModel', $currentTimeframe === 24 ? 'standard' : 'adaptive'), \app\services\BacktestMetricsHelper::getTpModels(), ['class' => 'form-select form-select-sm']) ?>
-            </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Filter Proteksi</label>
-                <div class="form-check form-switch pt-1">
-                    <?= Html::checkbox('btTrendFilter', (bool) Yii::$app->request->get('btTrendFilter', 1), [
-                        'class' => 'form-check-input',
-                        'id' => 'btTrendFilterCheck',
-                        'value' => '1',
-                        'uncheck' => '0',
-                    ]) ?>
-                    <label class="form-check-label small" for="btTrendFilterCheck">Trend Guard</label>
-                </div>
-            </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Konfirmasi Candle</label>
-                <div class="form-check form-switch pt-1">
-                    <?= Html::checkbox('btCandleConfirm', (bool) Yii::$app->request->get('btCandleConfirm', 1), [
-                        'class' => 'form-check-input',
-                        'id' => 'btCandleConfirmCheck',
-                        'value' => '1',
-                        'uncheck' => '0',
-                    ]) ?>
-                    <label class="form-check-label small" for="btCandleConfirmCheck">Bullish Bar</label>
-                </div>
-            </div>
-            <div class="col-12 text-end d-flex flex-wrap justify-content-end gap-2 mt-3">
-                <?= Html::submitButton(\app\helpers\SvgHelper::icon('arrow-repeat') . ' Update Analisis', ['class' => 'btn btn-sm btn-outline-secondary px-3 shadow-sm']) ?>
-                <?= Html::submitButton(\app\helpers\SvgHelper::icon('graph-up-arrow') . ' Jalankan Backtest', [
-                    'name' => 'backtest',
-                    'value' => '1',
-                    'class' => 'btn btn-sm btn-success fw-bold px-3 shadow-sm'
-                ]) ?>
-                <?= Html::submitButton(\app\helpers\SvgHelper::icon('cpu') . ' Auto-Learning (%K, Smooth, %D)', [
-                    'name' => 'optimize',
-                    'value' => '1',
-                    'class' => 'btn btn-sm btn-primary fw-bold px-3 shadow-sm',
-                    'title' => 'Uji puluhan kombinasi %K, Smooth, %D secara Walk-Forward untuk menemukan setup terbaik saham ini',
-                ]) ?>
-            </div>
-        <?= Html::endForm() ?>
-    </div>
-</div>
+<!-- Adaptive Learning Section -->
+<?= $this->render('_learning_section', [
+    'stock' => $stock,
+    'timeframe' => $timeframe,
+    'timeframes' => $timeframes,
+    'bestLearned' => $bestLearned,
+    'leaderboard' => $leaderboard,
+    'bySetup' => $bySetup,
+    'crossTfSummary' => $crossTfSummary,
+    'btLookback' => $btLookback,
+    'autoAppliedLearned' => $autoAppliedLearned,
+    'periodK' => $periodK,
+    'smoothK' => $smoothK,
+    'periodD' => $periodD,
+]) ?>
 
-<!-- Highlight Cards: Entry, Stop Loss, Target TP1, Target TP2, R:R -->
+<!-- Two Column Trading Plan & 6-Point Checklist -->
 <div class="row g-3 mb-4">
-    <!-- Quick +3% Rebound Card jika terdeteksi di TF 1H -->
-    <?php if (!empty($analysis['is_quick_rebound'])): ?>
-        <div class="col-12">
-            <div class="card border-0 shadow-sm rounded-3 bg-warning bg-opacity-10 border border-warning">
-                <div class="card-body p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="fs-4 text-warning"><?= \app\helpers\SvgHelper::icon('lightning-charge-fill') ?></span>
-                        <div>
-                            <div class="fw-bold text-dark fs-6">
-                                Terdeteksi Kandidat Quick +3% Rebound (TF 1H)!
-                                <span class="badge bg-warning text-dark border border-warning ms-1">Skor: <?= $analysis['quick_rebound_score'] ?? 0 ?>%</span>
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold text-dark">📋 Rencana Trading &amp; Level Kunci</h6>
+                <span class="badge <?= $actionBadgeClass ?>"><?= Html::encode($action) ?></span>
+            </div>
+            <div class="card-body">
+                <?php if (!empty($analysis['shakeout_low']['detected'])): ?>
+                    <div class="alert alert-success py-2 px-3 small mb-2">
+                        <strong>🧹 Shakeout Low Sweep Terdeteksi!</strong>
+                        <?= Html::encode((string) ($analysis['shakeout_low']['description'] ?? 'Sweep likuiditas lalu rebound kuat.')) ?>
+                    </div>
+                <?php endif; ?>
+                <?php if (($analysis['divergence']['type'] ?? '') === 'BULLISH_REGULAR'): ?>
+                    <div class="alert alert-info py-2 px-3 small mb-2">
+                        <strong>📐 Bullish Divergence Aktif:</strong> Harga mencetak Lower Low sementara %K membentuk Higher Low.
+                    </div>
+                <?php endif; ?>
+                <?php if (!empty($analysis['is_quick_rebound'])): ?>
+                    <div class="alert alert-primary py-2 px-3 small mb-2">
+                        <strong>⚡ Intraday Quick Rebound (+3%)</strong> — Score: <strong><?= (int) $analysis['quick_rebound_score'] ?>/100</strong>
+                        &bull; Ruang ke Swing High 20-bar: <strong>+<?= number_format((float) $analysis['room_to_resistance_pct'], 2) ?>%</strong>
+                    </div>
+                <?php endif; ?>
+
+                <ul class="list-group list-group-flush small">
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Ulasan Sinyal</span>
+                        <span class="fw-semibold text-end" style="max-width:65%;"><?= Html::encode($analysis['description']) ?></span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Sumber Kalibrasi TP</span>
+                        <span class="fw-semibold"><?= Html::encode((string) ($analysis['tp_source'] ?? 'Static RR')) ?></span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Tren EMA20 / MA50</span>
+                        <span class="fw-semibold">
+                            <?= $analysis['ema20'] !== null ? number_format((float) $analysis['ema20'], 2) : '-' ?> /
+                            <?= $analysis['ma50'] !== null ? number_format((float) $analysis['ma50'], 2) : '-' ?>
+                            <span class="badge bg-light text-dark border ms-1"><?= Html::encode($analysis['trend_bias'] ?? 'NEUTRAL') ?></span>
+                        </span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Fibonacci Swing Range</span>
+                        <span class="fw-semibold">
+                            Low <?= number_format((float) ($analysis['swing_low'] ?? 0), 2) ?> — High <?= number_format((float) ($analysis['swing_high'] ?? 0), 2) ?>
+                        </span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Golden Pocket (50% / 61.8%)</span>
+                        <span class="fw-semibold <?= !empty($analysis['is_golden_pocket']) ? 'text-warning' : '' ?>">
+                            <?= number_format((float) ($analysis['fib50'] ?? 0), 2) ?> — <?= number_format((float) ($analysis['fib618'] ?? 0), 2) ?>
+                        </span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">RVOL (20-Bar) &amp; ATR%</span>
+                        <span class="fw-semibold"><?= number_format((float) $analysis['rvol'], 2) ?>x &bull; ATR <?= number_format((float) ($analysis['atr_pct'] ?? 0), 2) ?>%</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold text-dark">✅ 6-Point Multi-Strategy Trading Checklist</h6>
+                <span class="badge <?= $passedCount >= 4 ? 'bg-success' : ($passedCount >= 3 ? 'bg-warning text-dark' : 'bg-secondary') ?>">
+                    <?= $passedCount ?> / <?= count($checklist) ?> Terpenuhi
+                </span>
+            </div>
+            <div class="card-body">
+                <div class="list-group list-group-flush mb-3">
+                    <?php foreach ($checklist as $item): ?>
+                        <?php $ok = !empty($item['pass']); ?>
+                        <div class="list-group-item d-flex justify-content-between align-items-center px-0 py-2">
+                            <div>
+                                <div class="fw-semibold small text-dark"><?= Html::encode($item['label']) ?></div>
+                                <div class="text-muted" style="font-size:12px;"><?= Html::encode($item['detail']) ?></div>
                             </div>
-                            <small class="text-muted">
-                                Setup pantulan kilat: ATR 1H <strong><?= $analysis['atr_pct'] ?>%</strong> &bull; Ruang ke resistance terdekat: <strong>+<?= $analysis['room_to_resistance_pct'] ?>%</strong>
-                            </small>
+                            <span class="fs-5 <?= $ok ? 'text-success' : 'text-danger' ?>">
+                                <?= SvgHelper::icon($ok ? 'check-circle-fill' : 'x-circle-fill') ?>
+                            </span>
                         </div>
-                    </div>
-                    <div class="d-flex align-items-center gap-3">
-                        <div>
-                            <span class="small text-muted d-block text-end">Quick Target (+3.0%)</span>
-                            <span class="fw-bold text-success font-monospace fs-5">$<?= number_format((float)($analysis['quick_target_price'] ?? 0), 2) ?></span>
-                        </div>
-                        <div>
-                            <span class="small text-muted d-block text-end">Cut Loss Ketat (-1.2%)</span>
-                            <span class="fw-bold text-danger font-monospace fs-5">$<?= number_format((float)($analysis['quick_tight_sl'] ?? 0), 2) ?></span>
-                        </div>
-                    </div>
+                    <?php endforeach; ?>
                 </div>
-            </div>
-        </div>
-    <?php endif; ?>
 
-    <!-- Area Beli (Entry) Card -->
-    <div class="col-6 col-md-4 col-lg">
-        <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid var(--brand-primary) !important;">
-            <div class="card-body p-3">
-                <span class="small text-muted fw-bold text-uppercase d-block mb-1">Area Beli (Entry)</span>
-                <h4 class="fw-bold text-primary mb-0 font-monospace">
-                    $<?= number_format((float) $analysis['entry_price'], 2) ?>
-                </h4>
-                <small class="text-muted">Harga Pasar / Reclaim</small>
-            </div>
-        </div>
-    </div>
-
-    <!-- Stop Loss Card -->
-    <div class="col-6 col-md-4 col-lg">
-        <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid var(--brand-rose) !important;">
-            <div class="card-body p-3">
-                <span class="small text-muted fw-bold text-uppercase d-block mb-1">Stop Loss</span>
-                <h4 class="fw-bold text-danger mb-0 font-monospace">
-                    $<?= number_format((float) $analysis['stop_loss'], 2) ?>
-                </h4>
-                <small class="text-danger">-<?= $analysis['stop_loss_pct'] ?>% Risk</small>
-            </div>
-        </div>
-    </div>
-
-    <!-- Target Profit 1 Card -->
-    <div class="col-6 col-md-4 col-lg">
-        <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid var(--brand-emerald) !important;">
-            <div class="card-body p-3">
-                <span class="small text-muted fw-bold text-uppercase d-block mb-1">
-                    <?= !empty($analysis['tp_calibrated']) ? 'Target TP1 (Kalibrasi P35)' : 'Target TP1' ?>
-                </span>
-                <h4 class="fw-bold text-success mb-0 font-monospace">
-                    $<?= number_format((float) $analysis['target_profit_1'], 2) ?>
-                </h4>
-                <small class="text-success">+<?= $analysis['target_profit_1_pct'] ?>% Gain</small>
-                <?php if (!empty($analysis['tp_source'])): ?>
-                    <small class="d-block mt-1 <?= !empty($analysis['tp_calibrated']) ? 'text-success fw-semibold' : 'text-muted' ?>" style="font-size: 0.68rem;">
-                        <?= Html::encode($analysis['tp_source']) ?>
-                    </small>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-
-    <!-- Target Profit 2 Card -->
-    <div class="col-6 col-md-4 col-lg">
-        <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid #0f766e !important;">
-            <div class="card-body p-3">
-                <span class="small text-muted fw-bold text-uppercase d-block mb-1">
-                    <?= !empty($analysis['tp_calibrated']) ? 'Target TP2 (Kalibrasi P60)' : 'Target TP2 (Ekspansi)' ?>
-                </span>
-                <h4 class="fw-bold mb-0 font-monospace" style="color: #0f766e;">
-                    $<?= number_format((float) $analysis['target_profit_2'], 2) ?>
-                </h4>
-                <small style="color: #0f766e;">+<?= $analysis['target_profit_2_pct'] ?>% Gain</small>
-                <?php if (!empty($analysis['tp_source'])): ?>
-                    <small class="d-block mt-1 <?= !empty($analysis['tp_calibrated']) ? 'text-success fw-semibold' : 'text-muted' ?>" style="font-size: 0.68rem;">
-                        <?= Html::encode($analysis['tp_source']) ?>
-                    </small>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-
-    <?php if (!empty($analysis['target_profit_3'])): ?>
-    <!-- Target Profit 3 Card -->
-    <div class="col-6 col-md-4 col-lg">
-        <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid #d97706 !important;">
-            <div class="card-body p-3">
-                <span class="small text-muted fw-bold text-uppercase d-block mb-1">
-                    <?= !empty($analysis['tp_calibrated']) ? 'Target TP3 (Kalibrasi P80)' : 'Target TP3 (Runner)' ?>
-                </span>
-                <h4 class="fw-bold mb-0 font-monospace text-dark">
-                    $<?= number_format((float) $analysis['target_profit_3'], 2) ?>
-                </h4>
-                <small class="text-warning-emphasis">+<?= $analysis['target_profit_3_pct'] ?? 0 ?>% Gain</small>
-                <?php if (!empty($analysis['tp_source'])): ?>
-                    <small class="d-block mt-1 <?= !empty($analysis['tp_calibrated']) ? 'text-success fw-semibold' : 'text-muted' ?>" style="font-size: 0.68rem;">
-                        <?= Html::encode($analysis['tp_source']) ?>
-                    </small>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-    <?php endif; ?>
-
-    <!-- Risk:Reward / Score Card -->
-    <div class="col-12 col-md-4 col-lg">
-        <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid var(--brand-amber) !important;">
-            <div class="card-body p-3">
-                <span class="small text-muted fw-bold text-uppercase d-block mb-1">Risk : Reward</span>
-                <h4 class="fw-bold text-dark mb-0 font-monospace">
-                    1 : <?= $analysis['risk_reward_ratio'] ?>
-                </h4>
-                <small class="text-warning-emphasis">Winrate Score: <?= $analysis['confidence_score'] ?>%</small>
+                <div class="bg-light rounded border p-2 small text-muted">
+                    <strong>Strategi Eksekusi Multi-Target:</strong>
+                    Realisasikan sebagian posisi di <strong>TP1 (+<?= number_format((float) $analysis['target_profit_1_pct'], 1) ?>%)</strong> dan geser Stop Loss ke harga beli (Break Even), biarkan sisa posisi mengejar <strong>TP2</strong> hingga <strong>TP3</strong>.
+                </div>
             </div>
         </div>
     </div>
 </div>
 
-<?php if (!empty($analysis['shakeout_low']['detected'])): ?>
-    <!-- Shakeout Low (Wyckoff Spring) Highlight Card -->
-    <div class="alert alert-warning border border-warning shadow-sm rounded-4 mb-4 d-flex align-items-center gap-3 p-3">
-        <div class="rounded-circle d-flex align-items-center justify-content-center bg-warning text-dark flex-shrink-0" style="width: 48px; height: 48px; font-size: 1.5rem;">
-            <?= \app\helpers\SvgHelper::icon('lightning-charge-fill') ?>
-        </div>
-        <div class="flex-grow-1">
-            <div class="fw-bold text-dark d-flex align-items-center gap-2 flex-wrap">
-                <span>Pola Shakeout Low (Wyckoff Spring Reclaim) Terkonfirmasi!</span>
-                <span class="badge bg-danger text-white rounded-pill px-2 py-0" style="font-size:0.68rem;">HIGH WIN-RATE SETUP</span>
+<!-- Interactive Position Sizing & Multi-Target TP Calculator -->
+<div class="card border-0 shadow-sm mb-4" id="stoch-position-calculator">
+    <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold text-dark">
+            <?= SvgHelper::icon('calculator') ?> Kalkulator Ukuran Posisi &amp; Multi-Target TP (TP1 / TP2 / TP3)
+        </h6>
+        <small class="text-muted">Simulasi manajemen risiko otomatis berbasis Modal &amp; Risiko Maksimal per Trade</small>
+    </div>
+    <div class="card-body">
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold mb-1">Total Modal Trading</label>
+                <input type="number" id="calcCapital" class="form-control form-control-sm" value="10000" min="10" step="100">
             </div>
-            <div class="small text-muted mt-1">
-                Harga sempat menembus level support <strong class="text-dark">$<?= number_format($analysis['shakeout_low']['support_level'], 2) ?></strong> hingga titik terendah <strong class="text-danger">$<?= number_format($analysis['shakeout_low']['shakeout_low'], 2) ?></strong> (-<?= $analysis['shakeout_low']['sweep_pct'] ?>%) untuk memicu <em>stop-loss</em> ritel, lalu langsung di-<em>reclaim</em> kembali oleh penyerapan akumulasi cerdas dengan Stochastic %K di level <strong><?= $analysis['curr_k'] ?></strong>. Stop loss diatur ketat tepat di bawah jarum <em>sweep low</em>.
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold mb-1">Risiko / Trade (%)</label>
+                <input type="number" id="calcRiskPct" class="form-control form-control-sm" value="1.5" min="0.1" max="10" step="0.1">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold mb-1">Harga Entry</label>
+                <input type="number" id="calcEntry" class="form-control form-control-sm" value="<?= round($entryPrice, 2) ?>" step="0.01">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold mb-1">Stop Loss</label>
+                <input type="number" id="calcSl" class="form-control form-control-sm" value="<?= round($stopLoss, 2) ?>" step="0.01">
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold mb-1">Skema Realisasi Target Profit</label>
+                <select id="calcTpScheme" class="form-select form-select-sm">
+                    <option value="tp1">TP1 Konservatif (<?= number_format($tp1, 2) ?> | +<?= number_format((float) $analysis['target_profit_1_pct'], 1) ?>%)</option>
+                    <option value="tp2" selected>TP2 Seimbang (<?= number_format($tp2, 2) ?> | +<?= number_format((float) $analysis['target_profit_2_pct'], 1) ?>%)</option>
+                    <option value="tp3">TP3 Agresif (<?= number_format($tp3, 2) ?> | +<?= number_format((float) ($analysis['target_profit_3_pct'] ?? 0), 1) ?>%)</option>
+                    <option value="split">Split Scaling 40% TP1 / 40% TP2 / 20% TP3</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="row g-2 text-center">
+            <div class="col-6 col-md-3">
+                <div class="bg-light rounded p-2 border">
+                    <div class="small text-muted fw-semibold">MAKS. RISIKO NOMINAL</div>
+                    <div class="fs-5 fw-bold text-danger" id="calcRiskVal">-</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="bg-light rounded p-2 border">
+                    <div class="small text-muted fw-semibold">UKURAN POSISI DISARANKAN</div>
+                    <div class="fs-5 fw-bold text-primary" id="calcQtyVal">-</div>
+                    <div class="small text-muted" id="calcPosVal">-</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="bg-light rounded p-2 border">
+                    <div class="small text-muted fw-semibold">POTENSI PROFIT</div>
+                    <div class="fs-5 fw-bold text-success" id="calcProfitVal">-</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="bg-light rounded p-2 border">
+                    <div class="small text-muted fw-semibold">RISK : REWARD SKEMA</div>
+                    <div class="fs-5 fw-bold text-dark" id="calcRrVal">-</div>
+                </div>
             </div>
         </div>
     </div>
-<?php endif; ?>
+</div>
 
-<!-- Main Content Grid -->
-<div class="row g-4 mb-4">
-    <!-- Interactive Chart (Dual-Panel: Candlestick + Stochastic) -->
-    <div class="col-lg-8">
-        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
-            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="text-primary"><?= \app\helpers\SvgHelper::icon('activity') ?></span>
-                    <span class="fw-bold text-dark">Grafik Candlestick &amp; Stochastic Oscillator (14, 3, 3)</span>
-                </div>
-                <div class="d-flex align-items-center gap-3 small font-monospace">
-                    <span style="color: #0284c7;"><i class="bi bi-circle-fill me-1" style="font-size:0.6rem;"></i>%K: <strong><?= number_format((float) $analysis['curr_k'], 1) ?></strong></span>
-                    <span style="color: #f59e0b;"><i class="bi bi-circle-fill me-1" style="font-size:0.6rem;"></i>%D: <strong><?= number_format((float) $analysis['curr_d'], 1) ?></strong></span>
-                    <span class="badge <?= $analysis['is_oversold'] ? 'bg-success' : ($analysis['is_overbought'] ? 'bg-danger' : 'bg-secondary') ?> px-2">
-                        <?= Html::encode($analysis['zone']) ?>
-                    </span>
-                </div>
-            </div>
-            <div class="card-body p-2 position-relative" style="background-color: #ffffff;">
-                <div id="<?= $chartId ?>" style="width: 100%; height: 560px;"></div>
-            </div>
-        </div>
+<!-- Main Interactive ECharts Candlestick + Stochastic Oscillator Chart -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold text-dark">
+            📈 Grafik Harga <?= Html::encode($stock->symbol) ?> &amp; <?= Html::encode($setupLabel) ?> (<?= Html::encode($tfLabel) ?>)
+        </h6>
+        <small class="text-muted">Garis horizontal menampilkan Entry, Stop Loss, TP1, TP2, TP3, dan Fibonacci 50%</small>
     </div>
-
-    <!-- Trade Plan & Signal Metrics Panel -->
-    <div class="col-lg-4">
-        <!-- Trade Setup Box -->
-        <div class="card border-0 shadow-sm rounded-4 mb-4" style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border: 1px solid #e2e8f0 !important;">
-            <div class="card-body p-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h6 class="fw-bold text-dark text-uppercase small mb-0 tracking-wider">Trading Plan Setup</h6>
-                    <span class="badge bg-primary px-2 py-1 font-monospace">Win-Rate: <?= (int) $analysis['confidence_score'] ?>%</span>
-                </div>
-
-                <!-- Entry Price -->
-                <div class="p-3 bg-white rounded-3 shadow-sm mb-2 border border-primary border-opacity-25">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <span class="badge bg-primary bg-opacity-10 text-primary fw-bold mb-1" style="font-size:0.68rem;">TITIK ENTRY</span>
-                            <div class="fs-4 fw-bold text-dark font-monospace">$<?= number_format((float) $analysis['entry_price'], 2) ?></div>
-                        </div>
-                        <i class="bi bi-crosshair2 fs-2 text-primary opacity-50"></i>
-                    </div>
-                </div>
-
-                <!-- Stop Loss & TP1 Grid -->
-                <div class="row g-2 mb-2">
-                    <!-- Stop Loss -->
-                    <div class="col-6">
-                        <div class="p-3 bg-white rounded-3 shadow-sm border border-danger border-opacity-25 h-100">
-                            <span class="badge bg-danger bg-opacity-10 text-danger fw-bold mb-1" style="font-size:0.68rem;">STOP LOSS</span>
-                            <div class="fs-5 fw-bold text-danger font-monospace">$<?= number_format((float) $analysis['stop_loss'], 2) ?></div>
-                            <div class="text-danger small font-monospace" style="font-size:0.75rem;">-<?= number_format((float) $analysis['stop_loss_pct'], 1) ?>%</div>
-                        </div>
-                    </div>
-
-                    <!-- TP 1 -->
-                    <div class="col-6">
-                        <div class="p-3 bg-white rounded-3 shadow-sm border border-success border-opacity-25 h-100">
-                            <span class="badge bg-success bg-opacity-10 text-success fw-bold mb-1" style="font-size:0.68rem;">TARGET 1 (TP1)</span>
-                            <div class="fs-5 fw-bold text-success font-monospace">$<?= number_format((float) $analysis['target_profit_1'], 2) ?></div>
-                            <div class="text-success small font-monospace" style="font-size:0.75rem;">+<?= number_format((float) $analysis['target_profit_1_pct'], 1) ?>%</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- TP 2 & Risk/Reward Grid -->
-                <div class="row g-2">
-                    <!-- TP 2 -->
-                    <div class="col-6">
-                        <div class="p-2 px-3 bg-white rounded-3 shadow-sm border">
-                            <div class="text-muted small fw-semibold" style="font-size:0.70rem;">TARGET 2 (TP2):</div>
-                            <div class="fw-bold text-dark font-monospace">$<?= number_format((float) $analysis['target_profit_2'], 2) ?></div>
-                            <div class="text-success small font-monospace" style="font-size:0.70rem;">+<?= number_format((float) $analysis['target_profit_2_pct'], 1) ?>%</div>
-                        </div>
-                    </div>
-
-                    <!-- R : R Ratio -->
-                    <div class="col-6">
-                        <div class="p-2 px-3 bg-white rounded-3 shadow-sm border">
-                            <div class="text-muted small fw-semibold" style="font-size:0.70rem;">RISK/REWARD:</div>
-                            <div class="fw-bold text-primary font-monospace fs-6">1 : <?= number_format((float) $analysis['risk_reward_ratio'], 1) ?></div>
-                            <div class="text-muted small" style="font-size:0.70rem;">Rasio optimal</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Signal Analysis & Explanation Card -->
-        <div class="card border-0 shadow-sm rounded-4">
-            <div class="card-header bg-white py-3 border-bottom">
-                <h6 class="fw-bold text-dark mb-0">
-                    <?= \app\helpers\SvgHelper::icon('info-circle', ['class' => 'text-info me-2']) ?>Ulasan Sinyal &amp; Karakteristik
-                </h6>
-            </div>
-            <div class="card-body p-4">
-                <div class="mb-3">
-                    <div class="d-flex align-items-center gap-2 mb-2">
-                        <span class="badge bg-<?= Html::encode($analysis['strategy_badge']) ?> p-2 fs-6">
-                            <?= Html::encode($analysis['strategy_name']) ?>
-                        </span>
-                    </div>
-                    <p class="text-secondary small mb-0" style="line-height: 1.6;">
-                        <?= Html::encode($analysis['description']) ?>
-                    </p>
-                </div>
-
-                <hr class="my-3">
-
-                <!-- Indicator Snapshot -->
-                <div class="d-flex justify-content-between align-items-center mb-2 small">
-                    <span class="text-muted">Garis %K Saat Ini:</span>
-                    <span class="fw-bold font-monospace" style="color: #0284c7;"><?= number_format((float) $analysis['curr_k'], 2) ?></span>
-                </div>
-                <div class="d-flex justify-content-between align-items-center mb-2 small">
-                    <span class="text-muted">Garis %D (Signal):</span>
-                    <span class="fw-bold font-monospace" style="color: #f59e0b;"><?= number_format((float) $analysis['curr_d'], 2) ?></span>
-                </div>
-                <div class="d-flex justify-content-between align-items-center mb-2 small">
-                    <span class="text-muted">Zona Posisi:</span>
-                    <span class="badge <?= $analysis['is_oversold'] ? 'bg-success' : ($analysis['is_overbought'] ? 'bg-danger' : 'bg-secondary') ?>">
-                        <?= Html::encode($analysis['zone']) ?>
-                    </span>
-                </div>
-                <div class="d-flex justify-content-between align-items-center mb-2 small">
-                    <span class="text-muted">Relative Volume (RVOL):</span>
-                    <span class="fw-bold font-monospace <?= ($analysis['rvol'] >= 1.2) ? 'text-success' : 'text-dark' ?>">
-                        <?= number_format((float) $analysis['rvol'], 2) ?>x
-                    </span>
-                </div>
-                <?php if (!empty($analysis['divergence']['type'])): ?>
-                    <div class="d-flex justify-content-between align-items-center mb-2 small">
-                        <span class="text-muted">Divergensi:</span>
-                        <span class="badge bg-info text-dark font-monospace"><?= Html::encode($analysis['divergence']['name']) ?></span>
-                    </div>
-                <?php endif; ?>
-                <?php if (!empty($analysis['shakeout_low']['detected'])): ?>
-                    <div class="d-flex justify-content-between align-items-center mb-2 small">
-                        <span class="text-muted">Shakeout Sweep Low:</span>
-                        <span class="fw-bold font-monospace text-warning-emphasis">
-                            $<?= number_format((float) $analysis['shakeout_low']['shakeout_low'], 2) ?> (-<?= $analysis['shakeout_low']['sweep_pct'] ?>%)
-                        </span>
-                    </div>
-                <?php endif; ?>
-
-                <div class="mt-4 pt-2 border-top">
-                    <div class="small fw-bold text-muted mb-2">Panduan Aksi:</div>
-                    <ul class="list-unstyled small text-muted mb-0 d-flex flex-column gap-2">
-                        <li class="d-flex gap-2">
-                            <i class="bi bi-check-circle-fill text-success flex-shrink-0 mt-1"></i>
-                            <span>Beli di area <strong>$<?= number_format((float) $analysis['entry_price'], 2) ?></strong> dengan batas toleransi &plusmn;0.5%.</span>
-                        </li>
-                        <li class="d-flex gap-2">
-                            <i class="bi bi-shield-x text-danger flex-shrink-0 mt-1"></i>
-                            <span>Disiplin pasang Stop Loss di <strong>$<?= number_format((float) $analysis['stop_loss'], 2) ?></strong> (disiplin cut loss).</span>
-                        </li>
-                        <li class="d-flex gap-2">
-                            <i class="bi bi-trophy-fill text-primary flex-shrink-0 mt-1"></i>
-                            <span>Take profit parsial (50%) di TP1 <strong>$<?= number_format((float) $analysis['target_profit_1'], 2) ?></strong> dan sisa posisi di TP2 <strong>$<?= number_format((float) $analysis['target_profit_2'], 2) ?></strong>.</span>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </div>
+    <div class="card-body p-2">
+        <div id="stochastic-echarts-container" style="height: 540px; width: 100%;"></div>
     </div>
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    const chartDom = document.getElementById('<?= $chartId ?>');
-    if (!chartDom || typeof echarts === 'undefined') return;
+(function() {
+    var tp1 = <?= json_encode($tp1) ?>;
+    var tp2 = <?= json_encode($tp2) ?>;
+    var tp3 = <?= json_encode($tp3) ?>;
 
-    const myChart = echarts.init(chartDom);
+    function recalcPositionSizing() {
+        var capital = parseFloat(document.getElementById('calcCapital').value) || 0;
+        var riskPct = parseFloat(document.getElementById('calcRiskPct').value) || 0;
+        var entry = parseFloat(document.getElementById('calcEntry').value) || 0;
+        var sl = parseFloat(document.getElementById('calcSl').value) || 0;
+        var scheme = document.getElementById('calcTpScheme').value;
 
-    const dates = <?= json_encode($dates) ?>;
-    const ohlc = <?= json_encode($ohlc) ?>;
-    const volData = <?= json_encode($volData) ?>;
-    const kSeries = <?= json_encode($kSeries) ?>;
-    const dSeries = <?= json_encode($dSeries) ?>;
-    const markLines = <?= json_encode($markLines) ?>;
+        var riskBudget = capital * (riskPct / 100);
+        var riskPerUnit = Math.max(0.01, entry - sl);
+        var units = Math.max(0, Math.floor(riskBudget / riskPerUnit));
+        var posCost = units * entry;
 
-    const option = {
-        animation: true,
-        tooltip: {
-            trigger: 'axis',
-            axisPointer: {
-                type: 'cross'
-            },
-            borderWidth: 1,
-            borderColor: '#ccc',
-            padding: 10,
-            textStyle: {
-                color: '#000'
-            }
-        },
-        axisPointer: {
-            link: [{ xAxisIndex: 'all' }]
-        },
-        grid: [
-            // Panel 1: Candlestick Price (Top 62%)
-            {
-                left: '60',
-                right: '40',
-                top: '30',
-                height: '56%'
-            },
-            // Panel 2: Stochastic Oscillator (Bottom 26%)
-            {
-                left: '60',
-                right: '40',
-                top: '67%',
-                height: '24%'
-            }
-        ],
-        xAxis: [
-            {
-                type: 'category',
-                data: dates,
-                boundaryGap: true,
-                axisLine: { onZero: false, lineStyle: { color: '#cbd5e1' } },
-                axisLabel: { color: '#64748b', fontSize: 11 },
-                splitLine: { show: false },
-                min: 'dataMin',
-                max: 'dataMax'
-            },
-            {
-                type: 'category',
-                gridIndex: 1,
-                data: dates,
-                boundaryGap: true,
-                axisLine: { onZero: false, lineStyle: { color: '#cbd5e1' } },
-                axisTick: { show: false },
-                splitLine: { show: false },
-                axisLabel: { show: false },
-                min: 'dataMin',
-                max: 'dataMax'
-            }
-        ],
-        yAxis: [
-            // Y-Axis Panel 1: Price
-            {
-                scale: true,
-                splitArea: { show: false },
-                splitLine: { show: true, lineStyle: { color: '#f1f5f9' } },
-                axisLabel: {
-                    color: '#64748b',
-                    formatter: function (v) { return '$' + v.toFixed(2); }
-                }
-            },
-            // Y-Axis Panel 2: Stochastic 0 - 100
-            {
-                gridIndex: 1,
-                min: 0,
-                max: 100,
-                interval: 20,
-                splitLine: { show: true, lineStyle: { color: '#f1f5f9' } },
-                axisLabel: { color: '#64748b', fontSize: 10 }
-            }
-        ],
-        dataZoom: [
-            {
-                type: 'inside',
-                xAxisIndex: [0, 1],
-                start: Math.max(0, 100 - Math.round((50 / Math.max(dates.length, 1)) * 100)),
-                end: 100
-            },
-            {
-                show: true,
-                xAxisIndex: [0, 1],
-                type: 'slider',
-                top: '94%',
-                height: 18,
-                start: Math.max(0, 100 - Math.round((50 / Math.max(dates.length, 1)) * 100)),
-                end: 100,
-                borderColor: '#e2e8f0'
-            }
-        ],
-        series: [
-            // Series 1: Candlesticks
-            {
-                name: 'Price (OHLC)',
-                type: 'candlestick',
-                data: ohlc,
-                itemStyle: {
-                    color: '#10b981',
-                    color0: '#ef4444',
-                    borderColor: '#10b981',
-                    borderColor0: '#ef4444'
-                },
-                markLine: {
-                    symbol: ['none', 'none'],
-                    data: markLines
-                }
-            },
-            // Series 2: Stochastic %K
-            {
-                name: '%K (Fast/Main)',
-                type: 'line',
-                xAxisIndex: 1,
-                yAxisIndex: 1,
-                data: kSeries,
-                showSymbol: false,
-                smooth: true,
-                lineStyle: {
-                    color: '#0284c7',
-                    width: 2.2
-                },
-                markLine: {
-                    symbol: ['none', 'none'],
-                    data: [
-                        {
-                            yAxis: 80,
-                            name: 'Overbought (80)',
-                            lineStyle: { color: '#ef4444', type: 'dashed', width: 1.2 },
-                            label: { formatter: 'OB (80)', position: 'end', color: '#ef4444', fontSize: 10 }
-                        },
-                        {
-                            yAxis: 50,
-                            name: 'Midline (50)',
-                            lineStyle: { color: '#94a3b8', type: 'dotted', width: 1 },
-                            label: { formatter: '50', position: 'end', color: '#94a3b8', fontSize: 10 }
-                        },
-                        {
-                            yAxis: 20,
-                            name: 'Oversold (20)',
-                            lineStyle: { color: '#10b981', type: 'dashed', width: 1.2 },
-                            label: { formatter: 'OS (20)', position: 'end', color: '#10b981', fontSize: 10 }
-                        }
-                    ]
-                }
-            },
-            // Series 3: Stochastic %D
-            {
-                name: '%D (Signal)',
-                type: 'line',
-                xAxisIndex: 1,
-                yAxisIndex: 1,
-                data: dSeries,
-                showSymbol: false,
-                smooth: true,
-                lineStyle: {
-                    color: '#f59e0b',
-                    width: 1.8
-                }
-            }
-        ]
-    };
+        var targetPx = tp2;
+        if (scheme === 'tp1') targetPx = tp1;
+        else if (scheme === 'tp3') targetPx = tp3;
+        else if (scheme === 'split') targetPx = (tp1 * 0.4) + (tp2 * 0.4) + (tp3 * 0.2);
 
-    myChart.setOption(option);
-    window.addEventListener('resize', () => myChart.resize());
-});
+        var rewardPerUnit = Math.max(0, targetPx - entry);
+        var estProfit = units * rewardPerUnit;
+        var rr = riskPerUnit > 0 ? (rewardPerUnit / riskPerUnit) : 0;
+
+        document.getElementById('calcRiskVal').textContent = riskBudget.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('calcQtyVal').textContent = units.toLocaleString() + ' unit';
+        document.getElementById('calcPosVal').textContent = 'Nilai: ' + posCost.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('calcProfitVal').textContent = '+' + estProfit.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('calcRrVal').textContent = '1 : ' + rr.toFixed(2);
+    }
+
+    ['calcCapital', 'calcRiskPct', 'calcEntry', 'calcSl', 'calcTpScheme'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', recalcPositionSizing);
+            el.addEventListener('change', recalcPositionSizing);
+        }
+    });
+    recalcPositionSizing();
+})();
 </script>

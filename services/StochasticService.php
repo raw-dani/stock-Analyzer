@@ -63,6 +63,11 @@ final class StochasticService
         ];
     }
 
+    public static function getTimeframeLabel(int $timeframe): string
+    {
+        return self::getTimeframes()[$timeframe] ?? ($timeframe === self::TIMEFRAME_1D ? 'Daily (1D)' : "{$timeframe}H");
+    }
+
     /**
      * Daftar preset strategi untuk filter scanner.
      */
@@ -70,12 +75,13 @@ final class StochasticService
     {
         return [
             'all' => 'Semua Saham & Kondisi',
-            'quick_3pct' => '⚡ Quick +3% Rebound (TF 1H)',
+            'quick_3pct' => '⚡ Quick +3% Rebound (Intraday)',
             'buy_all' => 'Semua Sinyal Beli (Buy Signals)',
             'shakeout_low' => '🛡️ Shakeout Low (False Breakdown & Reclaim)',
             'golden_cross_oversold' => '🚀 Golden Cross di Oversold (< 20)',
             'bullish_divergence' => '🎯 Regular Bullish Divergence',
             'hidden_bullish' => '📈 Hidden Bullish Divergence (Buy on Dip)',
+            'fib_pocket' => '🎯 Fib Golden Zone (50% - 61.8%)',
             'oversold_zone' => '🌊 Berada di Area Oversold (%K < 20)',
             'bullish_50_cross' => '⚡ Cross Level 50 ke Atas',
             'sell_all' => 'Semua Sinyal Jual / Take Profit',
@@ -98,14 +104,16 @@ final class StochasticService
         @set_time_limit(300);
         $strategy     = $options['strategy'] ?? 'all';
         $minRr        = (float) ($options['minRr'] ?? 0.0);
+        $minConf      = (int) ($options['minConf'] ?? 0);
         $exchange     = $options['exchange'] ?? null;
         $sector       = $options['sector'] ?? null;
         $symbolSearch = $options['symbol'] ?? null;
         $timeframe    = (int) ($options['timeframe'] ?? self::TIMEFRAME_1D);
-        $periodK      = (int) ($options['periodK'] ?? 14);
-        $smoothK      = (int) ($options['smoothK'] ?? 3);
-        $periodD      = (int) ($options['periodD'] ?? 3);
+        $periodK      = max(3, min(50, (int) ($options['periodK'] ?? 14)));
+        $smoothK      = max(1, min(15, (int) ($options['smoothK'] ?? 3)));
+        $periodD      = max(1, min(15, (int) ($options['periodD'] ?? 3)));
         $lookback     = (int) ($options['lookback'] ?? 80);
+        $learnedOverrides = is_array($options['learnedOverrides'] ?? null) ? $options['learnedOverrides'] : [];
 
         // Smart Version Caching
         $cache = Yii::$app->cache;
@@ -114,6 +122,7 @@ final class StochasticService
             'ver' => $dataVersion,
             'strategy' => $strategy,
             'minRr' => $minRr,
+            'minConf' => $minConf,
             'exchange' => $exchange,
             'sector' => $sector,
             'symbol' => $symbolSearch,
@@ -122,6 +131,7 @@ final class StochasticService
             'sk' => $smoothK,
             'd' => $periodD,
             'lb' => $lookback,
+            'learned' => empty($learnedOverrides) ? '0' : md5(json_encode($learnedOverrides)),
         ]));
 
         if ($cache && !isset($options['nocache'])) {
@@ -146,12 +156,18 @@ final class StochasticService
         $results = [];
 
         foreach ($stocks as $stock) {
-            $analysis = $this->analyzeStock((int) $stock->id, [
-                'timeframe' => $timeframe,
-                'periodK' => $periodK,
-                'smoothK' => $smoothK,
-                'periodD' => $periodD,
-                'lookback' => $lookback,
+            $sid = (int) $stock->id;
+            $ov = $learnedOverrides[$sid] ?? null;
+
+            $analysis = $this->analyzeStock($sid, [
+                'timeframe'     => $timeframe,
+                'periodK'       => is_array($ov) ? (int) ($ov['period_k'] ?? $periodK) : $periodK,
+                'smoothK'       => is_array($ov) ? (int) ($ov['smooth_k'] ?? $smoothK) : $smoothK,
+                'periodD'       => is_array($ov) ? (int) ($ov['period_d'] ?? $periodD) : $periodD,
+                'tpModel'       => is_array($ov) ? ($ov['tp_model'] ?? null) : null,
+                'learnedTpMeta' => is_array($ov) && is_array($ov['tp_meta'] ?? null) ? $ov['tp_meta'] : [],
+                'usedLearned'   => $ov !== null,
+                'lookback'      => $lookback,
             ]);
 
             if ($analysis === null) {
@@ -165,6 +181,11 @@ final class StochasticService
 
             // Filter Risk / Reward
             if ($minRr > 0.0 && ($analysis['risk_reward_ratio'] ?? 0.0) < $minRr) {
+                continue;
+            }
+
+            // Filter Confidence
+            if ($minConf > 0 && ($analysis['confidence_score'] ?? 0) < $minConf) {
                 continue;
             }
 
@@ -201,6 +222,16 @@ final class StochasticService
     }
 
     /**
+     * Muat candle teragregasi session-aware & bebas noise untuk analisis dan backtest.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: bool}
+     */
+    public function getAnalysisCandles(int $stockId, int $timeframe = self::TIMEFRAME_1D, int $lookback = 300, int $minRequired = 30): array
+    {
+        return $this->loadCandles($stockId, $timeframe, $lookback, $minRequired);
+    }
+
+    /**
      * Analisis Stochastic komprehensif untuk satu saham.
      *
      * @param int $stockId
@@ -209,21 +240,22 @@ final class StochasticService
      */
     public function analyzeStock(int $stockId, array $options = []): ?array
     {
-        $timeframe = (int) ($options['timeframe'] ?? self::TIMEFRAME_1D);
-        $periodK   = (int) ($options['periodK'] ?? 14);
-        $smoothK   = (int) ($options['smoothK'] ?? 3);
-        $periodD   = (int) ($options['periodD'] ?? 3);
-        $lookback  = (int) ($options['lookback'] ?? 80);
+        $timeframe   = (int) ($options['timeframe'] ?? self::TIMEFRAME_1D);
+        $periodK     = max(3, min(50, (int) ($options['periodK'] ?? 14)));
+        $smoothK     = max(1, min(15, (int) ($options['smoothK'] ?? 3)));
+        $periodD     = max(1, min(15, (int) ($options['periodD'] ?? 3)));
+        $lookback    = (int) ($options['lookback'] ?? 80);
+        $usedLearned = !empty($options['usedLearned']);
 
         $stock = Stock::findOne($stockId);
         if ($stock === null) {
             return null;
         }
 
-        $minCandles = $periodK + $smoothK + $periodD + 10;
-        [$candles, $isFallback] = $this->loadCandles($stockId, $timeframe, $lookback + $periodK, $minCandles);
+        $minCandles = max($periodK + $smoothK + $periodD + 10, 45);
+        [$candles, $isFallback] = $this->loadCandles($stockId, $timeframe, $lookback + max($periodK, 50), $minCandles);
 
-        if (count($candles) < $minCandles) {
+        if (count($candles) < ($periodK + $smoothK + $periodD + 5)) {
             return null;
         }
 
@@ -233,10 +265,12 @@ final class StochasticService
         $volumes = array_map(fn($c) => (int) $c['volume'], $candles);
         $dates   = array_map(fn($c) => (string) $c['date'], $candles);
 
-        // Hitung seri Stochastic (%K dan %D)
+        // Hitung seri Stochastic (%K dan %D) + Konteks Tren (EMA20 / SMA50)
         $stoch = $this->calculateStochastic($highs, $lows, $closes, $periodK, $smoothK, $periodD);
         $kSeries = $stoch['k'];
         $dSeries = $stoch['d'];
+        $ema20Series = $this->calculateEma($closes, 20);
+        $ma50Series  = $this->calculateSma($closes, 50);
 
         $n = count($candles);
         $idx = $n - 1;
@@ -259,29 +293,43 @@ final class StochasticService
             return null;
         }
 
+        $currEma20 = $ema20Series[$idx] ?? null;
+        $currMa50  = $ma50Series[$idx] ?? null;
+        $isAboveEma20 = ($currEma20 !== null) ? ($currClose >= $currEma20) : true;
+        $isAboveMa50  = ($currMa50 !== null) ? ($currClose >= $currMa50) : true;
+        if ($isAboveEma20 && $isAboveMa50) {
+            $trendBias = 'STRONG_BULLISH';
+        } elseif ($isAboveMa50 || $isAboveEma20) {
+            $trendBias = 'BULLISH';
+        } elseif (!$isAboveEma20 && !$isAboveMa50) {
+            $trendBias = 'BEARISH';
+        } else {
+            $trendBias = 'NEUTRAL';
+        }
+
         // Relative Volume (RVOL 20)
-        $volSlice = array_slice($volumes, -21, 20);
-        $avgVol20 = count($volSlice) > 0 ? (array_sum($volSlice) / count($volSlice)) : 1.0;
-        $rvol = $avgVol20 > 0 ? round($currVol / $avgVol20, 2) : 1.0;
+        $volSlice = array_slice($volumes, max(0, $idx - 20), 20);
+        $avgVol20 = count($volSlice) > 0 ? max(1.0, array_sum($volSlice) / count($volSlice)) : 1.0;
+        $rvol = round($currVol / $avgVol20, 2);
 
-        // ATR 14
+        // ATR 14 + Candlestick Reversal + Fibonacci Golden Zone
         $atr = $this->calculateAtr($candles, 14);
+        $candlePattern = $this->detectCandlePattern($currCandle, $prevCandle);
+        $fib = $this->calculateFibContext($candles, $currClose);
 
-        // Fitur Khusus Timeframe 1H: Quick Rebound (+3% Target Cepat)
-        $is1H = ($timeframe === self::TIMEFRAME_1H);
+        // Quick Rebound (+3% Target Cepat)
+        $isIntraday = ($timeframe <= self::TIMEFRAME_4H);
         $atrPct = $currClose > 0 ? round(($atr / $currClose) * 100, 2) : 0.0;
         $quickTargetPrice = round($currClose * 1.03, 2);
-        $quickTightSl = round($currClose * 0.988, 2); // SL ketat -1.2%
+        $quickTightSl = round($currClose * 0.988, 2);
 
-        // Cari swing high resistance 20 bar terakhir
+        // Swing high resistance 20 bar terakhir
         $highSlice20 = array_map(fn ($c) => (float) $c['high'], array_slice($candles, -20));
         $swingHigh20 = !empty($highSlice20) ? max($highSlice20) : $currClose * 1.05;
         $roomToResistancePct = $currClose > 0 ? round((($swingHigh20 - $currClose) / $currClose) * 100, 2) : 0.0;
 
-        // Deteksi Divergence
+        // Deteksi Divergence & Shakeout Low
         $divergence = $this->detectDivergence($closes, $kSeries, 30);
-
-        // Deteksi Pola Shakeout Low (False Breakdown & Reclaim)
         $shakeoutData = $this->detectShakeoutLow($candles, $kSeries, $dSeries, 30);
 
         // Evaluasi Sinyal & Rencana Trading
@@ -297,7 +345,7 @@ final class StochasticService
             $currOpen
         );
 
-        $tpModel = isset($options['tpModel']) ? (string) $options['tpModel'] : null;
+        $tpModel = isset($options['tpModel']) && $options['tpModel'] !== '' ? (string) $options['tpModel'] : null;
         $learnedTpMeta = is_array($options['learnedTpMeta'] ?? null) ? $options['learnedTpMeta'] : [];
         $tradePlan = $this->calculateTradePlan(
             $currClose,
@@ -311,7 +359,14 @@ final class StochasticService
             $learnedTpMeta
         );
 
-        // Evaluasi kelayakan Quick Rebound (+3% Cepat) di TF 1H
+        // Bonus confidence untuk konfirmasi Trend EMA20/MA50, Candlestick, & Fib Golden Zone
+        $confScore = (int) $signalData['confidence_score'];
+        if ($isAboveMa50) $confScore += 4;
+        if ($candlePattern['signal'] === 'BULLISH' && in_array($signalData['action'], [self::ACTION_BUY, self::ACTION_STRONG_BUY], true)) $confScore += 4;
+        if ($fib['is_golden_pocket'] && in_array($signalData['action'], [self::ACTION_BUY, self::ACTION_STRONG_BUY], true)) $confScore += 4;
+        $confScore = max(15, min(99, $confScore));
+
+        // Evaluasi Quick Rebound (+3%) untuk Intraday (1H/2H/4H)
         $isQuickBullish = in_array($signalData['action'], [self::ACTION_STRONG_BUY, self::ACTION_BUY], true)
             || !empty($shakeoutData['detected'])
             || $divergence['type'] === 'BULLISH_REGULAR'
@@ -319,12 +374,12 @@ final class StochasticService
 
         $isQuickRebound = false;
         $quickReboundScore = 0;
-        if ($is1H && $isQuickBullish) {
+        if ($isIntraday && $isQuickBullish) {
             $score = 60;
             if ($roomToResistancePct >= 3.0) $score += 15;
             if ($rvol >= 1.2) $score += 10;
-            if ($currClose >= $currOpen) $score += 10;
-            if (!empty($shakeoutData['detected']) || $divergence['type'] === 'BULLISH_REGULAR') $score += 10;
+            if ($currClose >= $currOpen || $candlePattern['signal'] === 'BULLISH') $score += 10;
+            if (!empty($shakeoutData['detected']) || $divergence['type'] === 'BULLISH_REGULAR' || $fib['is_golden_pocket']) $score += 10;
             $quickReboundScore = min(99, $score);
 
             if ($quickReboundScore >= 75 && $roomToResistancePct >= 2.5) {
@@ -332,7 +387,22 @@ final class StochasticService
             }
         }
 
-        // Potong array seri untuk chart sesuai lookback agar visual rapi
+        // Checklist 6-Point Validasi (RSI-Parity)
+        $checklist = $this->buildChecklist(
+            $currK,
+            $currD,
+            $prevK,
+            $isAboveEma20,
+            $isAboveMa50,
+            $candlePattern['signal'],
+            $fib['is_golden_pocket'],
+            $rvol,
+            (float) $tradePlan['risk_reward_ratio'],
+            $divergence,
+            $shakeoutData
+        );
+
+        // Potong array seri untuk chart sesuai lookback
         $chartCandles = array_slice($candles, -$lookback);
         $chartDates   = array_slice($dates, -$lookback);
         $chartK       = array_slice($kSeries, -$lookback);
@@ -345,6 +415,10 @@ final class StochasticService
             'exchange' => $stock->exchange,
             'sector' => $stock->sector,
             'timeframe' => $timeframe,
+            'period_k' => $periodK,
+            'smooth_k' => $smoothK,
+            'period_d' => $periodD,
+            'used_learned' => $usedLearned,
             'is_fallback_tf' => $isFallback,
             'current_price' => $currClose,
             'change_pct' => $prevCandle['close'] > 0 ? round((($currClose - (float)$prevCandle['close']) / (float)$prevCandle['close']) * 100, 2) : 0.0,
@@ -357,6 +431,23 @@ final class StochasticService
             'is_oversold' => $currK < 20.0,
             'is_overbought' => $currK > 80.0,
             'zone' => $currK < 20.0 ? 'OVERSOLD' : ($currK > 80.0 ? 'OVERBOUGHT' : 'NEUTRAL'),
+
+            // Trend EMA20/MA50, Candlestick & Fibonacci Confluence (RSI-Parity)
+            'ema20' => $currEma20 !== null ? round($currEma20, 2) : null,
+            'ma50' => $currMa50 !== null ? round($currMa50, 2) : null,
+            'is_above_ema20' => $isAboveEma20,
+            'is_above_ma50' => $isAboveMa50,
+            'trend_bias' => $trendBias,
+            'candle_pattern' => $candlePattern['name'],
+            'candle_signal' => $candlePattern['signal'],
+            'swing_high' => $fib['swing_high'],
+            'swing_low' => $fib['swing_low'],
+            'fib382' => $fib['fib382'],
+            'fib50' => $fib['fib50'],
+            'fib618' => $fib['fib618'],
+            'is_golden_pocket' => $fib['is_golden_pocket'],
+            'checklist' => $checklist,
+
             'divergence' => $divergence,
             'shakeout_low' => $shakeoutData,
             'signal' => $signalData['signal'],
@@ -364,7 +455,7 @@ final class StochasticService
             'strategy_name' => $signalData['strategy_name'],
             'strategy_badge' => $signalData['strategy_badge'],
             'description' => $signalData['description'],
-            'confidence_score' => $signalData['confidence_score'],
+            'confidence_score' => $confScore,
             'entry_price' => $tradePlan['entry'],
             'stop_loss' => $tradePlan['stop_loss'],
             'stop_loss_pct' => $tradePlan['stop_loss_pct'],
@@ -383,7 +474,7 @@ final class StochasticService
             'k_series' => $chartK,
             'd_series' => $chartD,
 
-            // Fitur Khusus TF 1H Quick Rebound (+3% Cepat)
+            // Fitur Intraday Quick Rebound (+3% Cepat)
             'is_quick_rebound' => $isQuickRebound,
             'quick_rebound_score' => $quickReboundScore,
             'quick_target_price' => $quickTargetPrice,
@@ -887,6 +978,9 @@ final class StochasticService
                 $tp1Pct = round((($tp1 - $entryPrice) / $entryPrice) * 100, 2);
                 $tp2 = round($entryPrice + ($risk * 3.5), 2);
                 $tp2Pct = round((($tp2 - $entryPrice) / $entryPrice) * 100, 2);
+                $tp3 = round($entryPrice + ($risk * 5.0), 2);
+                $tp3Pct = round((($tp3 - $entryPrice) / $entryPrice) * 100, 2);
+                $tpSource = 'Static Shakeout RR';
             }
 
             $rr = round(($tp1 - $entryPrice) / $risk, 2);
@@ -911,6 +1005,9 @@ final class StochasticService
                 $tp1Pct = round((($tp1 - $entryPrice) / $entryPrice) * 100, 2);
                 $tp2 = round($entryPrice + ($risk * 2.8), 2);
                 $tp2Pct = round((($tp2 - $entryPrice) / $entryPrice) * 100, 2);
+                $tp3 = round($entryPrice + ($risk * 4.2), 2);
+                $tp3Pct = round((($tp3 - $entryPrice) / $entryPrice) * 100, 2);
+                $tpSource = 'Static ATR/RR';
             }
 
             $rr = round(($tp1 - $entryPrice) / $risk, 2);
@@ -934,6 +1031,9 @@ final class StochasticService
                 $tp1Pct = 3.0;
                 $tp2 = round($entryPrice * 1.06, 2);
                 $tp2Pct = 6.0;
+                $tp3 = round($entryPrice * 1.09, 2);
+                $tp3Pct = 9.0;
+                $tpSource = 'Static Watch';
                 $rr = 1.5;
             }
         }
@@ -969,12 +1069,213 @@ final class StochasticService
             'hidden_bullish' => $analysis['signal'] === self::SIGNAL_HIDDEN_BULLISH_DIV,
             'oversold_zone' => !empty($analysis['is_oversold']),
             'bullish_50_cross' => $analysis['signal'] === self::SIGNAL_BULLISH_50_CROSS,
+            'fib_pocket' => !empty($analysis['is_golden_pocket']) && in_array($analysis['action'], [self::ACTION_BUY, self::ACTION_STRONG_BUY, self::ACTION_WATCH], true),
+            'high_conf' => (int) ($analysis['confidence_score'] ?? 0) >= 80,
             'sell_all' => in_array($analysis['action'], [self::ACTION_SELL, self::ACTION_TAKE_PROFIT], true),
             'death_cross_overbought' => $analysis['signal'] === self::SIGNAL_DEATH_CROSS_OVERBOUGHT,
             'bearish_divergence' => $analysis['signal'] === self::SIGNAL_BEARISH_DIVERGENCE,
             'overbought_zone' => !empty($analysis['is_overbought']),
             default => true,
         };
+    }
+
+    /**
+     * Hitung Simple Moving Average (SMA) dalam O(N).
+     *
+     * @param float[] $values
+     * @return array<int, float|null>
+     */
+    private function calculateSma(array $values, int $period): array
+    {
+        $n = count($values);
+        $out = array_fill(0, $n, null);
+        if ($period <= 0 || $n < $period) {
+            return $out;
+        }
+        $sum = 0.0;
+        for ($i = 0; $i < $n; $i++) {
+            $sum += (float) $values[$i];
+            if ($i >= $period) {
+                $sum -= (float) $values[$i - $period];
+            }
+            if ($i >= $period - 1) {
+                $out[$i] = $sum / $period;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Hitung Exponential Moving Average (EMA) dalam O(N).
+     *
+     * @param float[] $values
+     * @return array<int, float|null>
+     */
+    private function calculateEma(array $values, int $period): array
+    {
+        $n = count($values);
+        $out = array_fill(0, $n, null);
+        if ($period <= 0 || $n < $period) {
+            return $out;
+        }
+        $seed = array_sum(array_slice($values, 0, $period)) / $period;
+        $out[$period - 1] = $seed;
+        $k = 2.0 / ($period + 1);
+        $prev = $seed;
+        for ($i = $period; $i < $n; $i++) {
+            $prev = (((float) $values[$i] - $prev) * $k) + $prev;
+            $out[$i] = $prev;
+        }
+        return $out;
+    }
+
+    /**
+     * Hitung level Fibonacci Retracement & deteksi Golden Pocket (50% - 61.8%).
+     */
+    private function calculateFibContext(array $candles, float $currClose): array
+    {
+        $slice = array_slice($candles, -60);
+        if (empty($slice)) {
+            return [
+                'swing_high' => 0.0,
+                'swing_low' => 0.0,
+                'fib382' => 0.0,
+                'fib50' => 0.0,
+                'fib618' => 0.0,
+                'is_golden_pocket' => false,
+            ];
+        }
+        $highs = array_map(fn ($c) => (float) $c['high'], $slice);
+        $lows  = array_map(fn ($c) => (float) $c['low'], $slice);
+        $swingHigh = max($highs);
+        $swingLow  = min($lows);
+        $range = max(0.0, $swingHigh - $swingLow);
+
+        $fib382 = round($swingHigh - ($range * 0.382), 2);
+        $fib50  = round($swingHigh - ($range * 0.500), 2);
+        $fib618 = round($swingHigh - ($range * 0.618), 2);
+        $isGoldenPocket = $range > 0.0
+            && $currClose >= ($fib618 * 0.992)
+            && $currClose <= ($fib50 * 1.008);
+
+        return [
+            'swing_high' => round($swingHigh, 2),
+            'swing_low' => round($swingLow, 2),
+            'fib382' => $fib382,
+            'fib50' => $fib50,
+            'fib618' => $fib618,
+            'is_golden_pocket' => $isGoldenPocket,
+        ];
+    }
+
+    /**
+     * Deteksi pola candlestick pembalikan arah pada bar terbaru.
+     *
+     * @return array{name: string, signal: string}
+     */
+    private function detectCandlePattern(array $curr, array $prev): array
+    {
+        $o = (float) $curr['open'];
+        $h = (float) $curr['high'];
+        $l = (float) $curr['low'];
+        $c = (float) $curr['close'];
+        $po = (float) $prev['open'];
+        $pc = (float) $prev['close'];
+
+        $body = abs($c - $o);
+        $range = max(0.0001, $h - $l);
+        $lowerWick = min($o, $c) - $l;
+        $upperWick = $h - max($o, $c);
+        $isBull = $c > $o;
+        $isBear = $c < $o;
+
+        if ($isBull && $pc < $po && $c >= $po && $o <= $pc && $body > abs($pc - $po) * 0.9) {
+            return ['name' => 'Bullish Engulfing', 'signal' => 'BULLISH'];
+        }
+        if ($lowerWick >= max($body * 2.0, $range * 0.55) && $upperWick <= $range * 0.25) {
+            return ['name' => $isBull ? 'Bullish Hammer' : 'Hammer Reversal', 'signal' => 'BULLISH'];
+        }
+        if ($isBull && ($body / $range) >= 0.65) {
+            return ['name' => 'Bullish Momentum Bar', 'signal' => 'BULLISH'];
+        }
+        if ($isBear && $pc > $po && $c <= $po && $o >= $pc && $body > abs($pc - $po) * 0.9) {
+            return ['name' => 'Bearish Engulfing', 'signal' => 'BEARISH'];
+        }
+        if ($upperWick >= max($body * 2.0, $range * 0.55) && $lowerWick <= $range * 0.25) {
+            return ['name' => 'Shooting Star', 'signal' => 'BEARISH'];
+        }
+        if ($body / $range <= 0.12) {
+            return ['name' => 'Doji Indecision', 'signal' => 'NEUTRAL'];
+        }
+
+        return [
+            'name' => $isBull ? 'Green Candle' : ($isBear ? 'Red Candle' : 'Flat Bar'),
+            'signal' => 'NEUTRAL',
+        ];
+    }
+
+    /**
+     * 6-Point Checklist Validasi Multi-Sinyal (RSI-Parity).
+     *
+     * @return array<int, array{label: string, pass: bool, detail: string}>
+     */
+    private function buildChecklist(
+        float $currK,
+        float $currD,
+        float $prevK,
+        bool $isAboveEma20,
+        bool $isAboveMa50,
+        string $candleSignal,
+        bool $isGoldenPocket,
+        float $rvol,
+        float $rr,
+        array $divergence,
+        array $shakeoutData
+    ): array {
+        $stochPass = ($currK <= 35.0) || ($currK > $currD && $currK > $prevK && $currK < 75.0);
+        $trendPass = $isAboveMa50 || $isAboveEma20;
+        $patternPass = ($candleSignal === 'BULLISH')
+            || (($divergence['type'] ?? '') === 'BULLISH_REGULAR')
+            || !empty($shakeoutData['detected']);
+        $volPass = $rvol >= 1.1;
+        $rrPass = $rr >= 1.5;
+
+        return [
+            [
+                'label' => 'Stochastic Zona & Momentum',
+                'pass' => $stochPass,
+                'detail' => sprintf('%%K %.1f / %%D %.1f', $currK, $currD),
+            ],
+            [
+                'label' => 'Konteks Tren (EMA20 / MA50)',
+                'pass' => $trendPass,
+                'detail' => ($isAboveEma20 && $isAboveMa50)
+                    ? 'Harga di atas EMA20 & MA50'
+                    : ($trendPass ? 'Di atas salah satu MA utama' : 'Harga masih di bawah EMA20 & MA50'),
+            ],
+            [
+                'label' => 'Reversal / Divergence / Shakeout',
+                'pass' => $patternPass,
+                'detail' => !empty($shakeoutData['detected'])
+                    ? 'Shakeout sweep terdeteksi'
+                    : ((($divergence['type'] ?? '') === 'BULLISH_REGULAR') ? 'Bullish Divergence aktif' : ($candleSignal === 'BULLISH' ? 'Candlestick reversal bullish' : 'Belum ada pola pembalikan kuat')),
+            ],
+            [
+                'label' => 'Fibonacci Golden Pocket (50%-61.8%)',
+                'pass' => $isGoldenPocket,
+                'detail' => $isGoldenPocket ? 'Harga berada di area Golden Zone' : 'Di luar zona retracement 50%-61.8%',
+            ],
+            [
+                'label' => 'Konfirmasi Volume (RVOL >= 1.1x)',
+                'pass' => $volPass,
+                'detail' => sprintf('RVOL %.2fx rata-rata 20 bar', $rvol),
+            ],
+            [
+                'label' => 'Rasio Risk / Reward >= 1 : 1.5',
+                'pass' => $rrPass,
+                'detail' => sprintf('R:R 1 : %.2f', $rr),
+            ],
+        ];
     }
 
     /**
@@ -1030,31 +1331,50 @@ final class StochasticService
         }
 
         try {
+            $per = match ($timeframe) {
+                self::TIMEFRAME_4H => 4,
+                self::TIMEFRAME_2H => 2,
+                default => 1,
+            };
+            $fetchLimit = max($lookback * ($per + 1), 240);
             $rows = IntradayPrice::find()
                 ->where(['stock_id' => $stockId, 'timeframe' => IntradayPrice::TF_1H])
                 ->orderBy(['datetime' => SORT_DESC])
-                ->limit(max($lookback * 4, 160))
+                ->limit($fetchLimit)
                 ->asArray()
                 ->all();
 
             if (count($rows) >= 20) {
                 $base = [];
+                $seenDates = [];
                 foreach (array_reverse($rows) as $p) {
+                    $dt = (string) ($p['datetime'] ?? '');
+                    if ($dt === '' || isset($seenDates[$dt])) {
+                        continue;
+                    }
+                    $o = (float) $p['open'];
+                    $h = (float) $p['high'];
+                    $l = (float) $p['low'];
+                    $c = (float) $p['close'];
+                    $v = (int) $p['volume'];
+                    if ($o <= 0.0 || $h <= 0.0 || $l <= 0.0 || $c <= 0.0) {
+                        continue;
+                    }
+                    // Saring tick datar tanpa volume dari feed setelah jam bursa
+                    if ($o === $h && $h === $l && $l === $c && $v <= 0) {
+                        continue;
+                    }
+                    $seenDates[$dt] = true;
                     $base[] = [
-                        'open' => (float) $p['open'],
-                        'high' => (float) $p['high'],
-                        'low' => (float) $p['low'],
-                        'close' => (float) $p['close'],
-                        'volume' => (int) $p['volume'],
-                        'date' => $p['datetime'],
+                        'open' => $o,
+                        'high' => $h,
+                        'low' => $l,
+                        'close' => $c,
+                        'volume' => $v,
+                        'date' => $dt,
                     ];
                 }
-                $per = match ($timeframe) {
-                    self::TIMEFRAME_4H => 4,
-                    self::TIMEFRAME_2H => 2,
-                    default => 1,
-                };
-                $candles = $this->aggregate($base, $per);
+                $candles = self::aggregateSessionCandles($base, $per);
                 if (count($candles) >= $minRequired) {
                     return [array_slice($candles, -$lookback), false];
                 }
@@ -1063,41 +1383,53 @@ final class StochasticService
             // fallback to daily
         }
 
-        [$daily, ] = $this->loadCandles($stockId, self::TIMEFRAME_1D, $lookback);
+        [$daily, ] = $this->loadCandles($stockId, self::TIMEFRAME_1D, $lookback, $minRequired);
         return [$daily, true];
     }
 
     /**
-     * Agregasi candle intraday (e.g. 1H -> 4H / 2H).
+     * Agregasi candle intraday berbasis batas sesi harian (mencegah penggabungan lintas hari).
+     *
+     * @param array<int, array<string, mixed>> $base
+     * @return array<int, array<string, mixed>>
      */
-    private function aggregate(array $base, int $per): array
+    public static function aggregateSessionCandles(array $base, int $per): array
     {
-        if ($per <= 1) {
+        if ($per <= 1 || empty($base)) {
             return $base;
         }
-        $out = [];
-        $chunks = array_chunk($base, $per);
-        foreach ($chunks as $chunk) {
-            $open = $chunk[0]['open'];
-            $close = end($chunk)['close'];
-            $date = end($chunk)['date'];
-            $high = -PHP_FLOAT_MAX;
-            $low = PHP_FLOAT_MAX;
-            $vol = 0;
-            foreach ($chunk as $b) {
-                $high = max($high, $b['high']);
-                $low = min($low, $b['low']);
-                $vol += $b['volume'];
-            }
-            $out[] = [
-                'open' => $open,
-                'high' => $high,
-                'low' => $low,
-                'close' => $close,
-                'volume' => $vol,
-                'date' => $date,
-            ];
+
+        $byDay = [];
+        foreach ($base as $row) {
+            $dayKey = substr((string) ($row['date'] ?? ''), 0, 10);
+            $byDay[$dayKey][] = $row;
         }
+
+        $out = [];
+        foreach ($byDay as $dayRows) {
+            $chunks = array_chunk($dayRows, $per);
+            foreach ($chunks as $chunk) {
+                $first = $chunk[0];
+                $last = end($chunk);
+                $high = -PHP_FLOAT_MAX;
+                $low = PHP_FLOAT_MAX;
+                $vol = 0;
+                foreach ($chunk as $b) {
+                    $high = max($high, (float) $b['high']);
+                    $low = min($low, (float) $b['low']);
+                    $vol += (int) $b['volume'];
+                }
+                $out[] = [
+                    'open' => (float) $first['open'],
+                    'high' => $high,
+                    'low' => $low,
+                    'close' => (float) $last['close'],
+                    'volume' => $vol,
+                    'date' => (string) $last['date'],
+                ];
+            }
+        }
+
         return $out;
     }
 }
