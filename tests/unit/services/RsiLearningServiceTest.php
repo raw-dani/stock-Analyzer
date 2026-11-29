@@ -205,4 +205,37 @@ final class RsiLearningServiceTest extends Unit
             $tx->rollBack();
         }
     }
+
+    public function testAutoProvisionsMissingTablesAndHandlesUnavailableDbGracefully(): void
+    {
+        $origDb = Yii::$app->db;
+        $memDb = new \yii\db\Connection(['dsn' => 'sqlite::memory:']);
+        $memDb->open();
+
+        try {
+            $this->assertNull($memDb->getTableSchema(RsiLearningProfile::tableName(), true));
+            $this->assertNull($memDb->getTableSchema(RsiBacktestTrial::tableName(), true));
+
+            Yii::$app->set('db', $memDb);
+
+            $map = $this->learner->getLearnedProfileMap(24);
+            $this->assertSame([], $map);
+            $this->assertSame([], $this->learner->getLearnedPeriodMap(24));
+            $this->assertNull($this->learner->getBestSetup(1, 24));
+            $this->assertSame([], $this->learner->getLeaderboard(1, 24));
+
+            $this->assertNotNull($memDb->getTableSchema(RsiLearningProfile::tableName(), true));
+            $this->assertNotNull($memDb->getTableSchema(RsiBacktestTrial::tableName(), true));
+
+            // Jika DB tidak tersedia sama sekali, layanan tetap gagal-aman tanpa exception #42S02
+            $brokenDb = new \yii\db\Connection(['dsn' => 'sqlite:/__nonexistent_rsi_test_dir__/missing.db']);
+            Yii::$app->set('db', $brokenDb);
+            $this->assertFalse($this->learner->ensureTablesReady());
+            $this->assertSame([], $this->learner->getLearnedProfileMap(24));
+            $this->assertNull($this->learner->getBestSetup(1, 24));
+        } finally {
+            Yii::$app->set('db', $origDb);
+            $memDb->close();
+        }
+    }
 }

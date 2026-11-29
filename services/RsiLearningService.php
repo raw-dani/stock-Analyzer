@@ -27,6 +27,9 @@ final class RsiLearningService
     private const QUICK_PERIODS = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 21, 24];
     private const DEEP_PERIODS  = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25];
 
+    /** @var array<int, bool> */
+    private static array $readyDbIds = [];
+
     private RsiBacktestService $backtestService;
     private RsiDoubleBottomService $rsiService;
 
@@ -39,6 +42,62 @@ final class RsiLearningService
     }
 
     /**
+     * Pastikan tabel RSI Learning tersedia (auto-provision bila migrasi belum dijalankan di server produksi).
+     */
+    public function ensureTablesReady(): bool
+    {
+        try {
+            $db = Yii::$app->db;
+            $dbId = spl_object_id($db);
+            if (!empty(self::$readyDbIds[$dbId])) {
+                return true;
+            }
+
+            $hasProfile = $db->getTableSchema(RsiLearningProfile::tableName(), true) !== null;
+            $hasTrial = $db->getTableSchema(RsiBacktestTrial::tableName(), true) !== null;
+            if ($hasProfile && $hasTrial) {
+                self::$readyDbIds[$dbId] = true;
+                return true;
+            }
+
+            $migFile = Yii::getAlias('@app/migrations/m261129_072000_create_rsi_learning_tables.php');
+            if (is_file($migFile)) {
+                require_once $migFile;
+                $mig = new \m261129_072000_create_rsi_learning_tables(['db' => $db, 'compact' => true]);
+                ob_start();
+                try {
+                    $mig->safeUp();
+                } finally {
+                    ob_end_clean();
+                }
+
+                if ($db->getTableSchema('{{%migration}}', true) !== null) {
+                    $exists = (bool) $db->createCommand(
+                        'SELECT 1 FROM {{%migration}} WHERE version = :v',
+                        [':v' => 'm261129_072000_create_rsi_learning_tables']
+                    )->queryScalar();
+                    if (!$exists) {
+                        $db->createCommand()->insert('{{%migration}}', [
+                            'version' => 'm261129_072000_create_rsi_learning_tables',
+                            'apply_time' => time(),
+                        ])->execute();
+                    }
+                }
+            }
+
+            $readyNow = ($db->getTableSchema(RsiLearningProfile::tableName(), true) !== null)
+                && ($db->getTableSchema(RsiBacktestTrial::tableName(), true) !== null);
+            if ($readyNow) {
+                self::$readyDbIds[$dbId] = true;
+            }
+            return $readyNow;
+        } catch (\Throwable $e) {
+            Yii::warning('RSI Learning schema check/init failed: ' . $e->getMessage(), __METHOD__);
+            return false;
+        }
+    }
+
+    /**
      * Rekam satu hasil backtest ke dalam profil pembelajaran & log trial.
      */
     public function recordBacktestResult(
@@ -47,7 +106,7 @@ final class RsiLearningService
         string $source = RsiBacktestTrial::SOURCE_MANUAL,
         bool $refreshBest = true
     ): ?RsiLearningProfile {
-        if (empty($backtestResult['success'])) {
+        if (empty($backtestResult['success']) || !$this->ensureTablesReady()) {
             return null;
         }
 
@@ -226,6 +285,12 @@ final class RsiLearningService
      */
     public function optimizeForStock(Stock $stock, int $timeframe, array $options = []): array
     {
+        if (!$this->ensureTablesReady()) {
+            return [
+                'success' => false,
+                'message' => 'Tabel database RSI Learning belum tersedia. Jalankan php yii migrate/up terlebih dahulu.',
+            ];
+        }
         $t0 = microtime(true);
         $mode = ($options['mode'] ?? self::MODE_QUICK) === self::MODE_DEEP ? self::MODE_DEEP : self::MODE_QUICK;
         $primaryLookback = (int) ($options['lookbackCandles'] ?? 300);
@@ -354,29 +419,44 @@ final class RsiLearningService
      */
     public function refreshBestProfile(int $stockId, int $timeframe): ?RsiLearningProfile
     {
-        $profiles = RsiLearningProfile::find()
-            ->where(['stock_id' => $stockId, 'timeframe' => $timeframe])
-            ->orderBy(['composite_score' => SORT_DESC, 'certainty_score' => SORT_DESC, 'combined_net_return' => SORT_DESC])
-            ->all();
-
-        if (empty($profiles)) {
+        if (!$this->ensureTablesReady()) {
             return null;
         }
 
-        $winner = $profiles[0];
+        try {
+            $profiles = RsiLearningProfile::find()
+                ->where(['stock_id' => $stockId, 'timeframe' => $timeframe])
+                ->orderBy(['composite_score' => SORT_DESC, 'certainty_score' => SORT_DESC, 'combined_net_return' => SORT_DESC])
+                ->all();
 
-        RsiLearningProfile::updateAll(['is_best' => 0], ['stock_id' => $stockId, 'timeframe' => $timeframe]);
-        RsiLearningProfile::updateAll(['is_best' => 1], ['id' => (int) $winner->id]);
-        $winner->is_best = 1;
+            if (empty($profiles)) {
+                return null;
+            }
 
-        return $winner;
+            $winner = $profiles[0];
+
+            RsiLearningProfile::updateAll(['is_best' => 0], ['stock_id' => $stockId, 'timeframe' => $timeframe]);
+            RsiLearningProfile::updateAll(['is_best' => 1], ['id' => (int) $winner->id]);
+            $winner->is_best = 1;
+
+            return $winner;
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     public function getBestSetup(int $stockId, int $timeframe): ?RsiLearningProfile
     {
-        return RsiLearningProfile::find()
-            ->where(['stock_id' => $stockId, 'timeframe' => $timeframe, 'is_best' => 1])
-            ->one();
+        if (!$this->ensureTablesReady()) {
+            return null;
+        }
+        try {
+            return RsiLearningProfile::find()
+                ->where(['stock_id' => $stockId, 'timeframe' => $timeframe, 'is_best' => 1])
+                ->one();
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     /**
@@ -384,11 +464,18 @@ final class RsiLearningService
      */
     public function getLeaderboard(int $stockId, int $timeframe, int $limit = 15): array
     {
-        return RsiLearningProfile::find()
-            ->where(['stock_id' => $stockId, 'timeframe' => $timeframe])
-            ->orderBy(['is_best' => SORT_DESC, 'composite_score' => SORT_DESC, 'combined_net_return' => SORT_DESC])
-            ->limit($limit)
-            ->all();
+        if (!$this->ensureTablesReady()) {
+            return [];
+        }
+        try {
+            return RsiLearningProfile::find()
+                ->where(['stock_id' => $stockId, 'timeframe' => $timeframe])
+                ->orderBy(['is_best' => SORT_DESC, 'composite_score' => SORT_DESC, 'combined_net_return' => SORT_DESC])
+                ->limit($limit)
+                ->all();
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     /**
@@ -398,10 +485,17 @@ final class RsiLearningService
      */
     public function getBestByPeriod(int $stockId, int $timeframe): array
     {
-        $all = RsiLearningProfile::find()
-            ->where(['stock_id' => $stockId, 'timeframe' => $timeframe])
-            ->orderBy(['composite_score' => SORT_DESC])
-            ->all();
+        if (!$this->ensureTablesReady()) {
+            return [];
+        }
+        try {
+            $all = RsiLearningProfile::find()
+                ->where(['stock_id' => $stockId, 'timeframe' => $timeframe])
+                ->orderBy(['composite_score' => SORT_DESC])
+                ->all();
+        } catch (\Throwable $e) {
+            return [];
+        }
 
         $byPeriod = [];
         foreach ($all as $p) {
@@ -435,11 +529,18 @@ final class RsiLearningService
      */
     public function getLearnedPeriodMap(int $timeframe): array
     {
-        $rows = RsiLearningProfile::find()
-            ->select(['stock_id', 'rsi_period'])
-            ->where(['timeframe' => $timeframe, 'is_best' => 1])
-            ->asArray()
-            ->all();
+        if (!$this->ensureTablesReady()) {
+            return [];
+        }
+        try {
+            $rows = RsiLearningProfile::find()
+                ->select(['stock_id', 'rsi_period'])
+                ->where(['timeframe' => $timeframe, 'is_best' => 1])
+                ->asArray()
+                ->all();
+        } catch (\Throwable $e) {
+            return [];
+        }
 
         $map = [];
         foreach ($rows as $r) {
@@ -455,10 +556,17 @@ final class RsiLearningService
      */
     public function getLearnedProfileMap(int $timeframe): array
     {
-        $rows = RsiLearningProfile::find()
-            ->where(['timeframe' => $timeframe, 'is_best' => 1])
-            ->asArray()
-            ->all();
+        if (!$this->ensureTablesReady()) {
+            return [];
+        }
+        try {
+            $rows = RsiLearningProfile::find()
+                ->where(['timeframe' => $timeframe, 'is_best' => 1])
+                ->asArray()
+                ->all();
+        } catch (\Throwable $e) {
+            return [];
+        }
 
         $map = [];
         foreach ($rows as $r) {
