@@ -26,9 +26,12 @@ final class MovingAverageService
     public const TIMEFRAME_2H = 2;
     public const TIMEFRAME_1H = 1;
 
+    public const PAIR_5_20 = '5_20';
+    public const PAIR_8_21 = '8_21';
+    public const PAIR_10_30 = '10_30';   // Momentum Cepat (MA10 & MA30)
+    public const PAIR_12_26 = '12_26';
     public const PAIR_20_50 = '20_50';   // Swing Trading (MA20 & MA50)
     public const PAIR_50_200 = '50_200'; // Trend Investing (MA50 & MA200)
-    public const PAIR_10_30 = '10_30';   // Momentum Cepat (MA10 & MA30)
 
     public const SIGNAL_STRONG_BUY = 'STRONG_BUY';
     public const SIGNAL_BUY = 'BUY';
@@ -44,9 +47,12 @@ final class MovingAverageService
     public static function getMaPairs(): array
     {
         return [
-            self::PAIR_20_50 => 'MA20 / MA50 (Swing Trading Ideal)',
+            self::PAIR_20_50  => 'MA20 / MA50 (Swing Trading Ideal)',
             self::PAIR_50_200 => 'MA50 / MA200 (Golden / Death Cross Utama)',
-            self::PAIR_10_30 => 'MA10 / MA30 (Momentum Jangka Pendek)',
+            self::PAIR_10_30  => 'MA10 / MA30 (Momentum Jangka Pendek)',
+            self::PAIR_8_21   => 'MA8 / MA21 (Fibonacci Swing)',
+            self::PAIR_5_20   => 'MA5 / MA20 (Momentum Cepat)',
+            self::PAIR_12_26  => 'MA12 / MA26 (MACD Rhythm)',
         ];
     }
 
@@ -61,6 +67,11 @@ final class MovingAverageService
             self::TIMEFRAME_2H => '2 Jam (2H)',
             self::TIMEFRAME_1H => '1 Jam (1H)',
         ];
+    }
+
+    public static function getTimeframeLabel(int $tf): string
+    {
+        return self::getTimeframes()[$tf] ?? "{$tf}H";
     }
 
     /**
@@ -101,20 +112,27 @@ final class MovingAverageService
         }
 
         $stocks = $stockQuery->all();
+        $learnedOverrides = is_array($options['learnedOverrides'] ?? null) ? $options['learnedOverrides'] : [];
         $results = [];
 
         foreach ($stocks as $stock) {
+            $override = $learnedOverrides[(int) $stock->id] ?? null;
+            $stockFast = $override !== null ? (int) ($override['fast_period'] ?? $fastPeriod) : $fastPeriod;
+            $stockSlow = $override !== null ? (int) ($override['slow_period'] ?? $slowPeriod) : $slowPeriod;
+            $stockType = $override !== null ? (string) ($override['ma_type'] ?? $maType) : $maType;
+
             $analysis = $this->analyzeStock((int) $stock->id, [
-                'fastPeriod' => $fastPeriod,
-                'slowPeriod' => $slowPeriod,
-                'timeframe' => $timeframe,
-                'lookback' => $lookback,
-                'maType' => $maType,
+                'fastPeriod' => $stockFast,
+                'slowPeriod' => $stockSlow,
+                'timeframe'  => $timeframe,
+                'lookback'   => $lookback,
+                'maType'     => $stockType,
             ]);
 
             if ($analysis === null) {
                 continue;
             }
+            $analysis['used_learned_setup'] = ($override !== null);
 
             // Filter strategi
             if (!$this->matchesStrategy($analysis, $strategy)) {
@@ -146,8 +164,11 @@ final class MovingAverageService
             return null;
         }
 
-        if (!empty($options['maPair'])) {
-            [$fastPeriod, $slowPeriod] = $this->parsePeriods($options['maPair']);
+        if (!empty($options['fastPeriod']) && !empty($options['slowPeriod'])) {
+            $fastPeriod = max(2, (int) $options['fastPeriod']);
+            $slowPeriod = max($fastPeriod + 1, (int) $options['slowPeriod']);
+        } elseif (!empty($options['maPair'])) {
+            [$fastPeriod, $slowPeriod] = $this->parsePeriods((string) $options['maPair']);
         } else {
             $fastPeriod = (int) ($options['fastPeriod'] ?? 20);
             $slowPeriod = (int) ($options['slowPeriod'] ?? 50);
@@ -760,6 +781,16 @@ final class MovingAverageService
     }
 
     /**
+     * Ambil candle historis kronologis (ASC) untuk analisis/backtest Moving Average.
+     *
+     * @return array{0: array, 1: bool} [candles, isFallback]
+     */
+    public function getCandles(int $stockId, int $timeframe, int $lookback = 300, int $minRequired = 32): array
+    {
+        return $this->loadCandles($stockId, $timeframe, $lookback, $minRequired);
+    }
+
+    /**
      * Load candle data dari database.
      * @return array{0: array, 1: bool} [candles, isFallback]
      */
@@ -788,10 +819,15 @@ final class MovingAverageService
 
         // Intraday logic dengan fallback ke DailyPrice jika data belum cukup
         try {
+            $mult = match ($timeframe) {
+                self::TIMEFRAME_4H => 4,
+                self::TIMEFRAME_2H => 2,
+                default => 1,
+            };
             $rows = IntradayPrice::find()
                 ->where(['stock_id' => $stockId, 'timeframe' => IntradayPrice::TF_1H])
                 ->orderBy(['datetime' => SORT_DESC])
-                ->limit(max($lookback * 4, 160))
+                ->limit(max($lookback * $mult, 220))
                 ->all();
 
             if (count($rows) >= 20) {
@@ -806,12 +842,7 @@ final class MovingAverageService
                         'date' => $p->datetime,
                     ];
                 }
-                $per = match ($timeframe) {
-                    self::TIMEFRAME_4H => 4,
-                    self::TIMEFRAME_2H => 2,
-                    default => 1,
-                };
-                $candles = $this->aggregate($base, $per);
+                $candles = $this->aggregate($base, $mult);
                 // Jika bar hasil agregasi cukup untuk kalkulasi MA
                 if (count($candles) >= $minRequired) {
                     return [array_slice($candles, -$lookback), false];
@@ -864,10 +895,14 @@ final class MovingAverageService
 
     public function parsePeriods(string $pair): array
     {
-        return match ($pair) {
-            self::PAIR_50_200 => [50, 200],
-            self::PAIR_10_30 => [10, 30],
-            default => [20, 50],
-        };
+        if (preg_match('/^(\d+)_(\d+)$/', trim($pair), $m)) {
+            $fast = (int) $m[1];
+            $slow = (int) $m[2];
+            if ($fast >= 2 && $slow > $fast && $slow <= 250) {
+                return [$fast, $slow];
+            }
+        }
+
+        return [20, 50];
     }
 }

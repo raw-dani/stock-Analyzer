@@ -30,8 +30,16 @@ final class MovingAverageController extends Controller
     public function actionIndex(): string
     {
         $params = $this->resolveParams();
+        $learner = new \app\services\MaLearningService();
+        $learnedMap = $learner->getLearnedProfileMap($params['timeframe']);
+        $learnedOverrides = !empty($params['useLearned'])
+            ? $learner->getLearnedOverrideMap($params['timeframe'])
+            : [];
+
         $cache = Yii::$app->cache;
-        $cacheKey = \app\services\ScannerCacheService::buildCacheKey('ma_scan', $params, (int) $params['timeframe']);
+        $cacheParams = $params;
+        $cacheParams['learnedHash'] = !empty($params['useLearned']) ? md5((string) json_encode($learnedOverrides)) : '0';
+        $cacheKey = \app\services\ScannerCacheService::buildCacheKey('ma_scan', $cacheParams, (int) $params['timeframe']);
 
         $cachedData = $cache !== null ? $cache->get($cacheKey) : false;
         $fromCache = false;
@@ -43,7 +51,9 @@ final class MovingAverageController extends Controller
             $stats = $cachedData['stats'];
             $fromCache = true;
         } else {
-            $rawResults = $this->service->scanAll($params);
+            $scanOptions = $params;
+            $scanOptions['learnedOverrides'] = $learnedOverrides;
+            $rawResults = $this->service->scanAll($scanOptions);
             $results = $this->sortResults($rawResults, $params['sort']);
 
             $symbols = [];
@@ -106,11 +116,12 @@ final class MovingAverageController extends Controller
             'tvSymbols' => $tvSymbols,
             'maPairs' => MovingAverageService::getMaPairs(),
             'timeframes' => MovingAverageService::getTimeframes(),
+            'learnedMap' => $learnedMap,
         ]);
     }
 
     /**
-     * Halaman Detail: Rencana Trading Presisi & Chart Candlestick MA.
+     * Halaman Detail: Rencana Trading Presisi, Chart Candlestick MA, Backtesting & Adaptive Learning.
      */
     public function actionDetail(string $symbol): Response|string
     {
@@ -119,12 +130,82 @@ final class MovingAverageController extends Controller
             throw new NotFoundHttpException("Saham dengan simbol {$symbol} tidak ditemukan.");
         }
 
+        $req = Yii::$app->request;
         $params = $this->resolveParams();
+        $timeframe = (int) $params['timeframe'];
+        $timeframes = MovingAverageService::getTimeframes();
+
+        $learner = new \app\services\MaLearningService();
+        $runLearn = (bool) $req->get('learn', false);
+        $learnMode = (string) $req->get('learnMode', \app\services\MaLearningService::MODE_QUICK);
+        $btLookback = (int) $req->get('btLookback', 300);
+        $btFeePct = (float) $req->get('btFee', 0.30);
+        $btSlippage = (float) $req->get('btSlippage', 0.10);
+
+        $learningResult = null;
+        if ($runLearn) {
+            $learningResult = $learner->optimizeForStock($stock, $timeframe, [
+                'mode'            => $learnMode,
+                'lookbackCandles' => $btLookback,
+                'feePct'          => $btFeePct,
+                'slippagePct'     => $btSlippage,
+                'source'          => \app\models\MaBacktestTrial::SOURCE_LEARNING,
+            ]);
+            if (!empty($learningResult['success']) && !empty($learningResult['best_profile'])) {
+                $bp = $learningResult['best_profile'];
+                Yii::$app->session->setFlash(
+                    'success',
+                    sprintf(
+                        'MA Learning selesai (%d pengujian dalam %.0f ms)! Setup terbaik %s (%s): %s, TP %s, Trend Guard %s, Confirm %s — Net %+.2f%% (Kepastian %.1f%%).',
+                        $learningResult['tested_count'],
+                        $learningResult['elapsed_ms'],
+                        $stock->symbol,
+                        $timeframes[$timeframe] ?? "{$timeframe}H",
+                        $bp->getSetupLabel(),
+                        ucfirst($bp->tp_model),
+                        $bp->trend_filter ? 'ON' : 'OFF',
+                        $bp->confirm_filter ? 'ON' : 'OFF',
+                        $bp->combined_net_return,
+                        $bp->certainty_score
+                    )
+                );
+            } elseif (!empty($learningResult['message'])) {
+                Yii::$app->session->setFlash('warning', $learningResult['message']);
+            }
+        }
+
+        $bestLearned = $learner->getBestSetup((int) $stock->id, $timeframe);
+        $useDefaultParam = (bool) $req->get('useDefault', false);
+        $explicitPair = $req->get('maPair');
+        $explicitType = $req->get('maType');
+        $hasExplicitSetup = ($explicitPair !== null && $explicitPair !== '') || ($explicitType !== null && $explicitType !== '');
+        $autoAppliedLearned = false;
+
+        if ($bestLearned !== null && !$useDefaultParam && ($runLearn || !$hasExplicitSetup || !empty($params['useLearned']))) {
+            $params['maType'] = (string) $bestLearned->ma_type;
+            $params['maPair'] = $bestLearned->getPairKey();
+            $btTpModel = (string) $bestLearned->tp_model;
+            $btTrendFilter = (bool) $bestLearned->trend_filter;
+            $btConfirmFilter = (bool) $bestLearned->confirm_filter;
+            $autoAppliedLearned = true;
+        } else {
+            $btTpModel = (string) $req->get('btTpModel', $timeframe === MovingAverageService::TIMEFRAME_1D ? 'standard' : 'adaptive');
+            $btTrendFilter = (bool) $req->get('btTrendFilter', 1);
+            $btConfirmFilter = (bool) $req->get('btConfirmFilter', 1);
+        }
+
+        [$fastPeriod, $slowPeriod] = $this->service->parsePeriods($params['maPair']);
+        $maPairs = MovingAverageService::getMaPairs();
+        if (!isset($maPairs[$params['maPair']])) {
+            $maPairs[$params['maPair']] = "MA{$fastPeriod} / MA{$slowPeriod} (Optimal Learning)";
+        }
+
         $analysis = $this->service->analyzeStock((int) $stock->id, [
-            'timeframe' => $params['timeframe'],
-            'maPair' => $params['maPair'],
-            'maType' => $params['maType'],
-            'lookback' => 150,
+            'timeframe'  => $timeframe,
+            'fastPeriod' => $fastPeriod,
+            'slowPeriod' => $slowPeriod,
+            'maType'     => $params['maType'],
+            'lookback'   => 150,
         ]);
 
         if ($analysis === null) {
@@ -132,12 +213,62 @@ final class MovingAverageController extends Controller
             return $this->redirect(['index']);
         }
 
+        $runBacktest = (bool) $req->get('backtest', false) || ($runLearn && !empty($learningResult['success']));
+        $backtestResult = null;
+        $recordedProfile = null;
+        if ($runBacktest) {
+            $backtestService = new \app\services\MaBacktestService();
+            $backtestResult = $backtestService->runStockBacktest($stock, [
+                'timeframe'       => $timeframe,
+                'maType'          => $params['maType'],
+                'fastPeriod'      => $fastPeriod,
+                'slowPeriod'      => $slowPeriod,
+                'lookbackCandles' => $btLookback,
+                'feePct'          => $btFeePct,
+                'slippagePct'     => $btSlippage,
+                'trendFilter'     => $btTrendFilter,
+                'confirmFilter'   => $btConfirmFilter,
+                'tpModel'         => $btTpModel,
+            ]);
+
+            if (!$runLearn && !empty($backtestResult['success'])) {
+                $recordedProfile = $learner->recordBacktestResult(
+                    $stock,
+                    $backtestResult,
+                    \app\models\MaBacktestTrial::SOURCE_MANUAL,
+                    true
+                );
+                $bestLearned = $learner->getBestSetup((int) $stock->id, $timeframe);
+            } elseif ($runLearn && $bestLearned !== null) {
+                $recordedProfile = $bestLearned;
+            }
+        }
+
+        $leaderboard = $learner->getLeaderboard((int) $stock->id, $timeframe, 15);
+        $bySetup = $learner->getBestBySetupPair((int) $stock->id, $timeframe);
+        $crossTfSummary = $learner->getCrossTimeframeSummary((int) $stock->id);
+
         return $this->render('detail', [
-            'stock' => $stock,
-            'analysis' => $analysis,
-            'params' => $params,
-            'maPairs' => MovingAverageService::getMaPairs(),
-            'timeframes' => MovingAverageService::getTimeframes(),
+            'stock'              => $stock,
+            'analysis'           => $analysis,
+            'params'             => $params,
+            'maPairs'            => $maPairs,
+            'timeframes'         => $timeframes,
+            'runBacktest'        => $runBacktest,
+            'backtestResult'     => $backtestResult,
+            'btLookback'         => $btLookback,
+            'btTpModel'          => $btTpModel,
+            'btTrendFilter'      => $btTrendFilter,
+            'btConfirmFilter'    => $btConfirmFilter,
+            'runLearn'           => $runLearn,
+            'learnMode'          => $learnMode,
+            'learningResult'     => $learningResult,
+            'bestLearned'        => $bestLearned,
+            'autoAppliedLearned' => $autoAppliedLearned,
+            'recordedProfile'    => $recordedProfile,
+            'leaderboard'        => $leaderboard,
+            'bySetup'            => $bySetup,
+            'crossTfSummary'     => $crossTfSummary,
         ]);
     }
 
@@ -147,7 +278,12 @@ final class MovingAverageController extends Controller
     public function actionExport(): Response
     {
         $params = $this->resolveParams();
-        $results = $this->service->scanAll($params);
+        $learner = new \app\services\MaLearningService();
+        $scanOptions = $params;
+        $scanOptions['learnedOverrides'] = !empty($params['useLearned'])
+            ? $learner->getLearnedOverrideMap($params['timeframe'])
+            : [];
+        $results = $this->service->scanAll($scanOptions);
         $results = $this->sortResults($results, $params['sort']);
 
         $filename = 'moving_average_signals_' . date('Ymd_His') . '.csv';
@@ -215,15 +351,16 @@ final class MovingAverageController extends Controller
     {
         $req = Yii::$app->request;
         return [
-            'maPair' => (string) $req->get('maPair', MovingAverageService::PAIR_20_50),
-            'maType' => strtolower((string) $req->get('maType', 'sma')),
-            'strategy' => (string) $req->get('strategy', 'all'),
-            'minRr' => (float) $req->get('minRr', 0.0),
-            'exchange' => (string) $req->get('exchange', ''),
-            'sector' => (string) $req->get('sector', ''),
-            'symbol' => strtoupper((string) $req->get('symbol', '')),
-            'timeframe' => (int) $req->get('timeframe', MovingAverageService::TIMEFRAME_1D),
-            'sort' => (string) $req->get('sort', 'rr'),
+            'maPair'     => (string) $req->get('maPair', MovingAverageService::PAIR_20_50),
+            'maType'     => strtolower((string) $req->get('maType', 'sma')),
+            'strategy'   => (string) $req->get('strategy', 'all'),
+            'minRr'      => (float) $req->get('minRr', 0.0),
+            'exchange'   => (string) $req->get('exchange', ''),
+            'sector'     => (string) $req->get('sector', ''),
+            'symbol'     => strtoupper((string) $req->get('symbol', '')),
+            'timeframe'  => (int) $req->get('timeframe', MovingAverageService::TIMEFRAME_1D),
+            'sort'       => (string) $req->get('sort', 'rr'),
+            'useLearned' => (bool) $req->get('useLearned', false),
         ];
     }
 

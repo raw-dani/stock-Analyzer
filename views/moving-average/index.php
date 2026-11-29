@@ -72,7 +72,11 @@ $badgeAction = [
                     <?php endforeach; ?>
                 </div>
                 <span class="badge bg-dark-subtle text-dark border px-3 py-2 fs-7 rounded-pill">
-                    <?= strtoupper($params['maType'] ?? 'SMA') ?>: <?= Html::encode($maPairs[$params['maPair']] ?? 'MA20 / MA50') ?>
+                    <?php if (!empty($params['useLearned'])): ?>
+                        ✨ Adaptif Terpelajari (Per Saham &amp; TF)
+                    <?php else: ?>
+                        <?= strtoupper($params['maType'] ?? 'SMA') ?>: <?= Html::encode($maPairs[$params['maPair']] ?? 'MA20 / MA50') ?>
+                    <?php endif; ?>
                 </span>
             </div>
         </div>
@@ -285,9 +289,21 @@ $badgeAction = [
             </div>
 
             <div class="col-lg-3 col-md-6 col-12">
-                <div class="small text-muted py-1" style="font-size: 0.78rem;">
+                <div class="form-check form-switch mb-1">
+                    <?= Html::checkbox('useLearned', !empty($params['useLearned']), [
+                        'class'    => 'form-check-input',
+                        'id'       => 'useLearnedMaSwitch',
+                        'value'    => '1',
+                        'uncheck'  => '0',
+                        'onchange' => 'this.form.submit()',
+                    ]) ?>
+                    <label class="form-check-label small fw-bold text-dark" for="useLearnedMaSwitch">
+                        ✨ Pakai Setup MA Optimal Terpelajari
+                    </label>
+                </div>
+                <div class="small text-muted" style="font-size: 0.74rem;">
                     <?= \app\helpers\SvgHelper::icon('shield-check', ['class' => 'text-success me-1']) ?>
-                    <strong>Stop Loss ATR</strong> &amp; <strong>Slope MA</strong> aktif untuk presisi sinyal maksimal.
+                    <strong>Stop Loss ATR</strong> &amp; <strong>Slope MA</strong> aktif.
                 </div>
             </div>
 
@@ -363,13 +379,14 @@ $badgeAction = [
                     <th class="text-end text-danger" style="width: 115px;">Stop Loss (SL)</th>
                     <th class="text-end text-success" style="min-width: 135px;">Target TP1 / TP2 / TP3</th>
                     <th class="text-center" style="width: 85px;">Risk/Reward</th>
+                    <th class="text-center" style="width: 75px;">RVOL</th>
                     <th class="text-center" style="width: 100px;">Aksi</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($results)): ?>
                     <tr class="empty">
-                        <td colspan="11" class="text-center py-5">
+                        <td colspan="12" class="text-center py-5">
                             <div class="display-6 text-muted mb-2"><?= \app\helpers\SvgHelper::icon('funnel') ?></div>
                             <h5 class="fw-bold text-secondary">Tidak ada saham yang cocok dengan kriteria filter</h5>
                             <p class="text-muted small mb-3">Coba longgarkan filter strategi atau pilih timeframe yang berbeda.</p>
@@ -387,6 +404,10 @@ $badgeAction = [
                         $isTp = ($act === 'TAKE_PROFIT');
                         $rsiVal = (float)($r['rsi'] ?? 50.0);
                         $rsiColor = $rsiVal <= 40 ? 'text-success fw-bold' : ($rsiVal >= 70 ? 'text-danger fw-bold' : 'text-primary');
+                        $learnedRow = $learnedMap[(int) ($r['stock_id'] ?? 0)] ?? null;
+                        $detailRoute = !empty($params['useLearned'])
+                            ? ['/moving-average/detail', 'symbol' => $r['symbol'], 'timeframe' => $params['timeframe'], 'useLearned' => 1]
+                            : ['/moving-average/detail', 'symbol' => $r['symbol'], 'timeframe' => $params['timeframe'], 'maPair' => $params['maPair'], 'maType' => $params['maType'] ?? 'sma'];
                         ?>
                         <tr>
                             <td class="text-muted small"><?= $idx + 1 ?></td>
@@ -403,7 +424,7 @@ $badgeAction = [
                                     <?php endif; ?>
                                     <?= Html::a(
                                         Html::encode($r['symbol']),
-                                        ['/moving-average/detail', 'symbol' => $r['symbol'], 'timeframe' => $params['timeframe'], 'maPair' => $params['maPair'], 'maType' => $params['maType'] ?? 'sma'],
+                                        $detailRoute,
                                         ['class' => 'fw-bold text-primary text-decoration-none fs-6']
                                     ) ?>
                                     <?php if (!empty($r['exchange'])): ?>
@@ -417,7 +438,7 @@ $badgeAction = [
                             <td>
                                 <div class="fw-bold text-dark"><?= Yii::$app->formatter->asCurrency($r['current_price']) ?></div>
                                 <div class="small text-muted" style="font-size: 0.72rem;">
-                                    Fast MA: <?= Yii::$app->formatter->asCurrency($r['fast_ma']) ?>
+                                    Fast MA<?= (int) $r['fast_period'] ?>: <?= Yii::$app->formatter->asCurrency($r['fast_ma']) ?>
                                 </div>
                                 <div class="small text-muted" style="font-size: 0.70rem;">
                                     <?= \app\helpers\SvgHelper::icon('clock', ['class' => 'me-1']) ?><?= Html::encode($r['date']) ?>
@@ -440,6 +461,15 @@ $badgeAction = [
                                         </span>
                                     <?php endif; ?>
                                 </div>
+                                <?php if (!empty($r['used_learned_setup'])): ?>
+                                    <span class="badge bg-warning text-dark mt-1" style="font-size:0.64rem;" title="Memakai setup MA optimal hasil learning per saham & TF">
+                                        ✨ <?= Html::encode($r['ma_type'] ?? 'SMA') ?> <?= (int) $r['fast_period'] ?>/<?= (int) $r['slow_period'] ?>
+                                    </span>
+                                <?php elseif ($learnedRow !== null): ?>
+                                    <span class="badge bg-light text-primary border mt-1" style="font-size:0.64rem;" title="Setup terbaik hasil learning: <?= strtoupper((string) $learnedRow['ma_type']) ?> <?= (int) $learnedRow['fast_period'] ?>/<?= (int) $learnedRow['slow_period'] ?> (Net <?= ($learnedRow['combined_net_return'] >= 0 ? '+' : '') . number_format((float) $learnedRow['combined_net_return'], 1) ?>%)">
+                                        Best: <?= strtoupper((string) $learnedRow['ma_type']) ?> <?= (int) $learnedRow['fast_period'] ?>/<?= (int) $learnedRow['slow_period'] ?>
+                                    </span>
+                                <?php endif; ?>
                                 <div class="text-muted small" style="font-size: 0.73rem;">
                                     Jarak MA: <span class="<?= $r['dist_fast_pct'] >= 0 ? 'text-success' : 'text-danger' ?> fw-bold"><?= ($r['dist_fast_pct'] > 0 ? '+' : '') . $r['dist_fast_pct'] ?>%</span>
                                     &bull; Tren: <strong><?= Html::encode($r['trend_status']) ?></strong>
@@ -526,8 +556,8 @@ $badgeAction = [
                                 <div class="btn-group btn-group-sm">
                                     <?= Html::a(
                                         \app\helpers\SvgHelper::icon('eye') . ' Plan',
-                                        ['/moving-average/detail', 'symbol' => $r['symbol'], 'timeframe' => $params['timeframe'], 'maPair' => $params['maPair']],
-                                        ['class' => 'btn btn-primary py-0 px-2 fw-semibold', 'title' => 'Lihat Rencana Trading Presisi & Chart MA']
+                                        $detailRoute,
+                                        ['class' => 'btn btn-primary py-0 px-2 fw-semibold', 'title' => 'Lihat Rencana Trading Presisi, Backtest & Learning MA']
                                     ) ?>
                                     <?= Html::a(
                                         \app\helpers\SvgHelper::icon('graph-up'),

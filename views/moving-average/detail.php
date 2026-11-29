@@ -6,12 +6,27 @@
 /** @var array $params */
 /** @var array $maPairs */
 /** @var array $timeframes */
+/** @var bool|null $runBacktest */
+/** @var array|null $backtestResult */
 
 use app\assets\ChartAsset;
 use yii\bootstrap5\Html;
 use yii\helpers\Url;
 
 ChartAsset::register($this);
+
+$runBacktest = $runBacktest ?? false;
+$btLookback = (int) ($btLookback ?? 300);
+$btTpModel = (string) ($btTpModel ?? ((int) $params['timeframe'] === 24 ? 'standard' : 'adaptive'));
+$btTrendFilter = (bool) ($btTrendFilter ?? true);
+$btConfirmFilter = (bool) ($btConfirmFilter ?? true);
+$learnMode = (string) ($learnMode ?? 'quick');
+$bestLearned = $bestLearned ?? null;
+$autoAppliedLearned = $autoAppliedLearned ?? false;
+$recordedProfile = $recordedProfile ?? null;
+$leaderboard = $leaderboard ?? [];
+$bySetup = $bySetup ?? [];
+$crossTfSummary = $crossTfSummary ?? [];
 
 $this->title = 'Trading Plan MA: ' . $stock->symbol . ' — ' . $analysis['strategy_name'];
 $this->params['breadcrumbs'][] = ['label' => 'Moving Average Signals', 'url' => ['index']];
@@ -132,11 +147,26 @@ $markLines = [
             <?php foreach ($timeframes as $tfKey => $tfLabel): ?>
                 <?= Html::a(
                     Html::encode($tfLabel),
-                    ['/moving-average/detail', 'symbol' => $stock->symbol, 'timeframe' => $tfKey, 'maPair' => $params['maPair'], 'maType' => $params['maType'] ?? 'sma'],
+                    ['/moving-average/detail', 'symbol' => $stock->symbol, 'timeframe' => $tfKey],
                     ['class' => 'btn btn-sm ' . ((int) $params['timeframe'] === (int) $tfKey ? 'btn-primary' : 'btn-outline-secondary')]
                 ) ?>
             <?php endforeach; ?>
         </div>
+        <?= Html::a(
+            \app\helpers\SvgHelper::icon('graph-up-arrow') . ' Uji Backtest',
+            [
+                '/moving-average/detail',
+                'symbol'    => $stock->symbol,
+                'timeframe' => $params['timeframe'],
+                'maPair'    => $params['maPair'],
+                'maType'    => $params['maType'] ?? 'sma',
+                'backtest'  => 1,
+            ],
+            [
+                'class' => 'btn btn-sm ' . ($runBacktest ? 'btn-success fw-bold shadow-sm' : 'btn-outline-primary shadow-sm'),
+                'title' => 'Jalankan Validasi & Backtesting historis Moving Average untuk saham ini',
+            ]
+        ) ?>
         <a href="<?= Url::to(['/moving-average/index', 'timeframe' => $params['timeframe'], 'maPair' => $params['maPair'], 'maType' => $params['maType'] ?? 'sma']) ?>" class="btn btn-outline-secondary btn-sm shadow-sm">
             <?= \app\helpers\SvgHelper::icon('arrow-left') ?> Kembali ke Scanner
         </a>
@@ -171,6 +201,133 @@ $markLines = [
             <strong>Catatan Data Timeframe:</strong> Data bar intraday (<?= Html::encode($timeframes[$params['timeframe']] ?? '') ?>) untuk saham <?= Html::encode($stock->symbol) ?> belum mencukupi untuk periode MA yang dipilih, sehingga sistem secara otomatis menggunakan data historis harian (*Daily Fallback*).
         </div>
     </div>
+<?php endif; ?>
+
+<!-- Form Parameter Analisis, Backtesting & Adaptive Learning -->
+<div class="card border-0 shadow-sm mb-4" id="backtest-form-box">
+    <div class="card-header bg-light py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <strong class="small text-secondary"><?= \app\helpers\SvgHelper::icon('sliders') ?> Parameter Moving Average &amp; Pengujian Historis</strong>
+            <?php if ($autoAppliedLearned && $bestLearned !== null): ?>
+                <span class="badge bg-success-subtle text-success border border-success">
+                    ✨ Setup Optimal Terpelajari Diterapkan: <?= Html::encode($bestLearned->getSetupLabel()) ?> &bull; Kepastian <?= number_format((float) $bestLearned->certainty_score, 0) ?>%
+                </span>
+                <?= Html::a(
+                    'Reset ke Default (SMA 20/50)',
+                    ['/moving-average/detail', 'symbol' => $stock->symbol, 'timeframe' => $params['timeframe'], 'useDefault' => 1],
+                    ['class' => 'small text-decoration-none text-muted']
+                ) ?>
+            <?php elseif ($bestLearned !== null): ?>
+                <?= Html::a(
+                    '✨ Terapkan Setup Optimal (' . Html::encode($bestLearned->getSetupLabel()) . ')',
+                    ['/moving-average/detail', 'symbol' => $stock->symbol, 'timeframe' => $params['timeframe'], 'useLearned' => 1, 'backtest' => 1],
+                    ['class' => 'badge bg-warning text-dark text-decoration-none border border-warning px-2 py-1']
+                ) ?>
+            <?php endif; ?>
+        </div>
+        <span class="badge bg-light text-muted border">Saham: <?= Html::encode($stock->symbol) ?></span>
+    </div>
+    <div class="card-body p-3">
+        <?= Html::beginForm(['/moving-average/detail'], 'get', ['class' => 'row g-2 align-items-end']) ?>
+            <?= Html::hiddenInput('symbol', $stock->symbol) ?>
+            <div class="col-md-2 col-6">
+                <label class="form-label small fw-bold">Timeframe</label>
+                <?= Html::dropDownList('timeframe', $params['timeframe'], $timeframes, ['class' => 'form-select form-select-sm']) ?>
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label small fw-bold">Tipe MA</label>
+                <?= Html::dropDownList('maType', $params['maType'] ?? 'sma', [
+                    'sma' => 'SMA (Simple)',
+                    'ema' => 'EMA (Exponential)',
+                ], ['class' => 'form-select form-select-sm']) ?>
+            </div>
+            <div class="col-md-3 col-6">
+                <label class="form-label small fw-bold">Kombinasi Periode MA</label>
+                <?= Html::dropDownList('maPair', $params['maPair'], $maPairs, ['class' => 'form-select form-select-sm']) ?>
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label small fw-bold">Histori Backtest</label>
+                <?= Html::dropDownList('btLookback', $btLookback, [
+                    150 => '150 Bar',
+                    300 => '300 Bar (Rekomendasi)',
+                    500 => '500 Bar',
+                ], ['class' => 'form-select form-select-sm']) ?>
+            </div>
+            <div class="col-md-3 col-6">
+                <label class="form-label small fw-bold">Target Profit Model</label>
+                <?= Html::dropDownList('btTpModel', $btTpModel, [
+                    'adaptive' => 'Adaptive (1.4R / 2.5R + BEP)',
+                    'standard' => 'Standard (1.8R / 3.0R + BEP)',
+                ], ['class' => 'form-select form-select-sm']) ?>
+            </div>
+            <div class="col-md-3 col-6">
+                <label class="form-label small fw-bold">Mode Auto-Learning</label>
+                <?= Html::dropDownList('learnMode', $learnMode, [
+                    'quick' => 'Cepat (6 Pair x SMA/EMA)',
+                    'deep'  => 'Mendalam (12 Pair Multi-Horizon)',
+                ], ['class' => 'form-select form-select-sm border-warning']) ?>
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label small fw-bold">Trend Proteksi</label>
+                <div class="form-check form-switch pt-1">
+                    <?= Html::checkbox('btTrendFilter', $btTrendFilter, [
+                        'class'   => 'form-check-input',
+                        'id'      => 'btMaTrendFilterCheck',
+                        'value'   => '1',
+                        'uncheck' => '0',
+                    ]) ?>
+                    <label class="form-check-label small" for="btMaTrendFilterCheck">Trend Guard</label>
+                </div>
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label small fw-bold">Filter Momentum</label>
+                <div class="form-check form-switch pt-1">
+                    <?= Html::checkbox('btConfirmFilter', $btConfirmFilter, [
+                        'class'   => 'form-check-input',
+                        'id'      => 'btMaConfirmFilterCheck',
+                        'value'   => '1',
+                        'uncheck' => '0',
+                    ]) ?>
+                    <label class="form-check-label small" for="btMaConfirmFilterCheck">Vol &amp; Candle</label>
+                </div>
+            </div>
+            <div class="col-md-5 col-12 d-flex flex-wrap gap-2">
+                <?= Html::submitButton(\app\helpers\SvgHelper::icon('arrow-repeat') . ' Analisis', ['class' => 'btn btn-sm btn-primary shadow-sm px-3']) ?>
+                <?= Html::submitButton(\app\helpers\SvgHelper::icon('graph-up-arrow') . ' Jalankan Backtest', [
+                    'name'  => 'backtest',
+                    'value' => '1',
+                    'class' => 'btn btn-sm btn-success fw-bold shadow-sm px-3',
+                ]) ?>
+                <?= Html::submitButton(\app\helpers\SvgHelper::icon('cpu') . ' Auto Learning Setup Terbaik', [
+                    'name'  => 'learn',
+                    'value' => '1',
+                    'class' => 'btn btn-sm btn-warning text-dark fw-bold shadow-sm flex-grow-1',
+                    'title' => 'Cari otomatis kombinasi SMA/EMA, Fast/Slow MA, TP Model, dan Filter paling menguntungkan untuk saham & timeframe ini',
+                ]) ?>
+            </div>
+        <?= Html::endForm() ?>
+    </div>
+</div>
+
+<!-- Panel MA Adaptive Learning & Leaderboard -->
+<?= $this->render('_learning_section', [
+    'stock'          => $stock,
+    'params'         => $params,
+    'timeframes'     => $timeframes,
+    'bestLearned'    => $bestLearned,
+    'leaderboard'    => $leaderboard,
+    'bySetup'        => $bySetup,
+    'crossTfSummary' => $crossTfSummary,
+    'btLookback'     => $btLookback,
+]) ?>
+
+<!-- Panel Backtest & Walk-Forward Statistics -->
+<?php if ($runBacktest && $backtestResult !== null): ?>
+    <?= $this->render('_backtest_section', [
+        'backtestResult'  => $backtestResult,
+        'stock'           => $stock,
+        'recordedProfile' => $recordedProfile,
+    ]) ?>
 <?php endif; ?>
 
 <!-- Kartu Rencana Trading Presisi (Precision Trading Plan) -->

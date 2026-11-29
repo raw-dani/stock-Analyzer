@@ -1,0 +1,316 @@
+<?php
+
+declare(strict_types=1);
+
+/** @var yii\web\View $this */
+/** @var \app\models\Stock $stock */
+/** @var array $params */
+/** @var array $timeframes */
+/** @var \app\models\MaLearningProfile|null $bestLearned */
+/** @var \app\models\MaLearningProfile[] $leaderboard */
+/** @var \app\models\MaLearningProfile[] $bySetup */
+/** @var array<int, \app\models\MaLearningProfile|null> $crossTfSummary */
+/** @var int $btLookback */
+
+use yii\bootstrap5\Html;
+
+$timeframe = (int) ($params['timeframe'] ?? 24);
+$tfLabels = [1 => '1 Hour (1H)', 2 => '2 Hours (2H)', 4 => '4 Hours (4H)', 24 => 'Daily (1D)'];
+$activeTfLabel = $tfLabels[$timeframe] ?? ($timeframes[$timeframe] ?? "{$timeframe}H");
+$setupChartId = 'ma-learning-setup-chart';
+$activeType = strtolower((string) ($params['maType'] ?? 'sma'));
+$activePair = (string) ($params['maPair'] ?? '20_50');
+?>
+
+<div class="card border-0 shadow-sm mb-4 border-start border-warning border-4" id="ma-learning-section">
+    <div class="card-header bg-white py-3 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-warning fs-4"><?= \app\helpers\SvgHelper::icon('cpu') ?></span>
+            <div>
+                <h5 class="mb-0 fw-bold text-dark">
+                    MA Adaptive Learning &amp; Pemilih Setup Terbaik: <?= Html::encode($stock->symbol) ?> (<?= Html::encode($activeTfLabel) ?>)
+                </h5>
+                <small class="text-muted">
+                    Setiap saham &amp; timeframe menyimpan pasangan MA terbaiknya sendiri (SMA vs EMA, Fast/Slow Period). Semakin sering diuji, kepastian statistik meningkat.
+                </small>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <?= Html::a(
+                \app\helpers\SvgHelper::icon('lightning-charge-fill') . ' Auto-Learning Cepat',
+                ['/moving-average/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'btLookback' => $btLookback, 'learn' => 1, 'learnMode' => 'quick'],
+                ['class' => 'btn btn-sm btn-warning text-dark fw-bold shadow-sm']
+            ) ?>
+            <?= Html::a(
+                \app\helpers\SvgHelper::icon('stars') . ' Deep Learning (12 Pair Multi-Horizon)',
+                ['/moving-average/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'btLookback' => $btLookback, 'learn' => 1, 'learnMode' => 'deep'],
+                ['class' => 'btn btn-sm btn-outline-dark fw-semibold shadow-sm']
+            ) ?>
+        </div>
+    </div>
+
+    <div class="card-body p-3 p-md-4">
+        <?php if ($bestLearned !== null): ?>
+            <div class="alert alert-success border border-success bg-success bg-opacity-10 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <div class="small text-uppercase fw-bold text-success mb-1">
+                        🏆 Setup MA Paling Menguntungkan Terpilih untuk <?= Html::encode($stock->symbol) ?> (<?= Html::encode($activeTfLabel) ?>)
+                    </div>
+                    <div class="h5 mb-1 fw-bold text-dark">
+                        Setup MA: <span class="badge bg-primary fs-6"><?= Html::encode($bestLearned->getSetupLabel()) ?></span>
+                        &bull; TP Model: <span class="badge bg-info text-dark"><?= ucfirst((string) $bestLearned->tp_model) ?></span>
+                        &bull; Trend Guard: <span class="badge bg-<?= $bestLearned->trend_filter ? 'success' : 'secondary' ?>"><?= $bestLearned->trend_filter ? 'ON' : 'OFF' ?></span>
+                        &bull; Vol/Candle Guard: <span class="badge bg-<?= $bestLearned->confirm_filter ? 'success' : 'secondary' ?>"><?= $bestLearned->confirm_filter ? 'ON' : 'OFF' ?></span>
+                    </div>
+                    <div class="small text-muted">
+                        Diuji <strong><?= (int) $bestLearned->backtest_count ?>x</strong>
+                        (<?= (int) $bestLearned->unique_snapshots ?> snapshot tanggal unik, <?= (int) $bestLearned->unique_lookbacks ?> variasi horizon bar, total <?= (int) $bestLearned->total_trades ?> trade)
+                        &bull; Terakhir diuji: <strong><?= date('d M Y H:i', (int) $bestLearned->last_tested_at) ?></strong>
+                    </div>
+                </div>
+                <div class="d-flex gap-3 text-center flex-wrap">
+                    <div class="bg-white px-3 py-2 rounded border shadow-xs">
+                        <div class="small text-muted">Total Net Return</div>
+                        <div class="h5 mb-0 fw-bold <?= $bestLearned->combined_net_return >= 0 ? 'text-success' : 'text-danger' ?>">
+                            <?= ($bestLearned->combined_net_return >= 0 ? '+' : '') . number_format((float) $bestLearned->combined_net_return, 2) ?>%
+                        </div>
+                    </div>
+                    <div class="bg-white px-3 py-2 rounded border shadow-xs">
+                        <div class="small text-muted">Profit Factor</div>
+                        <div class="h5 mb-0 fw-bold text-primary"><?= number_format((float) $bestLearned->combined_profit_factor, 2) ?></div>
+                    </div>
+                    <div class="bg-white px-3 py-2 rounded border shadow-xs">
+                        <div class="small text-muted">OOS Win Rate</div>
+                        <div class="h5 mb-0 fw-bold text-dark"><?= number_format((float) $bestLearned->oos_win_rate, 1) ?>%</div>
+                    </div>
+                    <div class="bg-white px-3 py-2 rounded border shadow-xs">
+                        <div class="small text-muted">Kepastian Setup</div>
+                        <div class="h5 mb-0 fw-bold text-warning-emphasis"><?= number_format((float) $bestLearned->certainty_score, 1) ?>%</div>
+                    </div>
+                </div>
+            </div>
+        <?php else: ?>
+            <div class="alert alert-light border text-center py-4 mb-4">
+                <div class="fw-bold text-dark mb-1">Belum Ada Memori Pembelajaran MA untuk <?= Html::encode($stock->symbol) ?> pada <?= Html::encode($activeTfLabel) ?></div>
+                <p class="small text-muted mb-3">
+                    Klik <strong>Auto-Learning Cepat</strong> atau <strong>Deep Learning (12 Pair Multi-Horizon)</strong> untuk menemukan kombinasi SMA/EMA &amp; Fast/Slow Period paling menguntungkan.
+                </p>
+                <?= Html::a(
+                    \app\helpers\SvgHelper::icon('lightning-charge-fill') . ' Jalankan Auto-Learning MA Sekarang',
+                    ['/moving-average/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'btLookback' => $btLookback, 'learn' => 1, 'learnMode' => 'quick'],
+                    ['class' => 'btn btn-warning text-dark fw-bold shadow-sm']
+                ) ?>
+            </div>
+        <?php endif; ?>
+
+        <!-- Matriks Lintas Timeframe -->
+        <div class="mb-4">
+            <h6 class="fw-bold text-dark mb-2">
+                <?= \app\helpers\SvgHelper::icon('grid-3x3-gap') ?> Profil Optimal MA Lintas Timeframe — <?= Html::encode($stock->symbol) ?>
+            </h6>
+            <div class="row g-2">
+                <?php foreach ([1, 2, 4, 24] as $tfVal): ?>
+                    <?php
+                    $prof = $crossTfSummary[$tfVal] ?? null;
+                    $isCurrentTf = ($tfVal === $timeframe);
+                    ?>
+                    <div class="col-md-3 col-6">
+                        <div class="card h-100 border <?= $isCurrentTf ? 'border-primary border-2 shadow-sm' : 'border-light bg-light' ?>">
+                            <div class="card-body p-2 px-3 d-flex flex-column justify-content-between">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge <?= $isCurrentTf ? 'bg-primary' : 'bg-secondary' ?>"><?= Html::encode($tfLabels[$tfVal] ?? "{$tfVal}H") ?></span>
+                                        <?php if ($prof !== null): ?>
+                                            <small class="text-muted fw-semibold"><?= (int) $prof->backtest_count ?>x uji</small>
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php if ($prof !== null): ?>
+                                        <div class="fw-bold text-dark fs-6 mb-1">
+                                            <?= Html::encode($prof->getSetupLabel()) ?> &bull; <small class="text-primary"><?= ucfirst((string) $prof->tp_model) ?></small>
+                                        </div>
+                                        <div class="small text-muted mb-1" style="font-size: 0.74rem;">
+                                            Net: <strong class="<?= $prof->combined_net_return >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($prof->combined_net_return >= 0 ? '+' : '') . number_format((float) $prof->combined_net_return, 1) ?>%</strong>
+                                            &bull; PF: <strong><?= number_format((float) $prof->combined_profit_factor, 2) ?></strong>
+                                            &bull; OOS WR: <strong><?= number_format((float) $prof->oos_win_rate, 0) ?>%</strong>
+                                        </div>
+                                        <div class="progress mb-2" style="height: 6px;" title="Tingkat Kepastian: <?= number_format((float) $prof->certainty_score, 1) ?>%">
+                                            <div class="progress-bar <?= $prof->certainty_score >= 70 ? 'bg-success' : ($prof->certainty_score >= 50 ? 'bg-warning' : 'bg-secondary') ?>"
+                                                 style="width: <?= min(100, max(5, (float) $prof->certainty_score)) ?>%;"></div>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="small text-muted py-2">Belum dilatih pada TF ini.</div>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="d-flex gap-1 mt-1">
+                                    <?= Html::a(
+                                        $prof !== null ? 'Buka' : 'Latih TF Ini',
+                                        array_filter([
+                                            '/moving-average/detail',
+                                            'symbol'    => $stock->symbol,
+                                            'timeframe' => $tfVal,
+                                            'learn'     => $prof === null ? 1 : null,
+                                            'backtest'  => $prof !== null ? 1 : null,
+                                        ], fn ($v) => $v !== null),
+                                        ['class' => 'btn btn-xs ' . ($prof !== null ? 'btn-outline-primary' : 'btn-outline-warning text-dark') . ' w-100 py-0']
+                                    ) ?>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+
+        <?php if (!empty($bySetup) && count($bySetup) >= 2): ?>
+            <div class="card border shadow-none mb-4">
+                <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold text-dark">
+                        <?= \app\helpers\SvgHelper::icon('bar-chart-fill', ['class' => 'text-primary']) ?> Perbandingan Profitabilitas Tiap Pasangan &amp; Tipe MA — <?= Html::encode($stock->symbol) ?> (<?= Html::encode($activeTfLabel) ?>)
+                    </h6>
+                    <small class="text-muted">Membandingkan Net Return (%) &amp; Profit Factor terbaik tiap kombinasi MA</small>
+                </div>
+                <div class="card-body p-2">
+                    <div id="<?= $setupChartId ?>" style="height: 245px; width: 100%;"></div>
+                    <?php
+                    $sLabels = array_map(fn ($x) => $x->getSetupLabel(), $bySetup);
+                    $sNets = array_map(fn ($x) => [
+                        'value' => round((float) $x->combined_net_return, 2),
+                        'itemStyle' => ['color' => ((float) $x->combined_net_return >= 0) ? '#198754' : '#dc3545'],
+                    ], $bySetup);
+                    $sPfs = array_map(fn ($x) => round(min((float) $x->combined_profit_factor, 10.0), 2), $bySetup);
+                    $sChartOpt = [
+                        'tooltip' => ['trigger' => 'axis'],
+                        'legend'  => ['data' => ['Net Return (%)', 'Profit Factor'], 'top' => 0],
+                        'grid'    => ['left' => '45', 'right' => '45', 'top' => '32', 'bottom' => '34'],
+                        'xAxis'   => ['type' => 'category', 'data' => $sLabels, 'axisLabel' => ['rotate' => 15]],
+                        'yAxis'   => [
+                            ['type' => 'value', 'name' => 'Net %'],
+                            ['type' => 'value', 'name' => 'PF', 'min' => 0],
+                        ],
+                        'series' => [
+                            ['name' => 'Net Return (%)', 'type' => 'bar', 'data' => $sNets],
+                            ['name' => 'Profit Factor', 'type' => 'line', 'yAxisIndex' => 1, 'smooth' => true, 'data' => $sPfs, 'lineStyle' => ['color' => '#0d6efd', 'width' => 2], 'itemStyle' => ['color' => '#0d6efd']],
+                        ],
+                    ];
+                    $sChartJson = json_encode($sChartOpt, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+                    $this->registerJs(<<<JS
+                    (function() {
+                        const dom = document.getElementById('{$setupChartId}');
+                        if (!dom || typeof echarts === 'undefined') return;
+                        const ch = echarts.init(dom);
+                        ch.setOption({$sChartJson});
+                        window.addEventListener('resize', function() { ch.resize(); });
+                    })();
+JS
+                    );
+                    ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
+        <?php if (!empty($leaderboard)): ?>
+            <div class="card border shadow-none">
+                <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold text-dark">
+                        <?= \app\helpers\SvgHelper::icon('trophy', ['class' => 'text-warning']) ?> Peringkat Setup MA Teruji (<?= count($leaderboard) ?> Teratas)
+                    </h6>
+                    <small class="text-muted">Diurutkan berdasar profitabilitas tervalidasi &amp; konsistensi OOS</small>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light text-muted text-uppercase">
+                            <tr>
+                                <th class="ps-3">#</th>
+                                <th>Setup MA</th>
+                                <th>TP Model</th>
+                                <th>Filter Guard</th>
+                                <th class="text-center">Trades (All / OOS)</th>
+                                <th class="text-center">OOS WR</th>
+                                <th class="text-center">Profit Factor</th>
+                                <th class="text-end">Total Net Return</th>
+                                <th class="text-center">Riwayat Uji</th>
+                                <th style="width: 130px;">Kepastian</th>
+                                <th class="pe-3 text-end">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($leaderboard as $idx => $row): ?>
+                                <?php
+                                $isWinner = ((int) $row->is_best === 1);
+                                $isActive = ($row->ma_type === $activeType && $row->getPairKey() === $activePair);
+                                ?>
+                                <tr class="<?= $isWinner ? 'table-success bg-opacity-25' : '' ?>">
+                                    <td class="ps-3 fw-bold">
+                                        <?= $isWinner ? '🏆 1' : ($idx + 1) ?>
+                                    </td>
+                                    <td>
+                                        <strong class="fs-6 text-primary"><?= Html::encode($row->getSetupLabel()) ?></strong>
+                                        <?php if ($isWinner): ?>
+                                            <span class="badge bg-success ms-1" style="font-size: 0.62rem;">TERBAIK</span>
+                                        <?php elseif ($isActive): ?>
+                                            <span class="badge bg-info text-dark ms-1" style="font-size: 0.62rem;">AKTIF</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-light text-dark border"><?= ucfirst((string) $row->tp_model) ?></span>
+                                    </td>
+                                    <td class="text-nowrap">
+                                        <span class="badge bg-<?= $row->trend_filter ? 'success-subtle text-success border border-success' : 'light text-muted border' ?>">
+                                            Trend <?= $row->trend_filter ? 'ON' : 'OFF' ?>
+                                        </span>
+                                        <span class="badge bg-<?= $row->confirm_filter ? 'primary-subtle text-primary border border-primary' : 'light text-muted border' ?>">
+                                            Vol/Candle <?= $row->confirm_filter ? 'ON' : 'OFF' ?>
+                                        </span>
+                                    </td>
+                                    <td class="text-center">
+                                        <strong><?= (int) $row->total_trades ?></strong>
+                                        <span class="text-muted">/ <?= (int) $row->oos_trades ?></span>
+                                    </td>
+                                    <td class="text-center fw-bold <?= $row->oos_win_rate >= 55 ? 'text-success' : 'text-dark' ?>">
+                                        <?= number_format((float) $row->oos_win_rate, 1) ?>%
+                                    </td>
+                                    <td class="text-center fw-bold text-primary">
+                                        <?= number_format((float) $row->combined_profit_factor, 2) ?>
+                                    </td>
+                                    <td class="text-end fw-bold <?= $row->combined_net_return >= 0 ? 'text-success' : 'text-danger' ?>">
+                                        <?= ($row->combined_net_return >= 0 ? '+' : '') . number_format((float) $row->combined_net_return, 2) ?>%
+                                    </td>
+                                    <td class="text-center text-muted text-nowrap" style="font-size: 0.74rem;">
+                                        <?= (int) $row->backtest_count ?>x uji &bull; <?= (int) $row->unique_snapshots ?> snap &bull; <?= (int) $row->unique_lookbacks ?> hor
+                                    </td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1">
+                                            <div class="progress flex-grow-1" style="height: 7px;">
+                                                <div class="progress-bar <?= $row->certainty_score >= 70 ? 'bg-success' : ($row->certainty_score >= 50 ? 'bg-warning' : 'bg-secondary') ?>"
+                                                     style="width: <?= min(100, max(5, (float) $row->certainty_score)) ?>%;"></div>
+                                            </div>
+                                            <span class="fw-bold" style="font-size: 0.72rem;"><?= number_format((float) $row->certainty_score, 0) ?>%</span>
+                                        </div>
+                                    </td>
+                                    <td class="pe-3 text-end text-nowrap">
+                                        <?= Html::a(
+                                            \app\helpers\SvgHelper::icon('play-fill') . ' Terapkan &amp; Uji',
+                                            [
+                                                '/moving-average/detail',
+                                                'symbol'          => $stock->symbol,
+                                                'timeframe'       => $timeframe,
+                                                'maType'          => $row->ma_type,
+                                                'maPair'          => $row->getPairKey(),
+                                                'btTpModel'       => $row->tp_model,
+                                                'btTrendFilter'   => (int) $row->trend_filter,
+                                                'btConfirmFilter' => (int) $row->confirm_filter,
+                                                'btLookback'      => $btLookback,
+                                                'backtest'        => 1,
+                                            ],
+                                            ['class' => 'btn btn-xs ' . ($isWinner ? 'btn-success' : 'btn-outline-primary') . ' py-0 px-2']
+                                        ) ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        <?php endif; ?>
+    </div>
+</div>
