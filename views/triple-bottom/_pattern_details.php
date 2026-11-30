@@ -87,7 +87,7 @@ $mitigationStrategies = (array) ($pattern['mitigation_strategies'] ?? []);
             </h4>
         </div>
         <div class="text-end">
-            <span class="fs-4 fw-bold"><?= $pattern['confidence'] ?>%</span>
+            <span class="fs-4 fw-bold"><?= $pattern['confidence'] ?? 0 ?>%</span>
             <div class="small">Confidence Score</div>
         </div>
     </div>
@@ -286,10 +286,14 @@ $mitigationStrategies = (array) ($pattern['mitigation_strategies'] ?? []);
                             </td>
                         </tr>
                         <!-- Target Jual (Take Profit) -->
+                        <?php
+                        $tpCalibrated = !empty($pattern['tp_calibrated']);
+                        $tpSourceLabel = $pattern['tp_source'] ?? null;
+                        ?>
                         <tr class="table-success">
                             <td class="ps-3">
-                                <strong class="text-success"><?= \app\helpers\SvgHelper::icon('bullseye') ?> Target Jual 1 (TP1 - Amankan 50%)</strong><br>
-                                <small class="text-muted">Tutup 30-50% posisi &amp; pasang Trailing Stop</small>
+                                <strong class="text-success"><?= \app\helpers\SvgHelper::icon('bullseye') ?> Target Jual 1 (<?= $tpCalibrated ? 'TP1 Kalibrasi P35' : 'TP1 - Amankan 50%' ?>)</strong><br>
+                                <small class="text-muted"><?= !empty($tpSourceLabel) ? Html::encode($tpSourceLabel) : 'Tutup 30-50% posisi &amp; pasang Trailing Stop' ?></small>
                             </td>
                             <td class="text-end pe-3">
                                 <strong class="text-success fs-6">$<?= number_format($tp1, 2) ?></strong>
@@ -298,8 +302,8 @@ $mitigationStrategies = (array) ($pattern['mitigation_strategies'] ?? []);
                         </tr>
                         <tr class="table-success">
                             <td class="ps-3">
-                                <strong class="text-success"><?= \app\helpers\SvgHelper::icon('flag-fill') ?> Target Jual 2 (TP2 - Target Pola 100%)</strong><br>
-                                <small class="text-muted">Target Measured Move ($Neckline + <?= $isIhs ? 'Tinggi Kepala' : 'Tinggi Pola' ?>)</small>
+                                <strong class="text-success"><?= \app\helpers\SvgHelper::icon('flag-fill') ?> Target Jual 2 (<?= $tpCalibrated ? 'TP2 Kalibrasi P60' : 'TP2 - Target Pola 100%' ?>)</strong><br>
+                                <small class="text-muted"><?= $tpCalibrated ? 'Kalibrasi Learning + MFE Historis' : 'Target Measured Move (Neckline + ' . ($isIhs ? 'Tinggi Kepala' : 'Tinggi Pola') . ')' ?></small>
                             </td>
                             <td class="text-end pe-3">
                                 <strong class="text-success fs-6">$<?= number_format($tp2, 2) ?></strong>
@@ -308,8 +312,8 @@ $mitigationStrategies = (array) ($pattern['mitigation_strategies'] ?? []);
                         </tr>
                         <tr>
                             <td class="ps-3">
-                                <strong><?= \app\helpers\SvgHelper::icon('rocket-takeoff') ?> Target Jual 3 (TP3 - Extension 161.8%)</strong><br>
-                                <small class="text-muted">Fibonacci Extended Move bila momentum sangat kuat</small>
+                                <strong><?= \app\helpers\SvgHelper::icon('rocket-takeoff') ?> Target Jual 3 (<?= $tpCalibrated ? 'TP3 Kalibrasi P80' : 'TP3 - Extension 161.8%' ?>)</strong><br>
+                                <small class="text-muted"><?= $tpCalibrated ? 'Extended Runner Berbasis MFE P80' : 'Fibonacci Extended Move bila momentum sangat kuat' ?></small>
                             </td>
                             <td class="text-end pe-3">
                                 <strong class="fs-6">$<?= number_format($tp3, 2) ?></strong>
@@ -431,34 +435,62 @@ $mitigationStrategies = (array) ($pattern['mitigation_strategies'] ?? []);
             </div>
         </div>
 
-        <!-- Kalkulator Manajemen Risiko (Position Sizing) -->
+        <!-- Kalkulator Manajemen Risiko & Ukuran Posisi (Multi-Target TP1/TP2/TP3) -->
+        <?php
+        $isBreakout = !empty($pattern['breakout']);
+        $effectiveSl = ($isBreakout && $currentPrice > $stopLossTight) ? $stopLossTight : $stopLossSwing;
+        $accountCapitalDefault = (int) round((float) ($pattern['position_sizing']['account_capital'] ?? 10000));
+        ?>
         <div class="card shadow-sm border-0">
-            <div class="card-header bg-white py-3 border-bottom">
-                <h5 class="mb-0 fw-bold"><?= \app\helpers\SvgHelper::icon('calculator', ['class' => 'text-primary']) ?> Kalkulator Alokasi Modal &amp; Ukuran Lembar</h5>
+            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-bold"><?= \app\helpers\SvgHelper::icon('calculator', ['class' => 'text-primary']) ?> Kalkulator Ukuran Posisi &amp; Multi-Target TP</h5>
+                <span class="badge bg-light text-muted border">TP1 / TP2 / TP3</span>
             </div>
             <div class="card-body">
                 <div class="row g-2 mb-3">
-                    <div class="col-6">
+                    <div class="col-md-4 col-6">
                         <label class="form-label small fw-bold text-dark">Modal Trading ($)</label>
-                        <input type="number" id="tb-calc-capital" class="form-control form-control-sm" value="10000" step="500">
+                        <input type="number" id="tb-calc-capital" class="form-control form-control-sm" value="<?= $accountCapitalDefault ?>" min="100" step="500">
                     </div>
-                    <div class="col-6">
+                    <div class="col-md-4 col-6">
                         <label class="form-label small fw-bold text-dark">Toleransi Risiko (%)</label>
-                        <input type="number" id="tb-calc-risk" class="form-control form-control-sm" value="1.5" step="0.5">
+                        <input type="number" id="tb-calc-risk" class="form-control form-control-sm" value="1.5" min="0.1" max="5.0" step="0.1">
+                    </div>
+                    <div class="col-md-4 col-12">
+                        <label class="form-label small fw-bold text-dark">Target Profit (TP)</label>
+                        <select id="tb-calc-tp-select" class="form-select form-select-sm">
+                            <option value="<?= $tp1 ?>">TP1: $<?= number_format($tp1, 2) ?> (+<?= number_format($profitTp1Pct, 1) ?>%)</option>
+                            <option value="<?= $tp2 ?>" selected>TP2: $<?= number_format($tp2, 2) ?> (+<?= number_format($profitTp2Pct, 1) ?>%)</option>
+                            <option value="<?= $tp3 ?>">TP3: $<?= number_format($tp3, 2) ?> (+<?= number_format($profitTp3Pct, 1) ?>%)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 col-6">
+                        <label class="form-label small fw-bold text-dark">Harga Entry ($)</label>
+                        <input type="number" id="tb-calc-entry" class="form-control form-control-sm" value="<?= $currentPrice ?>" step="0.01">
+                    </div>
+                    <div class="col-md-6 col-6">
+                        <label class="form-label small fw-bold text-dark">Stop Loss ($)</label>
+                        <input type="number" id="tb-calc-sl" class="form-control form-control-sm" value="<?= $effectiveSl ?>" step="0.01">
                     </div>
                 </div>
-                <div class="p-3 bg-light rounded small">
-                    <div class="d-flex justify-content-between mb-1">
-                        <span>Maksimal Risiko Dollar:</span>
-                        <strong id="tb-calc-max-risk">$150.00</strong>
-                    </div>
-                    <div class="d-flex justify-content-between mb-1">
-                        <span>Rekomendasi Jumlah Lembar Saham:</span>
-                        <strong class="text-primary" id="tb-calc-shares">- lembar</strong>
-                    </div>
-                    <div class="d-flex justify-content-between">
-                        <span>Estimasi Profit di Target TP2:</span>
-                        <strong class="text-success" id="tb-calc-profit">+$0.00</strong>
+                <div class="p-3 bg-light rounded border">
+                    <div class="row g-2 text-center">
+                        <div class="col-6 col-md-3">
+                            <small class="text-muted d-block">Maks Risiko</small>
+                            <strong class="text-danger fs-6" id="tb-calc-max-risk">$150.00</strong>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <small class="text-muted d-block">Rekomendasi Lembar</small>
+                            <strong class="text-primary fs-6" id="tb-calc-shares">- shs</strong>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <small class="text-muted d-block">Total Alokasi</small>
+                            <strong class="text-dark fs-6" id="tb-calc-alloc">$0</strong>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <small class="text-muted d-block">Potensi Profit (<span id="tb-calc-rr-lbl">R:R</span>)</small>
+                            <strong class="text-success fs-6" id="tb-calc-profit">+$0.00</strong>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -471,22 +503,39 @@ document.addEventListener('DOMContentLoaded', function() {
     function recalcTb() {
         const cap = parseFloat(document.getElementById('tb-calc-capital').value) || 0;
         const riskPct = parseFloat(document.getElementById('tb-calc-risk').value) || 0;
-        const curPrice = <?= $currentPrice ?>;
-        const slPrice = <?= $stopLossTight ?>;
-        const tpPrice = <?= $tp2 ?>;
-        
+        const curPrice = parseFloat(document.getElementById('tb-calc-entry').value) || 0;
+        const slPrice = parseFloat(document.getElementById('tb-calc-sl').value) || 0;
+        const tpPrice = parseFloat(document.getElementById('tb-calc-tp-select').value) || 0;
+
         const maxRiskDollar = cap * (riskPct / 100);
         document.getElementById('tb-calc-max-risk').textContent = '$' + maxRiskDollar.toFixed(2);
-        
-        const riskPerShare = Math.max(curPrice - slPrice, 0.01);
-        const shares = Math.floor(maxRiskDollar / riskPerShare);
-        document.getElementById('tb-calc-shares').textContent = shares.toLocaleString() + ' shares (~$' + (shares * curPrice).toFixed(0) + ')';
-        
+
+        const riskPerShare = Math.max(curPrice - slPrice, curPrice * 0.01);
+        let shares = riskPerShare > 0 ? Math.floor(maxRiskDollar / riskPerShare) : 0;
+        if (shares < 0) shares = 0;
+
+        const maxAlloc = cap * 0.30;
+        if (shares * curPrice > maxAlloc && curPrice > 0) {
+            shares = Math.floor(maxAlloc / curPrice);
+        }
+
+        const totalAlloc = shares * curPrice;
         const profit = shares * Math.max(tpPrice - curPrice, 0);
-        document.getElementById('tb-calc-profit').textContent = '+$' + profit.toFixed(2);
+        const rr = (curPrice - slPrice > 0 && tpPrice > curPrice) ? ((tpPrice - curPrice) / (curPrice - slPrice)) : 0;
+
+        document.getElementById('tb-calc-shares').textContent = shares.toLocaleString() + ' shs';
+        document.getElementById('tb-calc-alloc').textContent = '$' + totalAlloc.toLocaleString(undefined, {maximumFractionDigits: 0});
+        document.getElementById('tb-calc-profit').textContent = '+$' + profit.toLocaleString(undefined, {maximumFractionDigits: 0});
+        const rrLbl = document.getElementById('tb-calc-rr-lbl');
+        if (rrLbl) rrLbl.textContent = '1:' + rr.toFixed(1);
     }
-    document.getElementById('tb-calc-capital')?.addEventListener('input', recalcTb);
-    document.getElementById('tb-calc-risk')?.addEventListener('input', recalcTb);
+    ['tb-calc-capital', 'tb-calc-risk', 'tb-calc-tp-select', 'tb-calc-entry', 'tb-calc-sl'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', recalcTb);
+            el.addEventListener('change', recalcTb);
+        }
+    });
     recalcTb();
 });
 </script>

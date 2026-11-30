@@ -41,8 +41,16 @@ final class TripleBottomService
     public const RISK_BULL_TRAP = 'BULL_TRAP';
 
     /**
-     * Scan seluruh saham aktif untuk mendeteksi pola Triple Bottom dan Inverted Head & Shoulders
-     * Mendukung pemanggilan positional maupun array options untuk kompatibilitas penuh.
+     * Normalisasi kode timeframe (terima 24 sebagai alias Daily = TIMEFRAME_1D / 0).
+     */
+    public static function normalizeTimeframe(int $timeframe): int
+    {
+        return $timeframe === 24 ? self::TIMEFRAME_1D : $timeframe;
+    }
+
+    /**
+     * Scan seluruh saham aktif untuk mendeteksi pola Triple Bottom dan Inverted Head & Shoulders.
+     * Mendukung pemanggilan positional maupun array options serta configOverrides & tpOverrides hasil learning.
      */
     public function scanAll(
         int|array $timeframe = self::DEFAULT_TIMEFRAME,
@@ -57,7 +65,9 @@ final class TripleBottomService
         ?float $minRr = null,
         bool $volOnly = false,
         ?string $patternType = null,
-        ?string $falseBreakoutRisk = null
+        ?string $falseBreakoutRisk = null,
+        array $configOverrides = [],
+        array $tpOverrides = []
     ): array {
         @ini_set('max_execution_time', '300');
         @set_time_limit(300);
@@ -77,9 +87,12 @@ final class TripleBottomService
             $volOnly = isset($opts['volOnly']) ? (bool) $opts['volOnly'] : $volOnly;
             $patternType = isset($opts['patternType']) ? (string) $opts['patternType'] : $patternType;
             $falseBreakoutRisk = isset($opts['falseBreakoutRisk']) ? (string) $opts['falseBreakoutRisk'] : $falseBreakoutRisk;
+            $configOverrides = is_array($opts['configOverrides'] ?? null) ? $opts['configOverrides'] : $configOverrides;
+            $tpOverrides = is_array($opts['tpOverrides'] ?? null) ? $opts['tpOverrides'] : $tpOverrides;
             $singleSymbol = $opts['symbol'] ?? null;
         }
 
+        $timeframe = self::normalizeTimeframe($timeframe);
         $lookback ??= self::DEFAULT_LOOKBACK;
         $tolerance ??= self::DEFAULT_TOLERANCE;
         $necklineMinDepth ??= self::NECKLINE_MIN_DEPTH;
@@ -99,7 +112,26 @@ final class TripleBottomService
         \Yii::info("Bottom Patterns Scan started: " . count($stocks) . " stocks, timeframe={$timeframe}, lookback={$lookback}, patternType={$patternType}", 'app\services\triplebottom');
 
         foreach ($stocks as $stock) {
-            $pattern = $this->detectPattern($stock->id, $timeframe, $lookback, $tolerance, $minSeparation, $maxSeparation, $necklineMinDepth, $patternType);
+            $cfgOv = $configOverrides[(int) $stock->id] ?? [];
+            $stockTol = isset($cfgOv['tolerance']) ? (float) $cfgOv['tolerance'] : $tolerance;
+            $stockTol = max(0.001, min(0.20, $stockTol));
+
+            $tpConf = $tpOverrides[(int) $stock->id] ?? [];
+            $stockTpModel = $tpConf['tp_model'] ?? null;
+            $stockTpMeta = is_array($tpConf['tp_meta'] ?? null) ? $tpConf['tp_meta'] : [];
+
+            $pattern = $this->detectPattern(
+                $stock->id,
+                $timeframe,
+                $lookback,
+                $stockTol,
+                $minSeparation,
+                $maxSeparation,
+                $necklineMinDepth,
+                $patternType,
+                $stockTpModel,
+                $stockTpMeta
+            );
             if ($pattern === null) {
                 continue;
             }
@@ -151,6 +183,7 @@ final class TripleBottomService
             $pattern['symbol'] = $stock->symbol;
             $pattern['stock_name'] = $stock->name;
             $pattern['sector'] = $stock->sector;
+            $pattern['used_learned_config'] = isset($configOverrides[(int) $stock->id]);
             $results[] = $pattern;
         }
 
@@ -169,8 +202,11 @@ final class TripleBottomService
         int $minSeparation = self::DEFAULT_MIN_SEPARATION,
         ?int $maxSeparation = null,
         ?float $necklineMinDepth = null,
-        ?string $patternType = null
+        ?string $patternType = null,
+        ?string $tpModel = null,
+        array $tpMeta = []
     ): ?array {
+        $timeframe = self::normalizeTimeframe($timeframe);
         $lookback ??= self::DEFAULT_LOOKBACK;
         $tolerance ??= self::DEFAULT_TOLERANCE;
         $necklineMinDepth ??= self::NECKLINE_MIN_DEPTH;
@@ -183,13 +219,20 @@ final class TripleBottomService
             return null;
         }
 
+        $evalOptions = [];
+        if ($tpModel !== null || !empty($tpMeta)) {
+            $evalOptions['tpModel'] = $tpModel;
+            $evalOptions['tpMeta'] = $tpMeta;
+        }
+
         $pattern = $this->findTripleBottom(
             $candles,
             $tolerance,
             $minSeparation,
             $maxSeparation,
             $necklineMinDepth,
-            $patternType
+            $patternType,
+            $evalOptions
         );
 
         if ($pattern !== null) {
@@ -203,18 +246,42 @@ final class TripleBottomService
     }
 
     /**
+     * Deteksi pola Triple Bottom / IHS langsung dari array candle historis.
+     * Dipakai bersama oleh Backtest Engine agar aturan geometri & kalibrasi TP identik.
+     */
+    public function detectPatternFromCandles(array $candles, array $options = []): ?array
+    {
+        $tolerance = (float) ($options['tolerance'] ?? self::DEFAULT_TOLERANCE);
+        $minSeparation = (int) ($options['minSeparation'] ?? self::DEFAULT_MIN_SEPARATION);
+        $maxSeparation = (int) ($options['maxSeparation'] ?? max($minSeparation, (int) floor(count($candles) / 2)));
+        $necklineMinDepth = (float) ($options['necklineMinDepth'] ?? self::NECKLINE_MIN_DEPTH);
+        $patternType = (string) ($options['patternType'] ?? self::PATTERN_ALL);
+
+        return $this->findTripleBottom(
+            $candles,
+            $tolerance,
+            $minSeparation,
+            $maxSeparation,
+            $necklineMinDepth,
+            $patternType,
+            $options
+        );
+    }
+
+    /**
      * Mengambil candles untuk keperluan visualisasi chart
      * @return array{0: array, 1: bool}
      */
     public function getAnalysisCandles(int $stockId, int $timeframe = self::DEFAULT_TIMEFRAME, ?int $lookback = null): array
     {
+        $timeframe = self::normalizeTimeframe($timeframe);
         $lookback ??= self::DEFAULT_LOOKBACK;
         return $this->loadCandles($stockId, $timeframe, $lookback);
     }
 
     /**
      * Algoritma deteksi 3 Lembah: Triple Bottom & Inverted Head and Shoulders (Bahu-Kepala-Bahu Terbalik)
-     * Meliputi penanganan risiko False Breakout (Bull Trap), multi-target TP, dan Stop Loss adaptif.
+     * Meliputi penanganan risiko False Breakout (Bull Trap), multi-target TP, Stop Loss adaptif, dan kalibrasi MFE.
      */
     private function findTripleBottom(
         array $candles,
@@ -222,7 +289,8 @@ final class TripleBottomService
         int $minSeparation,
         int $maxSeparation,
         float $necklineMinDepth = self::NECKLINE_MIN_DEPTH,
-        ?string $requestedPatternType = null
+        ?string $requestedPatternType = null,
+        array $evalOptions = []
     ): ?array {
         $count = count($candles);
         if ($count < 15) {
@@ -230,6 +298,12 @@ final class TripleBottomService
         }
 
         $requestedPatternType ??= self::PATTERN_ALL;
+        $maxBreakoutAge = (int) ($evalOptions['maxBreakoutAge'] ?? 0);
+        $maxBreakoutZone = (float) ($evalOptions['maxBreakoutZone'] ?? 3.0);
+        $atr = $this->calculateAtr($candles, 14);
+        if ($atr <= 0) {
+            $atr = max(0.01, (float) end($candles)['close'] * 0.02);
+        }
 
         // Cari semua titik lembah lokal (local minima) dengan filter pivot (window 1 bar kiri & kanan)
         $lows = [];
@@ -243,8 +317,70 @@ final class TripleBottomService
             }
         }
 
+        // Jaga performa O(N^3) bila terlalu banyak micro-pivot dalam rentang backtest panjang
+        if (count($lows) > 26) {
+            $filtered = [];
+            foreach ($lows as $lp) {
+                $pIdx = $lp['index'];
+                $l2 = ($pIdx >= 2) ? (float) $candles[$pIdx - 2]['low'] : INF;
+                $r2 = ($pIdx <= $count - 3) ? (float) $candles[$pIdx + 2]['low'] : INF;
+                if ($lp['price'] <= $l2 || $lp['price'] <= $r2) {
+                    $filtered[] = $lp;
+                }
+            }
+            if (count($filtered) >= 3) {
+                $lows = count($filtered) > 26 ? array_slice($filtered, -26) : $filtered;
+            } else {
+                $lows = array_slice($lows, -26);
+            }
+        }
+
         $best = null;
         $lc = count($lows);
+        if ($lc < 3) {
+            return null;
+        }
+
+        // Precompute invariants sekali saja sebelum triplet loop untuk performa Backtest / Auto-Learning
+        $vols = array_column($candles, 'volume');
+        $avgVol = count($vols) > 0 ? (array_sum($vols) / count($vols)) : 1.0;
+        $lastCandle = $candles[$count - 1];
+        $currentVol = (int) ($lastCandle['volume'] ?? 0);
+        $currentClose = (float) $lastCandle['close'];
+        $isBullLast = $currentClose >= (float) $lastCandle['open'];
+        $rvol = $avgVol > 0 ? round($currentVol / $avgVol, 2) : 1.0;
+
+        // Suffix minimum closeStrictly after index x: O(N)
+        $suffixMinClose = [];
+        $runMin = INF;
+        for ($x = $count - 1; $x >= 0; $x--) {
+            $suffixMinClose[$x] = $runMin;
+            $cVal = (float) $candles[$x]['close'];
+            if ($cVal < $runMin) {
+                $runMin = $cVal;
+            }
+        }
+
+        // Precompute segPeak[$a][$b] (max high antara pivot $a dan pivot $b)
+        $segPeak = [];
+        for ($a = 0; $a < $lc - 1; $a++) {
+            $startP = $lows[$a]['index'];
+            $b = $a + 1;
+            $curMax = 0.0;
+            $curDate = '';
+            $endLimit = min($count - 1, $startP + $maxSeparation);
+            for ($p = $startP; $p <= $endLimit && $b < $lc; $p++) {
+                $h = (float) $candles[$p]['high'];
+                if ($h > $curMax) {
+                    $curMax = $h;
+                    $curDate = (string) $candles[$p]['date'];
+                }
+                while ($b < $lc && $p === $lows[$b]['index']) {
+                    $segPeak[$a][$b] = [$curMax, $curDate];
+                    $b++;
+                }
+            }
+        }
 
         // Cari kombinasi triplet: Low 1, Low 2, Low 3
         for ($i = 0; $i < $lc - 2; $i++) {
@@ -333,28 +469,9 @@ final class TripleBottomService
                         $patternType = self::PATTERN_INVERSE_HS;
                     }
 
-                    // Cari 2 puncak perantara (Peak 1 antara L1 & L2, Peak 2 antara L2 & L3)
-                    $peak1 = 0.0;
-                    $peak1Date = '';
-                    $peak1Idx = $low1['index'];
-                    for ($p = $low1['index']; $p <= $low2['index']; $p++) {
-                        if ($candles[$p]['high'] > $peak1) {
-                            $peak1 = (float) $candles[$p]['high'];
-                            $peak1Date = $candles[$p]['date'];
-                            $peak1Idx = $p;
-                        }
-                    }
-
-                    $peak2 = 0.0;
-                    $peak2Date = '';
-                    $peak2Idx = $low2['index'];
-                    for ($p = $low2['index']; $p <= $low3['index']; $p++) {
-                        if ($candles[$p]['high'] > $peak2) {
-                            $peak2 = (float) $candles[$p]['high'];
-                            $peak2Date = $candles[$p]['date'];
-                            $peak2Idx = $p;
-                        }
-                    }
+                    // Ambil 2 puncak perantara (Peak 1 antara L1 & L2, Peak 2 antara L2 & L3) dari tabel O(1)
+                    [$peak1, $peak1Date] = $segPeak[$i][$j] ?? [0.0, ''];
+                    [$peak2, $peak2Date] = $segPeak[$j][$k] ?? [0.0, ''];
 
                     if ($peak1 <= 0 || $peak2 <= 0) {
                         continue;
@@ -371,24 +488,16 @@ final class TripleBottomService
                         continue;
                     }
 
-                    // Pastikan harga setelah Low 3 tidak jebol di bawah support dasar
+                    // Pastikan harga setelah Low 3 tidak jebol di bawah support dasar (O(1) lookup)
                     $minSupport = min($low1['price'], $low2['price'], $low3['price']);
                     $invalSupport = ($patternType === self::PATTERN_INVERSE_HS)
                         ? $low2['price'] * (1 - self::STOP_LOSS_BUFFER)
                         : $minSupport * (1 - self::STOP_LOSS_BUFFER);
 
-                    $broken = false;
-                    for ($post = $low3['index'] + 1; $post < $count; $post++) {
-                        if ($candles[$post]['close'] < $invalSupport) {
-                            $broken = true;
-                            break;
-                        }
-                    }
-                    if ($broken) {
+                    if (($suffixMinClose[$low3['index']] ?? INF) < $invalSupport) {
                         continue;
                     }
 
-                    $currentClose = (float) end($candles)['close'];
                     $breakout = $currentClose > $neckline;
 
                     // Measured Move Height & Target Take Profit (TP)
@@ -419,30 +528,45 @@ final class TripleBottomService
                     // Pola bottom ideal: Volume mengering di Low 2 / Low 3 (penjual habis)
                     $volDryUp = ($low3Vol < $low1Vol * 0.85) || ($low2Vol < $low1Vol * 0.9);
 
-                    $vols = array_column($candles, 'volume');
-                    $avgVol = count($vols) > 0 ? (array_sum($vols) / count($vols)) : 1;
-                    $currentVol = (int) (end($candles)['volume'] ?? 0);
-                    $rvol = $avgVol > 0 ? round($currentVol / $avgVol, 2) : 1.0;
-                    $volConfirmed = ($breakout && $rvol >= 1.3) || $volDryUp;
+                    $firstBreakoutIdx = null;
+                    for ($post = $low3['index'] + 1; $post < $count; $post++) {
+                        if ((float) $candles[$post]['close'] > $neckline) {
+                            $firstBreakoutIdx = $post;
+                            break;
+                        }
+                    }
+                    $breakoutAge = ($firstBreakoutIdx !== null) ? ($count - 1 - $firstBreakoutIdx) : 0;
+                    $boVol = ($firstBreakoutIdx !== null) ? (int) ($candles[$firstBreakoutIdx]['volume'] ?? $currentVol) : $currentVol;
+                    $breakoutRvol = $avgVol > 0 ? round($boVol / $avgVol, 2) : $rvol;
+                    $volConfirmed = ($breakout && ($rvol >= 1.3 || $breakoutRvol >= 1.3)) || $volDryUp;
+
+                    $isRetestPullback = ($firstBreakoutIdx !== null && $firstBreakoutIdx < $count - 1)
+                        && ($distanceToNeckline >= -1.5 && $distanceToNeckline <= 1.8)
+                        && $currentClose >= $stopLossTight
+                        && $isBullLast;
+
+                    if ($maxBreakoutAge > 0 && $breakout && !$isRetestPullback && $breakoutAge > $maxBreakoutAge) {
+                        continue;
+                    }
 
                     // Evaluasi Sinyal Trading & Waktu Terbaik (Execution Directives)
-                    if ($breakout) {
-                        if ($distanceToNeckline >= 0 && $distanceToNeckline <= 3.0) {
+                    if ($isRetestPullback) {
+                        $tradeStatus = 'retest';
+                        $tradeAction = 'STRONG BUY (Pullback / Retest Neckline)';
+                        $actionDesc = 'Titik entri probabilitas tertinggi! Harga retest ke neckline dan memantul kembali.';
+                    } elseif ($breakout) {
+                        if ($distanceToNeckline >= 0 && $distanceToNeckline <= $maxBreakoutZone) {
                             $tradeStatus = 'buy_zone';
                             $tradeAction = 'BUY (Golden Breakout Zone)';
-                            $actionDesc = 'Waktu ideal membeli! Harga baru saja breakout neckline dengan jarak aman (0 - 3%).';
-                        } elseif ($distanceToNeckline > 3.0 && $distanceToNeckline <= 6.0) {
+                            $actionDesc = 'Waktu ideal membeli! Harga baru saja breakout neckline dengan jarak aman (0 - ' . number_format($maxBreakoutZone, 1) . '%).';
+                        } elseif ($distanceToNeckline > $maxBreakoutZone && $distanceToNeckline <= 6.0) {
                             $tradeStatus = 'extended';
-                            $tradeAction = 'HOLD / MODERATE (Sudah Naik +3-6%)';
+                            $tradeAction = 'HOLD / MODERATE (Sudah Naik +' . number_format($maxBreakoutZone, 1) . '-6%)';
                             $actionDesc = 'Harga sudah bergerak cukup jauh dari breakout. Hindari FOMO, beli bertahap atau tunggu retest.';
-                        } elseif ($distanceToNeckline > 6.0) {
+                        } else {
                             $tradeStatus = 'overextended';
                             $tradeAction = 'WAIT PULLBACK (>6% Extended)';
                             $actionDesc = 'JANGAN BELI SEKARANG! Rasio risiko tidak sehat. Tunggu harga pullback ke neckline atau amankan TP.';
-                        } else {
-                            $tradeStatus = 'retest';
-                            $tradeAction = 'STRONG BUY (Pullback / Retest Neckline)';
-                            $actionDesc = 'Titik entri probabilitas tertinggi! Harga retest ke neckline dan memantul kembali.';
                         }
                     } else {
                         // Belum breakout
@@ -451,7 +575,7 @@ final class TripleBottomService
                             $tradeStatus = 'approaching';
                             $tradeAction = 'PRE-BREAKOUT WATCH';
                             $actionDesc = 'Harga mendekati garis Neckline resistance. Pasang Buy Stop Order tepat di atas neckline.';
-                        } elseif ($distFromSupport <= 3.5 && $low3['index'] >= $count - 8) {
+                        } elseif ($distFromSupport <= 4.0 && $low3['index'] >= $count - 10) {
                             $tradeStatus = 'bottom3_bounce';
                             $tradeAction = 'AGGRESSIVE BUY (Bottom 3 Bounce)';
                             $actionDesc = 'Peluang beli dini di lembah ke-3 dengan Stop Loss sangat rapat di bawah bottom.';
@@ -471,7 +595,8 @@ final class TripleBottomService
                         $breakout,
                         $rvol,
                         $distanceToNeckline,
-                        $stopLossTight
+                        $stopLossTight,
+                        $maxBreakoutAge === 0
                     );
 
                     // Hitung skor confidence pola
@@ -490,11 +615,21 @@ final class TripleBottomService
                         $headDropRight,
                         $shoulderDiff,
                         $candles,
-                        $falseBreakout['risk_level']
+                        $falseBreakout['risk_level'],
+                        $avgVol,
+                        $currentVol
                     );
 
-                    // Kalkulasi Risk / Reward Ratio (R:R)
-                    $activeSl = in_array($tradeStatus, ['bottom3_bounce', 'forming', 'approaching'], true) ? $stopLossSwing : $stopLossTight;
+                    // Kalkulasi Risk / Reward Ratio (R:R) & SL Retest
+                    $stopLossRetest = round(min($neckline * 0.985, (float) $lastCandle['low'] - ($atr * 0.35)), 2);
+                    if ($stopLossRetest <= 0 || $stopLossRetest >= $currentClose) {
+                        $stopLossRetest = $stopLossTight;
+                    }
+                    $activeSl = match (true) {
+                        in_array($tradeStatus, ['bottom3_bounce', 'forming', 'approaching'], true) => $stopLossSwing,
+                        $tradeStatus === 'retest' => $stopLossRetest,
+                        default => $stopLossTight,
+                    };
                     $risk = max($currentClose - $activeSl, 0.01);
                     $reward = max($targetPrice - $currentClose, 0.0);
                     $rrRatio = round($reward / $risk, 2);
@@ -541,7 +676,10 @@ final class TripleBottomService
                         'neckline' => round($neckline, 2),
                         'neckline_avg' => round($necklineAvg, 2),
                         'current_price' => round($currentClose, 2),
+                        'atr' => round($atr, 3),
                         'breakout' => $breakout,
+                        'breakout_age_bars' => $breakoutAge,
+                        'breakout_rvol' => $breakoutRvol,
                         'confidence' => $confidence,
                         'target_price' => $targetPrice,
                         'tp1_price' => $tp1,
@@ -549,6 +687,8 @@ final class TripleBottomService
                         'tp3_price' => $tp3,
                         'stop_loss' => $stopLossSwing,
                         'stop_loss_tight' => $stopLossTight,
+                        'stop_loss_retest' => $stopLossRetest,
+                        'stop_loss_swing' => $stopLossSwing,
                         'stop_loss_head' => $stopLossHead,
                         'stop_loss_right_shoulder' => ($patternType === self::PATTERN_INVERSE_HS ? $stopLossRightShoulder : null),
                         'risk_reward' => $rrRatio,
@@ -559,7 +699,7 @@ final class TripleBottomService
                         'pattern_height' => round($patternHeight, 2),
                         'pattern_height_pct' => round(($patternHeight / max($supportBaseline, 0.01)) * 100, 2),
                         'entry_zone_min' => round($neckline, 2),
-                        'entry_zone_max' => round($neckline * 1.03, 2),
+                        'entry_zone_max' => round($neckline * (1 + ($maxBreakoutZone / 100)), 2),
                         'trade_status' => $tradeStatus,
                         'trade_action' => $tradeAction,
                         'action_description' => $actionDesc,
@@ -589,6 +729,73 @@ final class TripleBottomService
             }
         }
 
+        if ($best === null) {
+            return null;
+        }
+
+        // Kalibrasi Live TP1/TP2/TP3 berdasarkan TP Model terpelajari & Empiris MFE Backtest (bila tersedia)
+        $usedTpModel = $evalOptions['tpModel'] ?? null;
+        $tpMeta = is_array($evalOptions['tpMeta'] ?? null) ? $evalOptions['tpMeta'] : [];
+        $best['tolerance_pct'] = round($tolerance * 100, 1);
+        $best['tp_model'] = $usedTpModel ?: 'measured';
+        $best['tp_calibrated'] = false;
+        $best['tp_source'] = 'Measured Move Triple/IHS (0.5x / 1.0x)';
+
+        if ($usedTpModel !== null || !empty($tpMeta)) {
+            $curClose = (float) $best['current_price'];
+            $st = (string) ($best['trade_status'] ?? 'forming');
+            $effSl = ($st === 'buy_zone')
+                ? (float) $best['stop_loss_tight']
+                : ($st === 'retest' ? (float) $best['stop_loss_retest'] : (float) $best['stop_loss_swing']);
+            if ($curClose > 0 && ($curClose - $effSl) < ($curClose * 0.008)) {
+                $effSl = round($curClose * 0.985, 2);
+            }
+            $atrVal = (float) ($best['atr'] ?? ($curClose * 0.02));
+            $modelToUse = $usedTpModel ?: 'measured';
+
+            if (in_array($modelToUse, BacktestMetricsHelper::getTpModelNames(), true)) {
+                $cal = BacktestMetricsHelper::calibrateLiveTpLevels($curClose, $effSl, $atrVal, $modelToUse, $tpMeta);
+                $best['tp1_price'] = $cal['tp1'];
+                $best['tp2_price'] = $cal['tp2'];
+                $best['tp3_price'] = $cal['tp3'];
+                $best['target_price'] = $cal['tp2'];
+                $best['tp_calibrated'] = $cal['tp_calibrated'];
+                $best['tp_source'] = $cal['tp_source'];
+            } elseif (!empty($tpMeta['mfe_p35']) && !empty($tpMeta['mfe_p60']) && $curClose > 0) {
+                $certainty = (float) ($tpMeta['certainty_score'] ?? 0.0);
+                $weight = $certainty > 0 ? min(0.65, max(0.25, ($certainty / 100.0) * 0.70)) : 0.45;
+                $riskRef = max(0.01, $curClose - $effSl);
+                $empTp1 = $curClose * (1.0 + ((float) $tpMeta['mfe_p35'] / 100.0));
+                $empTp2 = $curClose * (1.0 + ((float) $tpMeta['mfe_p60'] / 100.0));
+                $empTp3 = $curClose * (1.0 + ((((float) ($tpMeta['mfe_p80'] ?? 0)) ?: ((float) $tpMeta['mfe_p60'] * 1.35)) / 100.0));
+
+                $tp1Cal = round(max($curClose + ($riskRef * 0.65), ((1.0 - $weight) * (float) $best['tp1_price']) + ($weight * $empTp1)), 2);
+                $tp2Cal = round(max($tp1Cal + ($riskRef * 0.45), $tp1Cal * 1.01, ((1.0 - $weight) * (float) $best['tp2_price']) + ($weight * $empTp2)), 2);
+                $tp3Cal = round(max($tp2Cal + ($riskRef * 0.55), $tp2Cal * 1.012, ((1.0 - $weight) * (float) $best['tp3_price']) + ($weight * $empTp3)), 2);
+
+                $best['tp1_price'] = $tp1Cal;
+                $best['tp2_price'] = $tp2Cal;
+                $best['tp3_price'] = $tp3Cal;
+                $best['target_price'] = $tp2Cal;
+                $best['tp_calibrated'] = true;
+                $best['tp_source'] = 'Measured Move + Empiris MFE Backtest';
+            }
+
+            // Sinkronkan ulang R:R terhadap level TP terkalibrasi
+            $minRiskAmt = max($atrVal * 0.35, (float) $best['neckline'] * 0.008);
+            $riskT = max($curClose > (float) $best['stop_loss_tight'] ? ($curClose - (float) $best['stop_loss_tight']) : $minRiskAmt, $minRiskAmt);
+            $riskS = max($curClose - (float) $best['stop_loss_swing'], $minRiskAmt);
+            $best['rr_tight'] = min(round(max(0.0, (float) $best['tp2_price'] - $curClose) / $riskT, 2), 25.0);
+            $best['rr_swing'] = min(round(max(0.0, (float) $best['tp2_price'] - $curClose) / $riskS, 2), 25.0);
+            $best['best_rr'] = ($curClose < (float) $best['neckline']) ? $best['rr_swing'] : max($best['rr_tight'], $best['rr_swing']);
+            $best['risk_reward'] = $best['best_rr'];
+        }
+
+        $curCloseSafe = max(0.01, (float) $best['current_price']);
+        $best['tp1_pct'] = round((((float) $best['tp1_price'] - $curCloseSafe) / $curCloseSafe) * 100, 2);
+        $best['tp2_pct'] = round((((float) $best['tp2_price'] - $curCloseSafe) / $curCloseSafe) * 100, 2);
+        $best['tp3_pct'] = round((((float) $best['tp3_price'] - $curCloseSafe) / $curCloseSafe) * 100, 2);
+
         return $best;
     }
 
@@ -603,7 +810,8 @@ final class TripleBottomService
         bool $breakout,
         float $rvol,
         float $distanceToNeckline,
-        float $stopLossTight
+        float $stopLossTight,
+        bool $buildNarrative = true
     ): array {
         $count = count($candles);
         $highestPostLow3 = 0.0;
@@ -677,33 +885,35 @@ final class TripleBottomService
         $riskReasons = [];
         $mitigationTips = [];
 
-        if ($bullTrap) {
-            $riskReasons[] = "Bull Trap Terdeteksi: Harga sempat menembus Neckline ($" . number_format($neckline, 2) . ") namun gagal bertahan dan anjlok kembali di bawahnya.";
-            $mitigationTips[] = "JANGAN BELI SEKARANG. Tunggu candle baru berhasil ditutup kembali di atas Neckline sebelum entri.";
-            $mitigationTips[] = "Jika Anda sudah memegang posisi, pasang Stop Loss disiplin di $" . number_format($stopLossTight, 2) . " untuk memotong kerugian dini.";
-        } elseif ($penetrationReversal) {
-            $riskReasons[] = "Rejection Resistance Intraday: Harga sempat menyentuh garis Neckline ($" . number_format($neckline, 2) . ") namun ditekan turun dan gagal closing di atas resistance.";
-            $mitigationTips[] = "Gunakan strategi Buy Stop Order tepat di atas harga tertinggi ($" . number_format($highestPostLow3, 2) . ") untuk mengonfirmasi penembusan sejati.";
-        }
+        if ($buildNarrative) {
+            if ($bullTrap) {
+                $riskReasons[] = "Bull Trap Terdeteksi: Harga sempat menembus Neckline ($" . number_format($neckline, 2) . ") namun gagal bertahan dan anjlok kembali di bawahnya.";
+                $mitigationTips[] = "JANGAN BELI SEKARANG. Tunggu candle baru berhasil ditutup kembali di atas Neckline sebelum entri.";
+                $mitigationTips[] = "Jika Anda sudah memegang posisi, pasang Stop Loss disiplin di $" . number_format($stopLossTight, 2) . " untuk memotong kerugian dini.";
+            } elseif ($penetrationReversal) {
+                $riskReasons[] = "Rejection Resistance Intraday: Harga sempat menyentuh garis Neckline ($" . number_format($neckline, 2) . ") namun ditekan turun dan gagal closing di atas resistance.";
+                $mitigationTips[] = "Gunakan strategi Buy Stop Order tepat di atas harga tertinggi ($" . number_format($highestPostLow3, 2) . ") untuk mengonfirmasi penembusan sejati.";
+            }
 
-        if ($hasRejectionWick) {
-            $riskReasons[] = "Upper Wick Rejection (" . round($upperWickRatio * 100) . "%): Lilin terakhir memiliki ekor atas panjang, menandakan aksi ambil untung / penolakan kuat dari penjual.";
-            $mitigationTips[] = "Tunggu lilin konfirmasi berikutnya menembus harga tertinggi ekor ($" . number_format((float)$latestCandle['high'], 2) . ") sebelum membuka posisi baru.";
-        }
+            if ($hasRejectionWick) {
+                $riskReasons[] = "Upper Wick Rejection (" . round($upperWickRatio * 100) . "%): Lilin terakhir memiliki ekor atas panjang, menandakan aksi ambil untung / penolakan kuat dari penjual.";
+                $mitigationTips[] = "Tunggu lilin konfirmasi berikutnya menembus harga tertinggi ekor ($" . number_format((float)$latestCandle['high'], 2) . ") sebelum membuka posisi baru.";
+            }
 
-        if ($lowVolumeBreakout) {
-            $riskReasons[] = "Low Volume Breakout (RVOL " . number_format($rvol, 1) . "x): Penembusan terjadi dengan volume di bawah rata-rata (kurang partisipasi institusi).";
-            $mitigationTips[] = "Hindari langsung beli agresif. Tunggu fase Retest Neckline dengan volume mengering (dry-up) lalu pantulan bervolume tinggi.";
-        }
+            if ($lowVolumeBreakout) {
+                $riskReasons[] = "Low Volume Breakout (RVOL " . number_format($rvol, 1) . "x): Penembusan terjadi dengan volume di bawah rata-rata (kurang partisipasi institusi).";
+                $mitigationTips[] = "Hindari langsung beli agresif. Tunggu fase Retest Neckline dengan volume mengering (dry-up) lalu pantulan bervolume tinggi.";
+            }
 
-        if ($isOverextended) {
-            $riskReasons[] = "Overextended Breakout (+" . number_format($distanceToNeckline, 1) . "%): Harga telah bergerak terlalu jauh di atas titik breakout tanpa istirahat.";
-            $mitigationTips[] = "Hindari FOMO beli di pucuk. Tunggu harga pullback kembali ke area Golden Zone Neckline ($" . number_format($neckline, 2) . " - $" . number_format($neckline * 1.03, 2) . ").";
-        }
+            if ($isOverextended) {
+                $riskReasons[] = "Overextended Breakout (+" . number_format($distanceToNeckline, 1) . "%): Harga telah bergerak terlalu jauh di atas titik breakout tanpa istirahat.";
+                $mitigationTips[] = "Hindari FOMO beli di pucuk. Tunggu harga pullback kembali ke area Golden Zone Neckline ($" . number_format($neckline, 2) . " - $" . number_format($neckline * 1.03, 2) . ").";
+            }
 
-        if (empty($riskReasons)) {
-            $riskReasons[] = "Breakout Sehat & Solid: Penembusan didukung struktur harga yang rapi dan tanpa tekanan jual penolakan yang membahayakan.";
-            $mitigationTips[] = "Pasang Stop Loss disiplin 2% di bawah Neckline ($" . number_format($stopLossTight, 2) . ") dan jalankan trailing stop bertahap saat mencapai TP1.";
+            if (empty($riskReasons)) {
+                $riskReasons[] = "Breakout Sehat & Solid: Penembusan didukung struktur harga yang rapi dan tanpa tekanan jual penolakan yang membahayakan.";
+                $mitigationTips[] = "Pasang Stop Loss disiplin 2% di bawah Neckline ($" . number_format($stopLossTight, 2) . ") dan jalankan trailing stop bertahap saat mencapai TP1.";
+            }
         }
 
         return [
@@ -738,12 +948,13 @@ final class TripleBottomService
         float $headDropRight,
         float $shoulderDiff,
         array $candles,
-        string $riskLevel = self::RISK_LOW
+        string $riskLevel = self::RISK_LOW,
+        ?float $preAvgVol = null,
+        ?int $preCurrentVol = null
     ): int {
         $score = 40; // Base score untuk pola yang terdeteksi
 
         if ($patternType === self::PATTERN_INVERSE_HS) {
-            // Kesimetrisan bahu kiri & kanan
             if ($shoulderDiff <= 0.02) {
                 $score += 18;
             } elseif ($shoulderDiff <= 0.04) {
@@ -751,26 +962,22 @@ final class TripleBottomService
             } elseif ($shoulderDiff <= 0.08) {
                 $score += 6;
             }
-
-            // Kejelasan kedalaman kepala (Head prominence)
             if ($headDropLeft >= 0.04 && $headDropRight >= 0.04) {
                 $score += 10;
             }
         } elseif ($patternType === self::PATTERN_SHAKEOUT_LOW) {
-            // Evaluasi Shakeout Low: Penetrasi di bawah support yang terukur (liquidity sweep yang bersih)
             $sweepPct = abs($low3['price'] - $low1['price']) / max($low1['price'], 0.01);
             if ($sweepPct <= 0.03) {
-                $score += 16; // Shakeout sangat terukur & rapi
+                $score += 16;
             } elseif ($sweepPct <= 0.05) {
                 $score += 12;
             } else {
                 $score += 6;
             }
             if ($low3['price'] < $low1['price']) {
-                $score += 8; // Bonus liquidity grab
+                $score += 8;
             }
         } else {
-            // Kesimetrisan 3 lembah horizontal (Triple Bottom)
             if ($maxDiff <= 0.01) {
                 $score += 18;
             } elseif ($maxDiff <= 0.02) {
@@ -780,7 +987,6 @@ final class TripleBottomService
             }
         }
 
-        // Kesimetrisan puncak neckline (Peak 1 & Peak 2)
         $peakDiff = abs($peak1 - $peak2) / max(($peak1 + $peak2) / 2, 0.01);
         if ($peakDiff <= 0.02) {
             $score += 10;
@@ -788,26 +994,28 @@ final class TripleBottomService
             $score += 5;
         }
 
-        // Konfirmasi Breakout
         if ($breakout) {
             $score += 15;
         }
 
-        // Analisa Volume
         $low1Vol = (int) ($candles[$low1['index']]['volume'] ?? 0);
         $low3Vol = (int) ($candles[$low3['index']]['volume'] ?? 0);
         if ($low1Vol > 0 && $low3Vol < $low1Vol * 0.85) {
-            $score += 10; // Volume mengering di lembah ke-3
+            $score += 10;
         }
 
-        $vols = array_column($candles, 'volume');
-        $avgVol = count($vols) > 0 ? (array_sum($vols) / count($vols)) : 1;
-        $currentVol = (int) (end($candles)['volume'] ?? 0);
+        if ($preAvgVol !== null && $preCurrentVol !== null) {
+            $avgVol = $preAvgVol;
+            $currentVol = $preCurrentVol;
+        } else {
+            $vols = array_column($candles, 'volume');
+            $avgVol = count($vols) > 0 ? (array_sum($vols) / count($vols)) : 1;
+            $currentVol = (int) (end($candles)['volume'] ?? 0);
+        }
         if ($avgVol > 0 && ($currentVol / $avgVol) >= 1.3) {
-            $score += 7; // Lonjakan volume
+            $score += 7;
         }
 
-        // Penalti bila risiko False Breakout tinggi
         if ($riskLevel === self::RISK_HIGH) {
             $score -= 15;
         } elseif ($riskLevel === self::RISK_MEDIUM) {
@@ -929,7 +1137,28 @@ final class TripleBottomService
 
     public static function getTimeframeLabel(int $tf): string
     {
+        $tf = self::normalizeTimeframe($tf);
         return self::getTimeframes()[$tf] ?? "{$tf}m";
+    }
+
+    /**
+     * Hitung Average True Range (ATR).
+     */
+    private function calculateAtr(array $candles, int $period = 14): float
+    {
+        $n = count($candles);
+        if ($n < 2) {
+            return 0.0;
+        }
+        $trs = [];
+        for ($i = 1; $i < $n; $i++) {
+            $h = (float) $candles[$i]['high'];
+            $l = (float) $candles[$i]['low'];
+            $pc = (float) $candles[$i - 1]['close'];
+            $trs[] = max($h - $l, abs($h - $pc), abs($l - $pc));
+        }
+        $slice = array_slice($trs, -$period);
+        return count($slice) > 0 ? array_sum($slice) / count($slice) : 0.0;
     }
 
     public static function getPatternTypes(): array
@@ -961,6 +1190,7 @@ final class TripleBottomService
         ?int $maxSeparation,
         float $necklineMinDepth
     ): void {
+        $timeframe = self::normalizeTimeframe($timeframe);
         if (!array_key_exists($timeframe, self::getTimeframes())) {
             throw new \InvalidArgumentException("Timeframe tidak valid: {$timeframe}");
         }

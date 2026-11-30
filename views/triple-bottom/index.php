@@ -29,6 +29,8 @@
 /** @var int $shakeoutCount */
 /** @var int $bullTrapCount */
 /** @var int $safeBreakoutCount */
+/** @var bool|null $useLearned */
+/** @var array $learnedMap */
 
 use yii\bootstrap5\Html;
 use app\services\TripleBottomService;
@@ -41,6 +43,8 @@ $patternType = $patternType ?? TripleBottomService::PATTERN_ALL;
 $falseBreakoutFilter = $falseBreakoutFilter ?? TripleBottomService::RISK_ALL;
 $minRr = $minRr ?? 0.0;
 $volOnly = !empty($volOnly);
+$useLearned = !empty($useLearned);
+$learnedMap = $learnedMap ?? [];
 
 $breakoutCount = count(array_filter($results, fn($r) => !empty($r['breakout'])));
 $buyZoneCount = count(array_filter($results, fn($r) => in_array($r['trade_status'] ?? '', ['buy_zone', 'retest', 'bottom3_bounce'], true)));
@@ -90,7 +94,7 @@ $filterWith = fn(array $overrides) => \yii\helpers\Url::to(array_merge(['/triple
 
 <?= $this->render('//layouts/_sync_status_badge', [
     'fromCache' => $fromCache ?? false,
-    'timeframe' => (int) ($timeframe ?? 24),
+    'timeframe' => ((int) ($timeframe ?? 0) === TripleBottomService::TIMEFRAME_1D) ? 24 : (int) $timeframe,
 ]) ?>
 
 <!-- 2. Unified KPI Metric Cards -->
@@ -261,7 +265,7 @@ $filterWith = fn(array $overrides) => \yii\helpers\Url::to(array_merge(['/triple
 
             <div class="col-lg-3 col-md-6 col-12">
                 <label class="form-label small fw-bold text-dark mb-1 d-none d-md-block">&nbsp;</label>
-                <div class="d-flex align-items-center gap-3 py-1">
+                <div class="d-flex flex-wrap align-items-center gap-3 py-1">
                     <div class="form-check mb-0">
                         <?= Html::checkbox('breakoutOnly', $breakoutOnly, ['class' => 'form-check-input', 'id' => 'tb-cb-bo']) ?>
                         <label class="form-check-label small fw-semibold text-dark" for="tb-cb-bo">Hanya Breakout</label>
@@ -269,6 +273,15 @@ $filterWith = fn(array $overrides) => \yii\helpers\Url::to(array_merge(['/triple
                     <div class="form-check mb-0">
                         <?= Html::checkbox('volOnly', $volOnly, ['class' => 'form-check-input', 'id' => 'tb-cb-vol']) ?>
                         <label class="form-check-label small fw-semibold text-dark" for="tb-cb-vol">Volume</label>
+                    </div>
+                    <div class="form-check form-switch mb-0">
+                        <?= Html::checkbox('useLearned', $useLearned, [
+                            'class' => 'form-check-input', 'id' => 'tbUseLearnedCheck', 'value' => '1', 'uncheck' => '0',
+                            'onchange' => 'this.form.submit()',
+                        ]) ?>
+                        <label class="form-check-label small fw-bold text-primary" for="tbUseLearnedCheck" title="Gunakan Toleransi & Learning TP terbaik per saham">
+                            ✨ Setup Terpelajari
+                        </label>
                     </div>
                 </div>
             </div>
@@ -291,7 +304,7 @@ $filterWith = fn(array $overrides) => \yii\helpers\Url::to(array_merge(['/triple
             <small class="text-muted">Menampilkan <?= count($results) ?> saham teranalisis</small>
         </div>
         <div class="small text-muted">
-            TF: <strong><?= TripleBottomService::getTimeframeLabel($timeframe) ?></strong>
+            TF: <strong><?= TripleBottomService::getTimeframeLabel($timeframe) ?></strong> &bull; Mode: <strong><?= $useLearned ? '✨ Setup Adaptif Terpelajari' : 'Standar Global' ?></strong>
         </div>
     </div>
     <div class="card-body p-0">
@@ -347,6 +360,16 @@ $filterWith = fn(array $overrides) => \yii\helpers\Url::to(array_merge(['/triple
                                     <?php else: ?>
                                         <span class="badge bg-primary" style="font-size: 0.7rem;" title="Triple Bottom (3 Troughs)"><?= \app\helpers\SvgHelper::icon('triangle-half') ?> Triple Bottom</span>
                                     <?php endif; ?>
+                                    <?php $learnedRow = $learnedMap[(int) ($p['stock_id'] ?? 0)] ?? null; ?>
+                                    <?php if (!empty($p['used_learned_config'])): ?>
+                                        <span class="badge bg-warning text-dark d-block mt-1" style="font-size: 0.62rem; width: fit-content;" title="Memakai Toleransi &amp; Target TP optimal hasil learning">
+                                            ✨ Tol <?= number_format((float)($p['tolerance_pct'] ?? 3.0), 1) ?>% &bull; <?= Html::encode(ucfirst((string)($p['tp_model'] ?? 'measured'))) ?>
+                                        </span>
+                                    <?php elseif ($learnedRow !== null): ?>
+                                        <span class="badge bg-light text-primary border d-block mt-1" style="font-size: 0.62rem; width: fit-content;" title="Setup terbaik hasil learning: Tol <?= number_format((float)$learnedRow['tolerance_pct'], 1) ?>%, TP <?= Html::encode((string)$learnedRow['tp_model']) ?>, Net <?= ($learnedRow['combined_net_return'] >= 0 ? '+' : '') . number_format((float)$learnedRow['combined_net_return'], 1) ?>%">
+                                            Best: Tol <?= number_format((float)$learnedRow['tolerance_pct'], 1) ?>% / <?= Html::encode(ucfirst((string)$learnedRow['tp_model'])) ?>
+                                        </span>
+                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <span class="fw-bold">$<?= number_format($p['current_price'], 2) ?></span>
@@ -388,8 +411,16 @@ $filterWith = fn(array $overrides) => \yii\helpers\Url::to(array_merge(['/triple
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <div class="small">TP1: <strong class="text-success">$<?= number_format($p['tp1_price'], 2) ?></strong></div>
+                                    <div class="small">
+                                        TP1: <strong class="text-success">$<?= number_format($p['tp1_price'], 2) ?></strong>
+                                        <?php if (!empty($p['tp_calibrated'])): ?>
+                                            <span class="badge bg-success-subtle text-success border py-0" style="font-size:0.6rem;">MFE</span>
+                                        <?php endif; ?>
+                                    </div>
                                     <div class="small">TP2: <strong class="text-success">$<?= number_format($p['tp2_price'], 2) ?></strong> (+<?= $profitTp2 ?>%)</div>
+                                    <?php if (isset($p['tp3_price'])): ?>
+                                        <div class="text-muted" style="font-size: 0.7rem;">TP3: $<?= number_format($p['tp3_price'], 2) ?></div>
+                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <div class="small text-danger fw-bold">$<?= number_format($p['stop_loss_tight'], 2) ?></div>
