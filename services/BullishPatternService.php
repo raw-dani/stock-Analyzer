@@ -58,7 +58,8 @@ final class BullishPatternService
     public const RISK_BULL_TRAP = 'BULL_TRAP';
 
     /**
-     * Scan seluruh saham aktif untuk mendeteksi pola Bullish
+     * Scan seluruh saham aktif untuk mendeteksi pola Bullish.
+     * Mendukung configOverrides (focus pattern per saham) & tpOverrides (Learning TP + MFE) saat useLearned=1.
      */
     public function scanAll(
         int|array $timeframe = self::DEFAULT_TIMEFRAME,
@@ -69,7 +70,9 @@ final class BullishPatternService
         bool $breakoutOnly = false,
         bool $volOnly = false,
         ?string $falseBreakoutRisk = null,
-        int $minConfidence = 0
+        int $minConfidence = 0,
+        array $configOverrides = [],
+        array $tpOverrides = []
     ): array {
         @ini_set('max_execution_time', '300');
         @set_time_limit(300);
@@ -85,9 +88,12 @@ final class BullishPatternService
             $volOnly = isset($opts['volOnly']) ? (bool) $opts['volOnly'] : $volOnly;
             $falseBreakoutRisk = isset($opts['falseBreakoutRisk']) ? (string) $opts['falseBreakoutRisk'] : $falseBreakoutRisk;
             $minConfidence = isset($opts['minConfidence']) ? (int) $opts['minConfidence'] : $minConfidence;
+            $configOverrides = is_array($opts['configOverrides'] ?? null) ? $opts['configOverrides'] : $configOverrides;
+            $tpOverrides = is_array($opts['tpOverrides'] ?? null) ? $opts['tpOverrides'] : $tpOverrides;
             $singleSymbol = $opts['symbol'] ?? null;
         }
 
+        $timeframe = self::normalizeTimeframe($timeframe);
         $lookback ??= self::DEFAULT_LOOKBACK;
         $patternType ??= self::PATTERN_ALL;
         $falseBreakoutRisk ??= self::RISK_ALL;
@@ -103,7 +109,23 @@ final class BullishPatternService
         \Yii::info("Bullish Patterns Scan started: " . count($stocks) . " stocks, timeframe={$timeframe}, lookback={$lookback}, patternType={$patternType}", 'app\services\bullishpattern');
 
         foreach ($stocks as $stock) {
-            $pattern = $this->detectPattern($stock->id, $timeframe, $lookback, $patternType);
+            $cfgOv = $configOverrides[(int) $stock->id] ?? [];
+            $stockPatternType = ($patternType === self::PATTERN_ALL && !empty($cfgOv['pattern_type']))
+                ? (string) $cfgOv['pattern_type']
+                : $patternType;
+
+            $tpConf = $tpOverrides[(int) $stock->id] ?? [];
+            $stockTpModel = $tpConf['tp_model'] ?? null;
+            $stockTpMeta = is_array($tpConf['tp_meta'] ?? null) ? $tpConf['tp_meta'] : [];
+
+            $pattern = $this->detectPattern(
+                $stock->id,
+                $timeframe,
+                $lookback,
+                $stockPatternType,
+                $stockTpModel,
+                $stockTpMeta
+            );
             if ($pattern === null) {
                 continue;
             }
@@ -154,6 +176,7 @@ final class BullishPatternService
             $pattern['symbol'] = $stock->symbol;
             $pattern['stock_name'] = $stock->name;
             $pattern['sector'] = $stock->sector;
+            $pattern['used_learned_config'] = isset($configOverrides[(int) $stock->id]);
             $results[] = $pattern;
         }
 
@@ -168,8 +191,11 @@ final class BullishPatternService
         int $stockId,
         int $timeframe = self::DEFAULT_TIMEFRAME,
         ?int $lookback = null,
-        ?string $patternType = null
+        ?string $patternType = null,
+        ?string $tpModel = null,
+        array $tpMeta = []
     ): ?array {
+        $timeframe = self::normalizeTimeframe($timeframe);
         $lookback ??= self::DEFAULT_LOOKBACK;
         $patternType ??= self::PATTERN_ALL;
         $this->validateOptions($timeframe, $lookback);
@@ -179,7 +205,13 @@ final class BullishPatternService
             return null;
         }
 
-        $pattern = $this->findPatterns($candles, $patternType);
+        $evalOptions = [];
+        if ($tpModel !== null || !empty($tpMeta)) {
+            $evalOptions['tpModel'] = $tpModel;
+            $evalOptions['tpMeta'] = $tpMeta;
+        }
+
+        $pattern = $this->findPatterns($candles, $patternType, $evalOptions);
         if ($pattern !== null) {
             $pattern['stock_id'] = $stockId;
             $pattern['timeframe'] = $timeframe;
@@ -191,19 +223,84 @@ final class BullishPatternService
     }
 
     /**
+     * Deteksi pola Bullish terbaik langsung dari array candle historis.
+     */
+    public function detectPatternFromCandles(array $candles, array $options = []): ?array
+    {
+        $patternType = (string) ($options['patternType'] ?? self::PATTERN_ALL);
+        return $this->findPatterns($candles, $patternType, $options);
+    }
+
+    /**
+     * Deteksi seluruh 5 pola Bullish pada potongan candle sekaligus (untuk Precomputed Cache).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function detectAllPatternsFromCandles(array $candles): array
+    {
+        $count = count($candles);
+        if ($count < 25) {
+            return [];
+        }
+
+        [$swingHighs, $swingLows] = $this->extractSwings($candles);
+        $found = [];
+
+        $detectors = [
+            self::PATTERN_CUP_AND_HANDLE    => 'detectCupAndHandle',
+            self::PATTERN_BULLISH_FLAG      => 'detectBullishFlag',
+            self::PATTERN_BULLISH_PENNANT   => 'detectBullishPennant',
+            self::PATTERN_BULLISH_RECTANGLE => 'detectBullishRectangle',
+            self::PATTERN_ASCENDING_TRIANGLE => 'detectAscendingTriangle',
+        ];
+        foreach ($detectors as $type => $method) {
+            $res = $this->$method($candles, $swingHighs, $swingLows);
+            if ($res !== null) {
+                $found[$type] = $res;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
      * Mengambil candles untuk visualisasi chart
      * @return array{0: array, 1: bool}
      */
     public function getAnalysisCandles(int $stockId, int $timeframe = self::DEFAULT_TIMEFRAME, ?int $lookback = null): array
     {
+        $timeframe = self::normalizeTimeframe($timeframe);
         $lookback ??= self::DEFAULT_LOOKBACK;
         return $this->loadCandles($stockId, $timeframe, $lookback);
     }
 
     /**
-     * Menjalankan mesin pencari 5 pola kelanjutan & breakout bullish
+     * Ekstrak pivot swing high & swing low sekali per potongan candle.
+     *
+     * @return array{0: array, 1: array}
      */
-    private function findPatterns(array $candles, ?string $requestedPattern = null): ?array
+    private function extractSwings(array $candles): array
+    {
+        $count = count($candles);
+        $swingHighs = [];
+        $swingLows = [];
+        for ($i = 2; $i < $count - 2; $i++) {
+            if ($candles[$i]['high'] >= $candles[$i - 1]['high'] && $candles[$i]['high'] >= $candles[$i - 2]['high']
+                && $candles[$i]['high'] >= $candles[$i + 1]['high'] && $candles[$i]['high'] >= $candles[$i + 2]['high']) {
+                $swingHighs[] = ['index' => $i, 'price' => (float) $candles[$i]['high'], 'date' => $candles[$i]['date']];
+            }
+            if ($candles[$i]['low'] <= $candles[$i - 1]['low'] && $candles[$i]['low'] <= $candles[$i - 2]['low']
+                && $candles[$i]['low'] <= $candles[$i + 1]['low'] && $candles[$i]['low'] <= $candles[$i + 2]['low']) {
+                $swingLows[] = ['index' => $i, 'price' => (float) $candles[$i]['low'], 'date' => $candles[$i]['date']];
+            }
+        }
+        return [$swingHighs, $swingLows];
+    }
+
+    /**
+     * Menjalankan mesin pencari 5 pola kelanjutan & breakout bullish.
+     */
+    private function findPatterns(array $candles, ?string $requestedPattern = null, array $evalOptions = []): ?array
     {
         $count = count($candles);
         if ($count < 25) {
@@ -211,56 +308,34 @@ final class BullishPatternService
         }
 
         $requestedPattern ??= self::PATTERN_ALL;
-
-        // Cari titik-titik pivot swing high & swing low
-        $swingHighs = [];
-        $swingLows = [];
-        for ($i = 2; $i < $count - 2; $i++) {
-            if ($candles[$i]['high'] >= $candles[$i-1]['high'] && $candles[$i]['high'] >= $candles[$i-2]['high']
-                && $candles[$i]['high'] >= $candles[$i+1]['high'] && $candles[$i]['high'] >= $candles[$i+2]['high']) {
-                $swingHighs[] = ['index' => $i, 'price' => (float)$candles[$i]['high'], 'date' => $candles[$i]['date']];
-            }
-            if ($candles[$i]['low'] <= $candles[$i-1]['low'] && $candles[$i]['low'] <= $candles[$i-2]['low']
-                && $candles[$i]['low'] <= $candles[$i+1]['low'] && $candles[$i]['low'] <= $candles[$i+2]['low']) {
-                $swingLows[] = ['index' => $i, 'price' => (float)$candles[$i]['low'], 'date' => $candles[$i]['date']];
-            }
-        }
+        [$swingHighs, $swingLows] = $this->extractSwings($candles);
 
         $candidates = [];
 
-        // 1. Deteksi Cup and Handle
         if ($requestedPattern === self::PATTERN_ALL || $requestedPattern === self::PATTERN_CUP_AND_HANDLE) {
             $ch = $this->detectCupAndHandle($candles, $swingHighs, $swingLows);
             if ($ch !== null) {
                 $candidates[] = $ch;
             }
         }
-
-        // 2. Deteksi Bullish Flag
         if ($requestedPattern === self::PATTERN_ALL || $requestedPattern === self::PATTERN_BULLISH_FLAG) {
             $flag = $this->detectBullishFlag($candles, $swingHighs, $swingLows);
             if ($flag !== null) {
                 $candidates[] = $flag;
             }
         }
-
-        // 3. Deteksi Bullish Pennant
         if ($requestedPattern === self::PATTERN_ALL || $requestedPattern === self::PATTERN_BULLISH_PENNANT) {
             $pennant = $this->detectBullishPennant($candles, $swingHighs, $swingLows);
             if ($pennant !== null) {
                 $candidates[] = $pennant;
             }
         }
-
-        // 4. Deteksi Bullish Rectangle
         if ($requestedPattern === self::PATTERN_ALL || $requestedPattern === self::PATTERN_BULLISH_RECTANGLE) {
             $rect = $this->detectBullishRectangle($candles, $swingHighs, $swingLows);
             if ($rect !== null) {
                 $candidates[] = $rect;
             }
         }
-
-        // 5. Deteksi Ascending Triangle
         if ($requestedPattern === self::PATTERN_ALL || $requestedPattern === self::PATTERN_ASCENDING_TRIANGLE) {
             $triangle = $this->detectAscendingTriangle($candles, $swingHighs, $swingLows);
             if ($triangle !== null) {
@@ -272,9 +347,8 @@ final class BullishPatternService
             return null;
         }
 
-        // Pilih kandidat dengan confidence tertinggi
         usort($candidates, fn($a, $b) => $b['confidence'] <=> $a['confidence']);
-        return $candidates[0];
+        return $this->applyLiveTpCalibration($candidates[0], $evalOptions);
     }
 
     /**
@@ -774,7 +848,7 @@ final class BullishPatternService
     }
 
     /**
-     * Membangun payload lengkap data pola, timing eksekusi, false breakout risk, dan R:R
+     * Membangun payload lengkap data pola, timing eksekusi, false breakout risk, ATR, dan R:R.
      */
     private function buildPatternPayload(
         string $patternType,
@@ -800,17 +874,45 @@ final class BullishPatternService
         // Volume analysis
         $vols = array_column($candles, 'volume');
         $avgVol = count($vols) > 0 ? (array_sum($vols) / count($vols)) : 1;
-        $currentVol = (int) (end($candles)['volume'] ?? 0);
+        $latestCandle = $candles[$count - 1];
+        $currentVol = (int) ($latestCandle['volume'] ?? 0);
         $rvol = $avgVol > 0 ? round($currentVol / $avgVol, 2) : 1.0;
 
         // Analisa Volume Dry Up di konsolidasi
         $recentVols = array_slice($vols, -5);
         $recentAvgVol = count($recentVols) > 0 ? (array_sum($recentVols) / count($recentVols)) : 1;
         $volDryUp = $recentAvgVol < $avgVol * 0.85;
-        $volConfirmed = ($breakout && $rvol >= 1.3) || $volDryUp;
+
+        // False Breakout Risk Engine (juga mencatat first_breakout_idx untuk retest & age)
+        $falseBreakout = $this->evaluateFalseBreakoutRisk(
+            $candles,
+            $patternStartIndex,
+            $breakoutResistance,
+            $currentClose,
+            $breakout,
+            $rvol,
+            $distanceToNeckline,
+            $stopLossTight
+        );
+
+        $firstBoIdx = $falseBreakout['first_breakout_idx'] ?? null;
+        $breakoutAge = ($firstBoIdx !== null) ? ($count - 1 - $firstBoIdx) : 0;
+        $boVol = ($firstBoIdx !== null) ? (int) ($candles[$firstBoIdx]['volume'] ?? $currentVol) : $currentVol;
+        $breakoutRvol = $avgVol > 0 ? round($boVol / $avgVol, 2) : $rvol;
+        $volConfirmed = ($breakout && ($rvol >= 1.3 || $breakoutRvol >= 1.3)) || $volDryUp;
+
+        $isBullLast = (float) $latestCandle['close'] >= (float) $latestCandle['open'];
+        $isRetestPullback = ($firstBoIdx !== null && $firstBoIdx < $count - 1)
+            && ($distanceToNeckline >= -1.5 && $distanceToNeckline <= 1.8)
+            && $currentClose >= $stopLossTight
+            && $isBullLast;
 
         // Status timing eksekusi
-        if ($breakout) {
+        if ($isRetestPullback) {
+            $tradeStatus = self::STATUS_RETEST;
+            $tradeAction = 'STRONG BUY (Pullback / Retest Support)';
+            $actionDesc = 'Peluang entri probabilitas tertinggi! Harga retest ke resistance (menjadi support baru) dan memantul.';
+        } elseif ($breakout) {
             if ($distanceToNeckline >= 0 && $distanceToNeckline <= 3.0) {
                 $tradeStatus = self::STATUS_BUY_ZONE;
                 $tradeAction = 'BUY (Golden Breakout Zone)';
@@ -819,14 +921,10 @@ final class BullishPatternService
                 $tradeStatus = self::STATUS_EXTENDED;
                 $tradeAction = 'HOLD / MODERATE (+3-6% Naik)';
                 $actionDesc = 'Harga sudah bergerak cukup jauh dari breakout. Beli bertahap atau tunggu retest.';
-            } elseif ($distanceToNeckline > 6.0) {
+            } else {
                 $tradeStatus = self::STATUS_OVEREXTENDED;
                 $tradeAction = 'WAIT PULLBACK (>6% Extended)';
                 $actionDesc = 'JANGAN FOMO BELI DI PUCUK! Tunggu harga pullback kembali ke garis resistance.';
-            } else {
-                $tradeStatus = self::STATUS_RETEST;
-                $tradeAction = 'STRONG BUY (Pullback / Retest Support)';
-                $actionDesc = 'Peluang entri probabilitas tertinggi! Harga retest ke resistance (menjadi support baru) dan memantul.';
             }
         } else {
             if ($distanceToNeckline >= -3.0) {
@@ -834,8 +932,6 @@ final class BullishPatternService
                 $tradeAction = 'PRE-BREAKOUT WATCH';
                 $actionDesc = 'Harga mendekati batas atas resistance. Pasang Buy Stop Order tepat di atas resistance.';
             } elseif ($currentClose <= $supportBase * 1.03) {
-                // Periksa apakah bar mutakhir melakukan Shakeout Low (liquidity sweep di bawah lantai support)
-                $latestCandle = end($candles);
                 $latestLow = (float) $latestCandle['low'];
                 $isShakeoutLow = false;
                 $undercutPct = 0.0;
@@ -862,18 +958,6 @@ final class BullishPatternService
             }
         }
 
-        // False Breakout Risk Engine
-        $falseBreakout = $this->evaluateFalseBreakoutRisk(
-            $candles,
-            $patternStartIndex,
-            $breakoutResistance,
-            $currentClose,
-            $breakout,
-            $rvol,
-            $distanceToNeckline,
-            $stopLossTight
-        );
-
         // Confidence score
         $confidence = $this->calculateConfidence(
             $patternType,
@@ -885,8 +969,21 @@ final class BullishPatternService
             $anatomy
         );
 
+        $atr = $this->calculateAtr($candles, 14);
+        if ($atr <= 0) {
+            $atr = max(0.01, $currentClose * 0.02);
+        }
+        $stopLossRetest = round(min($breakoutResistance * 0.985, (float) $latestCandle['low'] - ($atr * 0.35)), 2);
+        if ($stopLossRetest <= 0 || $stopLossRetest >= $currentClose) {
+            $stopLossRetest = $stopLossTight;
+        }
+
         // Risk / Reward Ratio
-        $activeSl = in_array($tradeStatus, [self::STATUS_CONSOLIDATION_BOUNCE, self::STATUS_FORMING, self::STATUS_APPROACHING], true) ? $stopLossSwing : $stopLossTight;
+        $activeSl = match (true) {
+            in_array($tradeStatus, [self::STATUS_CONSOLIDATION_BOUNCE, self::STATUS_FORMING, self::STATUS_APPROACHING], true) => $stopLossSwing,
+            $tradeStatus === self::STATUS_RETEST => $stopLossRetest,
+            default => $stopLossTight,
+        };
         $risk = max($currentClose - $activeSl, 0.01);
         $reward = max($tp2 - $currentClose, 0.0);
         $rrRatio = round($reward / $risk, 2);
@@ -900,17 +997,22 @@ final class BullishPatternService
             'pattern_name' => $patternName,
             'pattern_icon' => $patternIcon,
             'current_price' => round($currentClose, 2),
+            'atr' => round($atr, 3),
             'resistance_line' => round($breakoutResistance, 2),
             'support_base' => round($supportBase, 2),
             'pattern_height' => round($patternHeight, 2),
             'pattern_height_pct' => round(($patternHeight / max($supportBase, 0.01)) * 100, 2),
             'breakout' => $breakout,
+            'breakout_age_bars' => $breakoutAge,
+            'breakout_rvol' => $breakoutRvol,
+            'is_retest_pullback' => $isRetestPullback,
             'distance_resistance_pct' => $distanceToNeckline,
             'target_price' => $tp2,
             'tp1_price' => $tp1,
             'tp2_price' => $tp2,
             'tp3_price' => $tp3,
             'stop_loss_tight' => $stopLossTight,
+            'stop_loss_retest' => $stopLossRetest,
             'stop_loss_swing' => $stopLossSwing,
             'best_rr' => max($rrTight, $rrRatio),
             'rr_tight' => $rrTight,
@@ -950,17 +1052,22 @@ final class BullishPatternService
         bool $breakout,
         float $rvol,
         float $distanceToResistance,
-        float $stopLossTight
+        float $stopLossTight,
+        bool $buildNarrative = true
     ): array {
         $count = count($candles);
         $highestPostStart = 0.0;
         $hadBreakoutClose = false;
+        $firstBreakoutIdx = null;
 
         for ($post = $patternStartIndex; $post < $count; $post++) {
             if ($candles[$post]['high'] > $highestPostStart) {
                 $highestPostStart = (float) $candles[$post]['high'];
             }
-            if ($candles[$post]['close'] > $resistance) {
+            if ((float) $candles[$post]['close'] > $resistance) {
+                if ($firstBreakoutIdx === null) {
+                    $firstBreakoutIdx = $post;
+                }
                 $hadBreakoutClose = true;
             }
         }
@@ -1017,33 +1124,35 @@ final class BullishPatternService
         $riskReasons = [];
         $mitigationTips = [];
 
-        if ($bullTrap) {
-            $riskReasons[] = "Bull Trap Terdeteksi: Harga sempat menembus garis resistance ($" . number_format($resistance, 2) . ") namun gagal bertahan dan anjlok kembali di bawahnya.";
-            $mitigationTips[] = "JANGAN BELI SEKARANG. Tunggu lilin baru berhasil ditutup kembali di atas resistance sebelum membuka posisi.";
-            $mitigationTips[] = "Bagi yang sudah terlanjur beli, pasang Stop Loss disiplin di $" . number_format($stopLossTight, 2) . " untuk memotong kerugian.";
-        } elseif ($penetrationReversal) {
-            $riskReasons[] = "Rejection Intraday: Harga sempat menusuk di atas resistance ($" . number_format($resistance, 2) . ") namun ditekan turun sebelum penutupan pasar.";
-            $mitigationTips[] = "Gunakan strategi Buy Stop Order di atas harga tertinggi spike ($" . number_format($highestPostStart, 2) . ") untuk memastikan penembusan sejati.";
-        }
+        if ($buildNarrative) {
+            if ($bullTrap) {
+                $riskReasons[] = "Bull Trap Terdeteksi: Harga sempat menembus garis resistance ($" . number_format($resistance, 2) . ") namun gagal bertahan dan anjlok kembali di bawahnya.";
+                $mitigationTips[] = "JANGAN BELI SEKARANG. Tunggu lilin baru berhasil ditutup kembali di atas resistance sebelum membuka posisi.";
+                $mitigationTips[] = "Bagi yang sudah terlanjur beli, pasang Stop Loss disiplin di $" . number_format($stopLossTight, 2) . " untuk memotong kerugian.";
+            } elseif ($penetrationReversal) {
+                $riskReasons[] = "Rejection Intraday: Harga sempat menusuk di atas resistance ($" . number_format($resistance, 2) . ") namun ditekan turun sebelum penutupan pasar.";
+                $mitigationTips[] = "Gunakan strategi Buy Stop Order di atas harga tertinggi spike ($" . number_format($highestPostStart, 2) . ") untuk memastikan penembusan sejati.";
+            }
 
-        if ($hasRejectionWick) {
-            $riskReasons[] = "Upper Wick Rejection (" . round($upperWickRatio * 100) . "%): Ekor atas panjang mengindikasikan tekanan jual masif di level resistance.";
-            $mitigationTips[] = "Tunggu lilin konfirmasi berikutnya menembus harga tertinggi ekor sebelum masuk pasar.";
-        }
+            if ($hasRejectionWick) {
+                $riskReasons[] = "Upper Wick Rejection (" . round($upperWickRatio * 100) . "%): Ekor atas panjang mengindikasikan tekanan jual masif di level resistance.";
+                $mitigationTips[] = "Tunggu lilin konfirmasi berikutnya menembus harga tertinggi ekor sebelum masuk pasar.";
+            }
 
-        if ($lowVolumeBreakout) {
-            $riskReasons[] = "Low Volume Breakout (RVOL " . number_format($rvol, 1) . "x): Penembusan terjadi dengan volume di bawah rata-rata (kurang partisipasi institusi).";
-            $mitigationTips[] = "Hindari langsung beli agresif. Tunggu fase Retest Resistance dengan volume mengering lalu pantulan kuat.";
-        }
+            if ($lowVolumeBreakout) {
+                $riskReasons[] = "Low Volume Breakout (RVOL " . number_format($rvol, 1) . "x): Penembusan terjadi dengan volume di bawah rata-rata (kurang partisipasi institusi).";
+                $mitigationTips[] = "Hindari langsung beli agresif. Tunggu fase Retest Resistance dengan volume mengering lalu pantulan kuat.";
+            }
 
-        if ($isOverextended) {
-            $riskReasons[] = "Overextended (+" . number_format($distanceToResistance, 1) . "%): Harga telah bergerak terlalu jauh tanpa istirahat.";
-            $mitigationTips[] = "Hindari FOMO beli di pucuk. Tunggu harga pullback kembali ke area Golden Buy Zone ($" . number_format($resistance, 2) . " - $" . number_format($resistance * 1.03, 2) . ").";
-        }
+            if ($isOverextended) {
+                $riskReasons[] = "Overextended (+" . number_format($distanceToResistance, 1) . "%): Harga telah bergerak terlalu jauh tanpa istirahat.";
+                $mitigationTips[] = "Hindari FOMO beli di pucuk. Tunggu harga pullback kembali ke area Golden Buy Zone ($" . number_format($resistance, 2) . " - $" . number_format($resistance * 1.03, 2) . ").";
+            }
 
-        if (empty($riskReasons)) {
-            $riskReasons[] = "Breakout Sehat & Solid: Penembusan didukung struktur harga rapi dan tanpa tekanan penolakan berbahaya.";
-            $mitigationTips[] = "Pasang Stop Loss disiplin di $" . number_format($stopLossTight, 2) . " dan jalankan trailing stop bertahap saat mencapai TP1.";
+            if (empty($riskReasons)) {
+                $riskReasons[] = "Breakout Sehat & Solid: Penembusan didukung struktur harga rapi dan tanpa tekanan penolakan berbahaya.";
+                $mitigationTips[] = "Pasang Stop Loss disiplin di $" . number_format($stopLossTight, 2) . " dan jalankan trailing stop bertahap saat mencapai TP1.";
+            }
         }
 
         return [
@@ -1055,9 +1164,85 @@ final class BullishPatternService
             'upper_wick_pct' => round($upperWickRatio * 100, 1),
             'low_volume_breakout' => $lowVolumeBreakout,
             'overextended' => $isOverextended,
+            'had_breakout_close' => $hadBreakoutClose,
+            'first_breakout_idx' => $firstBreakoutIdx,
             'risk_reasons' => $riskReasons,
             'mitigation_strategies' => $mitigationTips,
         ];
+    }
+
+    /**
+     * Kalibrasi Level TP1/TP2/TP3 live berdasarkan TP Model terpelajari & Empiris MFE Backtest.
+     */
+    private function applyLiveTpCalibration(array $pat, array $evalOptions): array
+    {
+        $usedTpModel = $evalOptions['tpModel'] ?? null;
+        $tpMeta = is_array($evalOptions['tpMeta'] ?? null) ? $evalOptions['tpMeta'] : [];
+        $pat['tp_model'] = $usedTpModel ?: 'measured';
+        $pat['tp_calibrated'] = false;
+        $pat['tp_source'] = 'Measured Move (0.5x / 1.0x Tinggi Pola)';
+
+        $curClose = (float) ($pat['current_price'] ?? 0);
+        if ($curClose <= 0) {
+            return $pat;
+        }
+
+        if ($usedTpModel !== null || !empty($tpMeta)) {
+            $st = (string) ($pat['trade_status'] ?? self::STATUS_FORMING);
+            $effSl = ($st === self::STATUS_BUY_ZONE)
+                ? (float) ($pat['stop_loss_tight'] ?? ($curClose * 0.98))
+                : ($st === self::STATUS_RETEST
+                    ? (float) ($pat['stop_loss_retest'] ?? ($pat['stop_loss_tight'] ?? ($curClose * 0.98)))
+                    : (float) ($pat['stop_loss_swing'] ?? ($curClose * 0.97)));
+            if (($curClose - $effSl) < ($curClose * 0.008)) {
+                $effSl = round($curClose * 0.985, 2);
+            }
+            $atrVal = (float) ($pat['atr'] ?? ($curClose * 0.02));
+            $modelToUse = $usedTpModel ?: 'measured';
+
+            if (in_array($modelToUse, BacktestMetricsHelper::getTpModelNames(), true)) {
+                $cal = BacktestMetricsHelper::calibrateLiveTpLevels($curClose, $effSl, $atrVal, $modelToUse, $tpMeta);
+                $pat['tp1_price'] = $cal['tp1'];
+                $pat['tp2_price'] = $cal['tp2'];
+                $pat['tp3_price'] = $cal['tp3'];
+                $pat['target_price'] = $cal['tp2'];
+                $pat['tp_calibrated'] = $cal['tp_calibrated'];
+                $pat['tp_source'] = $cal['tp_source'];
+            } elseif (!empty($tpMeta['mfe_p35']) && !empty($tpMeta['mfe_p60'])) {
+                $certainty = (float) ($tpMeta['certainty_score'] ?? 0.0);
+                $weight = $certainty > 0 ? min(0.65, max(0.25, ($certainty / 100.0) * 0.70)) : 0.45;
+                $riskRef = max(0.01, $curClose - $effSl);
+                $empTp1 = $curClose * (1.0 + ((float) $tpMeta['mfe_p35'] / 100.0));
+                $empTp2 = $curClose * (1.0 + ((float) $tpMeta['mfe_p60'] / 100.0));
+                $empTp3 = $curClose * (1.0 + ((((float) ($tpMeta['mfe_p80'] ?? 0)) ?: ((float) $tpMeta['mfe_p60'] * 1.35)) / 100.0));
+
+                $tp1Cal = round(max($curClose + ($riskRef * 0.65), ((1.0 - $weight) * (float) $pat['tp1_price']) + ($weight * $empTp1)), 2);
+                $tp2Cal = round(max($tp1Cal + ($riskRef * 0.45), $tp1Cal * 1.01, ((1.0 - $weight) * (float) $pat['tp2_price']) + ($weight * $empTp2)), 2);
+                $tp3Cal = round(max($tp2Cal + ($riskRef * 0.55), $tp2Cal * 1.012, ((1.0 - $weight) * (float) $pat['tp3_price']) + ($weight * $empTp3)), 2);
+
+                $pat['tp1_price'] = $tp1Cal;
+                $pat['tp2_price'] = $tp2Cal;
+                $pat['tp3_price'] = $tp3Cal;
+                $pat['target_price'] = $tp2Cal;
+                $pat['tp_calibrated'] = true;
+                $pat['tp_source'] = 'Measured Move + Empiris MFE Backtest';
+            }
+
+            $resPrice = max(0.01, (float) ($pat['resistance_line'] ?? $curClose));
+            $minRiskAmt = max($atrVal * 0.35, $resPrice * 0.008);
+            $riskT = max($curClose > (float) $pat['stop_loss_tight'] ? ($curClose - (float) $pat['stop_loss_tight']) : $minRiskAmt, $minRiskAmt);
+            $riskS = max($curClose - (float) $pat['stop_loss_swing'], $minRiskAmt);
+            $pat['rr_tight'] = min(round(max(0.0, (float) $pat['tp2_price'] - $curClose) / $riskT, 2), 25.0);
+            $pat['rr_swing'] = min(round(max(0.0, (float) $pat['tp2_price'] - $curClose) / $riskS, 2), 25.0);
+            $pat['best_rr'] = ($curClose < $resPrice) ? $pat['rr_swing'] : max($pat['rr_tight'], $pat['rr_swing']);
+            $pat['risk_reward'] = $pat['best_rr'];
+        }
+
+        $pat['tp1_pct'] = round((((float) $pat['tp1_price'] - $curClose) / $curClose) * 100, 2);
+        $pat['tp2_pct'] = round((((float) $pat['tp2_price'] - $curClose) / $curClose) * 100, 2);
+        $pat['tp3_pct'] = round((((float) $pat['tp3_price'] - $curClose) / $curClose) * 100, 2);
+
+        return $pat;
     }
 
     /**
@@ -1222,6 +1407,11 @@ final class BullishPatternService
         ];
     }
 
+    public static function normalizeTimeframe(int $tf): int
+    {
+        return $tf === 24 ? self::TIMEFRAME_1D : $tf;
+    }
+
     public static function getTimeframes(): array
     {
         return [
@@ -1234,7 +1424,28 @@ final class BullishPatternService
 
     public static function getTimeframeLabel(int $tf): string
     {
+        $tf = self::normalizeTimeframe($tf);
         return self::getTimeframes()[$tf] ?? "{$tf}m";
+    }
+
+    /**
+     * Hitung Average True Range (ATR).
+     */
+    private function calculateAtr(array $candles, int $period = 14): float
+    {
+        $n = count($candles);
+        if ($n < 2) {
+            return 0.0;
+        }
+        $trs = [];
+        for ($i = 1; $i < $n; $i++) {
+            $h = (float) $candles[$i]['high'];
+            $l = (float) $candles[$i]['low'];
+            $pc = (float) $candles[$i - 1]['close'];
+            $trs[] = max($h - $l, abs($h - $pc), abs($l - $pc));
+        }
+        $slice = array_slice($trs, -$period);
+        return count($slice) > 0 ? array_sum($slice) / count($slice) : 0.0;
     }
 
     public static function getPatternTypes(): array
@@ -1287,6 +1498,7 @@ final class BullishPatternService
 
     private function validateOptions(int $timeframe, int $lookback): void
     {
+        $timeframe = self::normalizeTimeframe($timeframe);
         if (!array_key_exists($timeframe, self::getTimeframes())) {
             throw new \InvalidArgumentException("Timeframe tidak valid: {$timeframe}");
         }
