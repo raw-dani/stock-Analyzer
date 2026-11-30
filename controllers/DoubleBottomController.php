@@ -22,84 +22,218 @@ final class DoubleBottomController extends Controller
     public function actionIndex(): string
     {
         $params = $this->resolveParams();
-        Yii::info("Double Bottom Scan: timeframe={$params['timeframe']}, lookback={$params['lookback']}, tolerance={$params['tolerance']}", 'app\services\doublebottom');
-        [$results, $fromCache] = $this->cachedScan($params);
+        $useLearned = (bool) Yii::$app->request->get('useLearned', false);
+        $learner = new \app\services\DoubleBottomLearningService();
+        $learnedMap = $learner->getLearnedProfileMap($params['timeframe']);
+        $configOverrides = $useLearned ? $learner->getLearnedConfigMap($params['timeframe']) : [];
+        $tpOverrides = $useLearned ? $learner->getLearnedTpOverrideMap($params['timeframe']) : [];
+
+        Yii::info("Double Bottom Scan: timeframe={$params['timeframe']}, lookback={$params['lookback']}, tolerance={$params['tolerance']}, useLearned=" . ($useLearned ? '1' : '0'), 'app\services\doublebottom');
+        [$results, $fromCache] = $this->cachedScan($params, $useLearned, $configOverrides, $tpOverrides);
         $results = $this->sortResults($results, $params['sort']);
         Yii::info('Double Bottom Scan: found ' . count($results) . ' patterns', 'app\services\doublebottom');
         return $this->render('index', array_merge($params, [
             'results' => $results,
             'fromCache' => $fromCache,
             'timeframes' => DoubleBottomService::getTimeframes(),
-            'filterParams' => $this->filterParams($params),
+            'filterParams' => $this->filterParams($params, $useLearned),
             'stats' => $this->scanStats(),
             'lookbackDays' => $params['lookback'],
+            'useLearned' => $useLearned,
+            'learnedMap' => $learnedMap,
         ]));
     }
 
     public function actionDetail(string $symbol): string
     {
+        $req = Yii::$app->request;
         $params = $this->resolveParams();
         $stock = \app\models\Stock::find()->where(['symbol' => $symbol])->one();
         if ($stock === null) {
             throw new \yii\web\NotFoundHttpException("Stock {$symbol} not found.");
         }
+
+        $timeframes = DoubleBottomService::getTimeframes();
+        $learner = new \app\services\DoubleBottomLearningService();
+        $runLearn = (bool) $req->get('learn', false);
+        $learnMode = (string) $req->get('learnMode', \app\services\DoubleBottomLearningService::MODE_QUICK);
+        $btLookback = (int) $req->get('btLookback', 300);
+        $btFee = (float) $req->get('btFee', 0.30);
+        $btSlippage = (float) $req->get('btSlippage', 0.10);
+        $btMinRr = (float) $req->get('btMinRr', 1.20);
+        $btMaxZone = (float) $req->get('btMaxZone', 3.5);
+
+        $learningResult = null;
+        if ($runLearn) {
+            $learningResult = $learner->optimizeForStock($stock, $params['timeframe'], [
+                'mode'             => $learnMode,
+                'lookbackCandles'  => $btLookback,
+                'feePct'           => $btFee,
+                'slippagePct'      => $btSlippage,
+                'minSeparation'    => $params['minSeparation'],
+                'maxSeparation'    => $params['maxSeparation'],
+                'necklineMinDepth' => $params['necklineMinDepth'],
+                'minRr'            => $btMinRr,
+                'maxBreakoutZone'  => $btMaxZone,
+                'source'           => \app\models\DbBacktestTrial::SOURCE_LEARNING,
+            ]);
+            if (!empty($learningResult['success']) && !empty($learningResult['best_profile'])) {
+                $bp = $learningResult['best_profile'];
+                Yii::$app->session->setFlash(
+                    'success',
+                    sprintf(
+                        'Learning selesai (%d pengujian dalam %.0f ms)! Setup terbaik %s (%s): Tol %.1f%%, Mode %s, TP %s — Net %+.2f%% (Kepastian %.1f%%).',
+                        $learningResult['tested_count'],
+                        $learningResult['elapsed_ms'],
+                        $stock->symbol,
+                        $timeframes[$params['timeframe']] ?? "{$params['timeframe']}H",
+                        (float) $bp->tolerance_pct,
+                        strtoupper($bp->entry_mode),
+                        \app\services\DoubleBottomBacktestService::getTpLabel((string) $bp->tp_model),
+                        $bp->combined_net_return,
+                        $bp->certainty_score
+                    )
+                );
+            } elseif (!empty($learningResult['message'])) {
+                Yii::$app->session->setFlash('warning', $learningResult['message']);
+            }
+        }
+
+        $bestLearned = $learner->getBestSetup((int) $stock->id, $params['timeframe']);
+        $useDefaultParam = (bool) $req->get('useDefault', false);
+        $explicitTol = $req->get('tolerance');
+        $explicitBtMode = $req->get('btMode');
+        $explicitBtTp = $req->get('btTpModel');
+        $autoAppliedLearned = false;
+
+        // Terapkan setup terpelajari otomatis bila user tidak mengunci manual (atau tepat setelah Auto-Learning)
+        if ($bestLearned !== null && !$useDefaultParam && ($runLearn || ($explicitTol === null && $explicitBtMode === null && $explicitBtTp === null))) {
+            $params['tolerancePercent'] = (float) $bestLearned->tolerance_pct;
+            $params['tolerance'] = $params['tolerancePercent'] / 100.0;
+            $btTolerance = (float) $bestLearned->tolerance_pct;
+            $btMode = (string) $bestLearned->entry_mode;
+            $btTpModel = (string) $bestLearned->tp_model;
+            $btTrendFilter = (bool) $bestLearned->trend_filter;
+            $btVolumeFilter = (bool) $bestLearned->volume_filter;
+            $btTrailingSl = (bool) $bestLearned->trailing_sl;
+            $autoAppliedLearned = true;
+        } else {
+            $btTolerance = (float) $req->get('btTolerance', round($params['tolerancePercent'], 1));
+            $btMode = (string) $req->get('btMode', \app\services\DoubleBottomBacktestService::MODE_BREAKOUT);
+            $btTpModel = (string) $req->get('btTpModel', \app\services\DoubleBottomBacktestService::TP_MODEL_MEASURED);
+            $btTrendFilter = (bool) $req->get('btTrendFilter', 1);
+            $btVolumeFilter = (bool) $req->get('btVolumeFilter', 1);
+            $btTrailingSl = (bool) $req->get('btTrailingSl', 1);
+        }
+
+        // --- Backtesting Engine Execution (jalankan terlebih dulu untuk kalibrasi TP MFE live) ---
+        $runBacktest = (bool) $req->get('backtest', false) || ($runLearn && !empty($learningResult['success']));
+        $backtestResult = null;
+        $recordedProfile = null;
+
+        if ($runBacktest) {
+            $btService = new \app\services\DoubleBottomBacktestService();
+            $backtestResult = $btService->runStockBacktest($stock, [
+                'timeframe'        => $params['timeframe'],
+                'lookbackCandles'  => $btLookback,
+                'tolerancePercent' => $btTolerance,
+                'minSeparation'    => $params['minSeparation'],
+                'maxSeparation'    => $params['maxSeparation'],
+                'necklineMinDepth' => $params['necklineMinDepth'],
+                'feePct'           => $btFee,
+                'slippagePct'      => $btSlippage,
+                'entryMode'        => $btMode,
+                'tpModel'          => $btTpModel,
+                'trendFilter'      => $btTrendFilter,
+                'volumeFilter'     => $btVolumeFilter,
+                'trailingSl'       => $btTrailingSl,
+                'minRr'            => $btMinRr,
+                'maxBreakoutZone'  => $btMaxZone,
+            ]);
+
+            if (!$runLearn && !empty($backtestResult['success'])) {
+                $recordedProfile = $learner->recordBacktestResult(
+                    $stock,
+                    $backtestResult,
+                    \app\models\DbBacktestTrial::SOURCE_MANUAL,
+                    true
+                );
+                $bestLearned = $learner->getBestSetup((int) $stock->id, $params['timeframe']);
+            } elseif ($runLearn && $bestLearned !== null) {
+                $recordedProfile = $bestLearned;
+            }
+        }
+
+        // Kalibrasi TP live Trading Plan dari memori Learning / hasil backtesting aktual
+        $liveTpMeta = [];
+        if ($bestLearned !== null && ($autoAppliedLearned || $bestLearned->tp_model === $btTpModel)) {
+            $liveTpMeta = \app\services\BacktestMetricsHelper::extractTpMeta($bestLearned);
+        }
+        if ((empty($liveTpMeta['mfe_p35']) || empty($liveTpMeta['mfe_p60']))
+            && !empty($backtestResult['success'])
+            && !empty($backtestResult['combined'])
+        ) {
+            $liveTpMeta = $backtestResult['combined'];
+        }
+        $liveTpModel = ($autoAppliedLearned || $runBacktest || ($bestLearned !== null && $bestLearned->tp_model === $btTpModel))
+            ? $btTpModel
+            : null;
+
         $service = new DoubleBottomService();
         $pattern = null;
         $candles = [];
         try {
-            $pattern = $service->detectPattern($stock->id, $params['timeframe'], $params['lookback'], $params['tolerance'], $params['minSeparation'], $params['maxSeparation'], $params['necklineMinDepth']);
+            $pattern = $service->detectPattern(
+                $stock->id,
+                $params['timeframe'],
+                $params['lookback'],
+                $params['tolerance'],
+                $params['minSeparation'],
+                $params['maxSeparation'],
+                $params['necklineMinDepth'],
+                $liveTpModel,
+                $liveTpMeta
+            );
             [$candles] = $service->getAnalysisCandles($stock->id, $params['timeframe'], $params['lookback']);
         } catch (\InvalidArgumentException $e) {
             Yii::$app->session->setFlash('warning', $e->getMessage());
         }
 
-        // --- Backtesting Engine Execution ---
-        $runBacktest = (bool) Yii::$app->request->get('backtest', false);
-        $backtestResult = null;
-        $btMode = (string) Yii::$app->request->get('btMode', \app\services\DoubleBottomBacktestService::MODE_BREAKOUT);
-        $btTrendFilter = (bool) Yii::$app->request->get('btTrendFilter', 1);
-        $btTrailingSl = (bool) Yii::$app->request->get('btTrailingSl', 1);
-        $btMinRr = (float) Yii::$app->request->get('btMinRr', 1.20);
-        $btMaxZone = (float) Yii::$app->request->get('btMaxZone', 3.5);
-
-        if ($runBacktest) {
-            $btLookback = (int) Yii::$app->request->get('btLookback', 300);
-            $btTolerance = (float) Yii::$app->request->get('btTolerance', round($params['tolerancePercent'], 1));
-            $btFee = (float) Yii::$app->request->get('btFee', 0.20);
-            $btSlippage = (float) Yii::$app->request->get('btSlippage', 0.10);
-
-            $btService = new \app\services\DoubleBottomBacktestService();
-            $backtestResult = $btService->runStockBacktest($stock, [
-                'timeframe' => $params['timeframe'],
-                'lookbackCandles' => $btLookback,
-                'tolerancePercent' => $btTolerance,
-                'minSeparation' => $params['minSeparation'],
-                'maxSeparation' => $params['maxSeparation'],
-                'necklineMinDepth' => $params['necklineMinDepth'],
-                'feePct' => $btFee,
-                'slippagePct' => $btSlippage,
-                'entryMode' => $btMode,
-                'trendFilter' => $btTrendFilter,
-                'trailingSl' => $btTrailingSl,
-                'minRr' => $btMinRr,
-                'maxBreakoutZone' => $btMaxZone,
-            ]);
-        }
+        $leaderboard = $learner->getLeaderboard((int) $stock->id, $params['timeframe'], 15);
+        $byTolerance = $learner->getBestByTolerance((int) $stock->id, $params['timeframe']);
+        $byTpModel = $learner->getBestByTpModel((int) $stock->id, $params['timeframe']);
+        $crossTfSummary = $learner->getCrossTimeframeSummary((int) $stock->id);
 
         return $this->render('detail', array_merge($params, [
-            'stock' => $stock,
-            'pattern' => $pattern,
-            'candles' => $candles,
-            'timeframes' => DoubleBottomService::getTimeframes(),
-            'filterParams' => $this->filterParams($params),
-            'lookbackDays' => $params['lookback'],
-            'runBacktest' => $runBacktest,
-            'backtestResult' => $backtestResult,
-            'btMode' => $btMode,
-            'btTrendFilter' => $btTrendFilter,
-            'btTrailingSl' => $btTrailingSl,
-            'btMinRr' => $btMinRr,
-            'btMaxZone' => $btMaxZone,
+            'stock'              => $stock,
+            'pattern'            => $pattern,
+            'candles'            => $candles,
+            'timeframes'         => $timeframes,
+            'filterParams'       => $this->filterParams($params),
+            'lookbackDays'       => $params['lookback'],
+            'runBacktest'        => $runBacktest,
+            'backtestResult'     => $backtestResult,
+            'btLookback'         => $btLookback,
+            'btTolerance'        => $btTolerance,
+            'btFee'              => $btFee,
+            'btSlippage'         => $btSlippage,
+            'btMode'             => $btMode,
+            'btTpModel'          => $btTpModel,
+            'btTrendFilter'      => $btTrendFilter,
+            'btVolumeFilter'     => $btVolumeFilter,
+            'btTrailingSl'       => $btTrailingSl,
+            'btMinRr'            => $btMinRr,
+            'btMaxZone'          => $btMaxZone,
+            'runLearn'           => $runLearn,
+            'learnMode'          => $learnMode,
+            'learningResult'     => $learningResult,
+            'bestLearned'        => $bestLearned,
+            'autoAppliedLearned' => $autoAppliedLearned,
+            'recordedProfile'    => $recordedProfile,
+            'leaderboard'        => $leaderboard,
+            'byTolerance'        => $byTolerance,
+            'byTpModel'          => $byTpModel,
+            'crossTfSummary'     => $crossTfSummary,
         ]));
     }
 
@@ -163,7 +297,7 @@ final class DoubleBottomController extends Controller
         return compact('timeframe', 'lookback', 'tolerance', 'tolerancePercent', 'minSeparation', 'maxSeparation', 'necklineMinDepth', 'breakoutOnly', 'minConfidence', 'statusFilter', 'minRr', 'volOnly', 'sort');
     }
 
-    private function filterParams(array $p): array
+    private function filterParams(array $p, bool $useLearned = false): array
     {
         return [
             'timeframe' => $p['timeframe'], 'lookback' => $p['lookback'],
@@ -176,12 +310,14 @@ final class DoubleBottomController extends Controller
             'minRr' => $p['minRr'],
             'volOnly' => $p['volOnly'] ? 1 : 0,
             'sort' => $p['sort'],
+            'useLearned' => $useLearned ? 1 : 0,
         ];
     }
 
-    private function cachedScan(array $p): array
+    private function cachedScan(array $p, bool $useLearned = false, array $configOverrides = [], array $tpOverrides = []): array
     {
-        $args = [$p['timeframe'], $p['lookback'], $p['tolerance'], $p['minSeparation'], $p['maxSeparation'], $p['breakoutOnly'], $p['minConfidence'], $p['necklineMinDepth'], $p['statusFilter'], $p['minRr'], $p['volOnly']];
+        $learnedHash = $useLearned ? md5(json_encode([$configOverrides, $tpOverrides])) : '0';
+        $args = [$p['timeframe'], $p['lookback'], $p['tolerance'], $p['minSeparation'], $p['maxSeparation'], $p['breakoutOnly'], $p['minConfidence'], $p['necklineMinDepth'], $p['statusFilter'], $p['minRr'], $p['volOnly'], $learnedHash];
         $key = \app\services\ScannerCacheService::buildCacheKey('double_bottom', $args, (int) $p['timeframe']);
         $cached = Yii::$app->cache->get($key);
         if (is_array($cached)) { return [$cached, true]; }
@@ -198,7 +334,9 @@ final class DoubleBottomController extends Controller
                 $p['necklineMinDepth'],
                 $p['statusFilter'],
                 $p['minRr'],
-                $p['volOnly']
+                $p['volOnly'],
+                $configOverrides,
+                $tpOverrides
             );
         } catch (\InvalidArgumentException $e) {
             Yii::$app->session->setFlash('warning', $e->getMessage());

@@ -3,10 +3,12 @@
 /** @var yii\web\View $this */
 /** @var array $backtestResult */
 /** @var \app\models\Stock $stock */
+/** @var \app\models\DbLearningProfile|null $recordedProfile */
 
 use yii\bootstrap5\Html;
 use yii\helpers\Url;
 
+$recordedProfile = $recordedProfile ?? null;
 $res = $backtestResult;
 if (!$res['success']) {
     echo '<div class="alert alert-warning mb-4 shadow-sm">' . Html::encode($res['message']) . '</div>';
@@ -46,15 +48,23 @@ $trades = $res['recentTrades'] ?? [];
             <span class="badge bg-<?= $modeBadge ?> text-white px-2 py-1 shadow-xs">
                 <?= Html::encode($modeLabel) ?>
             </span>
+            <span class="badge bg-info-subtle text-dark border px-2 py-1">
+                TP: <?= Html::encode(\app\services\DoubleBottomBacktestService::getTpLabel((string) ($p['tpModel'] ?? 'measured'))) ?>
+            </span>
+            <span class="badge bg-light text-secondary border px-2 py-1">
+                Tol: ±<?= number_format((float) ($p['tolerancePercent'] ?? 2.5), 1) ?>%
+            </span>
             <span class="badge bg-light text-secondary border px-2 py-1">
                 Fee + Slip: <?= number_format($p['totalCostPct'], 2) ?>%
             </span>
             <span class="badge bg-light text-primary border px-2 py-1" title="Minimum Rasio Risk to Reward">
                 Min R:R &ge; <?= number_format($p['minRr'] ?? 1.20, 1) ?>
             </span>
-            <span class="badge bg-light text-success border px-2 py-1" title="Maksimal jarak breakout dari Neckline">
-                Golden Zone &le; <?= number_format($p['maxBreakoutZone'] ?? 3.5, 1) ?>%
-            </span>
+            <?php if (!empty($recordedProfile)): ?>
+                <span class="badge bg-warning-subtle text-dark border border-warning px-2 py-1" title="Hasil backtest otomatis tersimpan ke memori pembelajaran">
+                    🧠 Terlatih <?= (int) $recordedProfile->backtest_count ?>x (Kepastian <?= number_format((float) $recordedProfile->certainty_score, 0) ?>%)
+                </span>
+            <?php endif; ?>
             <a href="#backtest-form-box" class="btn btn-sm btn-outline-primary">
                 <?= \app\helpers\SvgHelper::icon('sliders') ?> Ganti Parameter
             </a>
@@ -132,23 +142,28 @@ $trades = $res['recentTrades'] ?? [];
                     <div class="card-body p-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <span class="badge bg-dark text-white px-2 py-1">KESELURUHAN (FULL DATA)</span>
-                            <small class="text-muted fw-bold"><?= $comb['total_signals'] ?> Total Trade</small>
+                            <small class="text-muted fw-bold">
+                                <?= (int) $comb['total_signals'] ?> Tuntas<?php if (!empty($comb['open_signals'])): ?> &bull; <span class="text-warning-emphasis"><?= (int) $comb['open_signals'] ?> Open</span><?php endif; ?>
+                            </small>
                         </div>
                         <div class="h3 mb-0 fw-bold text-dark">
                             <?= ($comb['total_net_return'] >= 0 ? '+' : '') . number_format($comb['total_net_return'], 2) ?>% <small class="fs-6 text-muted fw-normal">Kumulatif</small>
                         </div>
                         <div class="small mt-2 text-dark">
+                            <?php
+                            $rLabels = \app\services\DoubleBottomBacktestService::getTpRLabels((string) ($p['tpModel'] ?? 'measured'));
+                            ?>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Target TP1 (Neckline/1R):</span>
+                                <span>Hit Target TP1 (<?= Html::encode($rLabels['tp1']) ?>):</span>
                                 <strong class="text-success"><?= number_format($comb['tp1_hit_rate'], 1) ?>%</strong>
                             </div>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Target TP2 (Full Projection):</span>
+                                <span>Hit Target TP2 (<?= Html::encode($rLabels['tp2']) ?>):</span>
                                 <strong class="text-success"><?= number_format($comb['tp2_hit_rate'], 1) ?>%</strong>
                             </div>
                             <div class="d-flex justify-content-between">
-                                <span>Hit Stop Loss (Cut Loss):</span>
-                                <strong class="text-danger"><?= number_format($comb['sl_hit_rate'], 1) ?>%</strong>
+                                <span>Hit SL / Rata Hold:</span>
+                                <strong><span class="text-danger"><?= number_format($comb['sl_hit_rate'], 1) ?>%</span> &bull; <?= number_format((float) ($comb['avg_holding_bars'] ?? 0), 1) ?> bar</strong>
                             </div>
                         </div>
                     </div>

@@ -19,6 +19,8 @@
 /** @var array $stats */
 /** @var bool $fromCache */
 /** @var int $lookbackDays */
+/** @var bool|null $useLearned */
+/** @var array $learnedMap */
 
 use yii\bootstrap5\Html;
 use app\services\DoubleBottomService;
@@ -29,6 +31,8 @@ $lookbackDays = $lookbackDays ?? $lookback;
 $statusFilter = $statusFilter ?? 'all';
 $minRr = $minRr ?? 0.0;
 $volOnly = !empty($volOnly);
+$useLearned = !empty($useLearned);
+$learnedMap = $learnedMap ?? [];
 
 $breakoutCount = count(array_filter($results, fn($r) => !empty($r['breakout'])));
 $buyZoneCount = count(array_filter($results, fn($r) => ($r['trade_status'] ?? '') === 'buy_zone'));
@@ -282,10 +286,21 @@ $filterWith = fn(array $overrides) => \yii\helpers\Url::to(array_merge(['/double
                             <label class="form-label small fw-bold text-dark mb-1">Confidence Minimum</label>
                             <?= Html::input('number', 'minConfidence', $minConfidence, ['class' => 'form-control form-control-sm', 'min' => 0, 'max' => 100]) ?>
                         </div>
-                        <div class="col-12 mt-2">
+                        <div class="col-md-6 col-12 mt-2">
                             <div class="form-check mb-0">
                                 <?= Html::checkbox('volOnly', $volOnly, ['class' => 'form-check-input', 'id' => 'volOnlyCheck', 'value' => 1]) ?>
                                 <label class="form-check-label small fw-semibold" for="volOnlyCheck">Hanya dengan Konfirmasi Volume (RVOL ≥ 1.3x atau Dry-Up)</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-12 mt-2">
+                            <div class="form-check form-switch mb-0">
+                                <?= Html::checkbox('useLearned', $useLearned, [
+                                    'class' => 'form-check-input', 'id' => 'dbUseLearnedCheck', 'value' => 1, 'uncheck' => 0,
+                                    'onchange' => 'this.form.submit()',
+                                ]) ?>
+                                <label class="form-check-label small fw-bold text-primary" for="dbUseLearnedCheck">
+                                    ✨ Pakai Setup Optimal &amp; Learning TP Terpelajari (Per Saham &amp; TF)
+                                </label>
                             </div>
                         </div>
                     </div>
@@ -304,7 +319,7 @@ $filterWith = fn(array $overrides) => \yii\helpers\Url::to(array_merge(['/double
             <small class="text-muted">Menampilkan <?= count($results) ?> saham teranalisis</small>
         </div>
         <div class="small text-muted">
-            TF: <strong><?= DoubleBottomService::getTimeframeLabel($timeframe) ?></strong>
+            TF: <strong><?= DoubleBottomService::getTimeframeLabel($timeframe) ?></strong> &bull; Mode: <strong><?= $useLearned ? '✨ Setup Adaptif Terpelajari' : 'Standar Global' ?></strong>
         </div>
     </div>
     <div class="table-responsive">
@@ -385,6 +400,16 @@ $filterWith = fn(array $overrides) => \yii\helpers\Url::to(array_merge(['/double
                             <small class="text-muted">
                                 L1: <?= number_format($r['low1_price'], 2) ?> | L2: <?= number_format($r['low2_price'], 2) ?>
                             </small>
+                            <?php $learnedRow = $learnedMap[(int) ($r['stock_id'] ?? 0)] ?? null; ?>
+                            <?php if (!empty($r['used_learned_config'])): ?>
+                                <span class="badge bg-warning text-dark d-block mt-1" style="font-size: 0.62rem; width: fit-content;" title="Memakai Toleransi & Target TP optimal hasil learning">
+                                    ✨ Tol <?= number_format((float)($r['tolerance_pct'] ?? 2.5), 1) ?>% &bull; <?= Html::encode(ucfirst((string)($r['tp_model'] ?? 'measured'))) ?>
+                                </span>
+                            <?php elseif ($learnedRow !== null): ?>
+                                <span class="badge bg-light text-primary border d-block mt-1" style="font-size: 0.62rem; width: fit-content;" title="Setup terbaik hasil learning: Tol <?= number_format((float)$learnedRow['tolerance_pct'], 1) ?>%, TP <?= Html::encode((string)$learnedRow['tp_model']) ?>, Net <?= ($learnedRow['combined_net_return'] >= 0 ? '+' : '') . number_format((float)$learnedRow['combined_net_return'], 1) ?>%">
+                                    Best: Tol <?= number_format((float)$learnedRow['tolerance_pct'], 1) ?>% / <?= Html::encode(ucfirst((string)$learnedRow['tp_model'])) ?>
+                                </span>
+                            <?php endif; ?>
                         </td>
                         <td class="text-end">
                             <strong class="text-dark">$<?= number_format($r['neckline'], 2) ?></strong>
@@ -403,7 +428,12 @@ $filterWith = fn(array $overrides) => \yii\helpers\Url::to(array_merge(['/double
                             <?php endif; ?>
                         </td>
                         <td class="text-end">
-                            <div class="text-success fw-bold">TP1: $<?= number_format($r['tp1_price'] ?? $r['target_price'], 2) ?></div>
+                            <div class="text-success fw-bold">
+                                TP1: $<?= number_format($r['tp1_price'] ?? $r['target_price'], 2) ?>
+                                <?php if (!empty($r['tp_calibrated'])): ?>
+                                    <span class="badge bg-success-subtle text-success border py-0" style="font-size:0.6rem;">MFE</span>
+                                <?php endif; ?>
+                            </div>
                             <div class="small text-muted">TP2: $<?= number_format($r['tp2_price'] ?? $r['target_price'], 2) ?> (+<?= number_format($toTarget, 1) ?>%)</div>
                         </td>
                         <td class="text-end">

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace app\services;
 
 use app\models\Stock;
-use Yii;
 
 /**
  * DoubleBottomBacktestService (Optimized Institutional Edition)
@@ -15,11 +14,11 @@ use Yii;
  *
  * Fitur & Optimasi Utama:
  * - Opsi Entry Mode: 'breakout' (Breakout Neckline A+), 'all' (Breakout + Early), 'early' (Rejection B2).
+ * - Multi-Model Target Profit (TP Model Learning): Measured W (0.5x/1.0x), Tight, Balanced, ATR-Smart, Adaptive, Standard.
  * - Multi-Timeframe Trend Filter & Anti-Falling-Knife.
  * - Volume Confirmation: Dry-up di Lembah 2 dan Breakout Volume Surge.
- * - Anti-Overlapping / Trade Cooldown: Mencegah duplikasi posisi beruntun pada pergerakan yang sama.
- * - Dynamic Trade Management: Mengunci 50% profit di TP1 dan menggeser SL ke Breakeven (BEP).
- * - Realistis: Exit harga aktual pada Time Exit (bar 20) dan perhitungan bersih setelah fee & slippage.
+ * - Anti-Overlapping / Trade Cooldown & Dynamic Trailing BEP / SL Management.
+ * - Hitung kuantil MFE historis (P35, P60, P80) untuk kalibrasi live TP1/TP2/TP3.
  */
 final class DoubleBottomBacktestService
 {
@@ -32,11 +31,99 @@ final class DoubleBottomBacktestService
     public const MODE_ALL      = 'all';
     public const MODE_EARLY    = 'early';
 
+    public const TP_MODEL_MEASURED = 'measured';
+
     private DoubleBottomService $dbService;
 
     public function __construct(?DoubleBottomService $dbService = null)
     {
         $this->dbService = $dbService ?? new DoubleBottomService();
+    }
+
+    /**
+     * Daftar model Target Profit yang tersedia untuk Backtest & Auto-Learning Double Bottom.
+     *
+     * @return array<string, string>
+     */
+    public static function getTpModels(): array
+    {
+        return array_merge(
+            [self::TP_MODEL_MEASURED => 'Measured Move W (0.5x / 1.0x Tinggi W)'],
+            BacktestMetricsHelper::getTpModels()
+        );
+    }
+
+    /** @return string[] */
+    public static function getTpModelNames(): array
+    {
+        return array_keys(self::getTpModels());
+    }
+
+    public static function getTpLabel(string $tpModel): string
+    {
+        if ($tpModel === self::TP_MODEL_MEASURED) {
+            return 'Measured W (0.5x / 1.0x)';
+        }
+        return BacktestMetricsHelper::getTpLabel($tpModel);
+    }
+
+    /** @return array{tp1: string, tp2: string} */
+    public static function getTpRLabels(string $tpModel): array
+    {
+        if ($tpModel === self::TP_MODEL_MEASURED) {
+            return ['tp1' => '0.5x W', 'tp2' => '1.0x W'];
+        }
+        return BacktestMetricsHelper::getTpRLabels($tpModel);
+    }
+
+    /**
+     * Pre-compute raw pola Double Bottom per bar agar Auto-Learning dapat menguji puluhan
+     * kombinasi (entryMode × tpModel × volumeFilter × trailingSl) dengan super cepat tanpa duplikasi scan geometri.
+     *
+     * @return array<int, array<string, mixed>|false>
+     */
+    public function buildPatternCache(array $candles, array $dailyCandlesAll = [], array $options = []): array
+    {
+        $timeframe = (int) ($options['timeframe'] ?? DoubleBottomService::DEFAULT_TIMEFRAME);
+        $tolerance = (float) (($options['tolerancePercent'] ?? 2.5) / 100);
+        $minSeparation = (int) ($options['minSeparation'] ?? DoubleBottomService::DEFAULT_MIN_SEPARATION);
+        $maxSeparation = (int) ($options['maxSeparation'] ?? 35);
+        $necklineMinDepth = (float) ($options['necklineMinDepth'] ?? DoubleBottomService::NECKLINE_MIN_DEPTH);
+        $trendFilter = (bool) ($options['trendFilter'] ?? true);
+        $maxBreakoutZone = (float) ($options['maxBreakoutZone'] ?? 3.5);
+
+        $totalBars = count($candles);
+        $startBar = 25;
+        $cache = [];
+
+        for ($i = $startBar; $i < $totalBars; $i++) {
+            $sliceWindow = min(80, $i + 1);
+            $sliceCandles = array_slice($candles, $i - $sliceWindow + 1, $sliceWindow);
+
+            $dailySlice = $sliceCandles;
+            if ($timeframe !== self::TIMEFRAME_1D && !empty($dailyCandlesAll)) {
+                $barDatePrefix = substr((string) ($candles[$i]['date'] ?? ''), 0, 10);
+                $dailySlice = array_slice(
+                    array_values(array_filter($dailyCandlesAll, fn ($dc) => ($dc['date'] ?? '') <= $barDatePrefix)),
+                    -60
+                );
+            }
+
+            $pattern = $this->dbService->detectPatternFromCandles($sliceCandles, [
+                'timeframe'             => $timeframe,
+                'tolerance'             => $tolerance,
+                'minSeparation'         => $minSeparation,
+                'maxSeparation'         => $maxSeparation,
+                'necklineMinDepth'      => $necklineMinDepth,
+                'requirePriorDowntrend' => $trendFilter,
+                'maxBreakoutZone'       => $maxBreakoutZone,
+                'maxBreakoutAge'        => 2,
+            ], $dailySlice);
+
+            $cache[$i] = $pattern ?? false;
+        }
+
+        return $cache;
     }
 
     /**
@@ -54,9 +141,17 @@ final class DoubleBottomBacktestService
      *     slippagePct?: float,
      *     splitRatio?: float,
      *     entryMode?: string,
+     *     tpModel?: string,
      *     trendFilter?: bool,
      *     volumeFilter?: bool,
      *     trailingSl?: bool,
+     *     minRr?: float,
+     *     maxBreakoutZone?: float,
+     *     maxHoldBars?: int,
+     *     candles?: array,
+     *     approximated?: bool,
+     *     dailyCandles?: array,
+     *     precomputedPatterns?: array,
      * }
      * @return array<string, mixed>
      */
@@ -64,18 +159,25 @@ final class DoubleBottomBacktestService
     {
         $timeframe = (int) ($options['timeframe'] ?? DoubleBottomService::DEFAULT_TIMEFRAME);
         $lookbackCandles = (int) ($options['lookbackCandles'] ?? 300);
-        $tolerance = (float) (($options['tolerancePercent'] ?? 2.5) / 100);
+        $tolerancePct = round((float) ($options['tolerancePercent'] ?? 2.5), 1);
+        $tolerance = $tolerancePct / 100.0;
         $minSeparation = (int) ($options['minSeparation'] ?? DoubleBottomService::DEFAULT_MIN_SEPARATION);
         $maxSeparation = (int) ($options['maxSeparation'] ?? 35);
         $necklineMinDepth = (float) ($options['necklineMinDepth'] ?? DoubleBottomService::NECKLINE_MIN_DEPTH);
 
-        $feePct = (float) ($options['feePct'] ?? 0.30); // 0.30% buy + sell
-        $slippagePct = (float) ($options['slippagePct'] ?? 0.10); // 0.10% slippage
+        $feePct = (float) ($options['feePct'] ?? 0.30);
+        $slippagePct = (float) ($options['slippagePct'] ?? 0.10);
         $totalCostPct = $feePct + $slippagePct;
-        $splitRatio = (float) ($options['splitRatio'] ?? 0.70); // 70% In-Sample, 30% Out-of-Sample
+        $splitRatio = (float) ($options['splitRatio'] ?? 0.70);
 
-        // Mode & Filter Lanjutan
         $entryMode = (string) ($options['entryMode'] ?? self::MODE_BREAKOUT);
+        if (!in_array($entryMode, [self::MODE_BREAKOUT, self::MODE_ALL, self::MODE_EARLY], true)) {
+            $entryMode = self::MODE_BREAKOUT;
+        }
+        $tpModel = (string) ($options['tpModel'] ?? self::TP_MODEL_MEASURED);
+        if (!in_array($tpModel, self::getTpModelNames(), true)) {
+            $tpModel = self::TP_MODEL_MEASURED;
+        }
         $trendFilter = (bool) ($options['trendFilter'] ?? true);
         $volumeFilter = (bool) ($options['volumeFilter'] ?? true);
         $trailingSl = (bool) ($options['trailingSl'] ?? true);
@@ -83,8 +185,13 @@ final class DoubleBottomBacktestService
         $maxBreakoutZone = (float) ($options['maxBreakoutZone'] ?? 3.5);
         $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
 
-        // 1. Ambil Candle Berurutan Kronologis (ASC) melalui DoubleBottomService (termasuk session-aware intraday)
-        [$candles, $approx] = $this->dbService->getAnalysisCandles((int) $stock->id, $timeframe, $lookbackCandles);
+        // 1. Ambil Candle Berurutan Kronologis (ASC) — dukung preloaded candles saat Auto-Learning
+        if (!empty($options['candles']) && is_array($options['candles'])) {
+            $candles = $options['candles'];
+            $approx = (bool) ($options['approximated'] ?? false);
+        } else {
+            [$candles, $approx] = $this->dbService->getAnalysisCandles((int) $stock->id, $timeframe, $lookbackCandles);
+        }
         $totalBars = count($candles);
 
         if ($totalBars < 40) {
@@ -96,24 +203,27 @@ final class DoubleBottomBacktestService
         }
 
         // Ambil konteks daily penuh jika timeframe intraday agar MTF tetap bebas lookahead
-        $dailyCandlesAll = ($timeframe !== self::TIMEFRAME_1D)
-            ? $this->dbService->getAnalysisCandles((int) $stock->id, self::TIMEFRAME_1D, max(200, (int) ceil($lookbackCandles / 2) + 60))[0]
-            : [];
+        if (isset($options['dailyCandles']) && is_array($options['dailyCandles'])) {
+            $dailyCandlesAll = $options['dailyCandles'];
+        } else {
+            $dailyCandlesAll = ($timeframe !== self::TIMEFRAME_1D)
+                ? $this->dbService->getAnalysisCandles((int) $stock->id, self::TIMEFRAME_1D, max(200, (int) ceil($lookbackCandles / 2) + 60))[0]
+                : [];
+        }
+
+        $precomputed = is_array($options['precomputedPatterns'] ?? null) ? $options['precomputedPatterns'] : [];
 
         // 2. Scan sinyal historis bar demi bar (Strictly anti-lookahead)
         $allSignals = [];
         $splitIndex = (int) floor($totalBars * $splitRatio);
-        $startBar = 25; // Butuh minimal 25 bar untuk membentuk pivot L1, N, L2
-
+        $startBar = 25;
         $currentTradeActiveUntil = -1;
 
         for ($i = $startBar; $i < $totalBars; $i++) {
-            // Hindari eksekusi berulang jika transaksi sebelumnya masih aktif
             if ($i < $currentTradeActiveUntil) {
                 continue;
             }
 
-            // Ambil snapshot candle sampai bar $i (tidak melihat masa depan)
             $sliceWindow = min(80, $i + 1);
             $sliceCandles = array_slice($candles, $i - $sliceWindow + 1, $sliceWindow);
 
@@ -126,6 +236,9 @@ final class DoubleBottomBacktestService
                 );
             }
 
+            $hasCachedPattern = array_key_exists($i, $precomputed);
+            $cachedPat = $hasCachedPattern ? ($precomputed[$i] ?: null) : null;
+
             $pattern = $this->detectBarDoubleBottom(
                 $sliceCandles,
                 $tolerance,
@@ -133,22 +246,27 @@ final class DoubleBottomBacktestService
                 $maxSeparation,
                 $necklineMinDepth,
                 $entryMode,
+                $tpModel,
                 $trendFilter,
                 $volumeFilter,
                 $timeframe,
                 $minRr,
                 $maxBreakoutZone,
-                $dailySlice
+                $dailySlice,
+                $hasCachedPattern,
+                $cachedPat
             );
 
             if ($pattern === null) {
                 continue;
             }
 
-            // Evaluasi Forward Outcome (secara default menunggu hingga SL atau minimal TP1)
+            // Pilih mode trailing SL sesuai tpModel & parameter user
+            $slMode = ($tpModel === self::TP_MODEL_MEASURED || !$trailingSl) ? 'trailing_pattern' : 'bep';
+
             $evaluated = BacktestMetricsHelper::evaluateForwardOutcome($candles, $i, $pattern, $totalCostPct, [
                 'maxHoldBars'   => $maxHoldBars,
-                'slMode'        => 'trailing_pattern',
+                'slMode'        => $slMode,
                 'trailingSl'    => $trailingSl,
                 'necklinePrice' => (float) ($pattern['neckline_price'] ?? $pattern['entry_price']),
                 'patternHeight' => (float) ($pattern['pattern_height'] ?? 0.0),
@@ -156,7 +274,6 @@ final class DoubleBottomBacktestService
             $evaluated['split_type'] = ($i < $splitIndex) ? 'train' : 'test';
             $allSignals[] = $evaluated;
 
-            // Kunci cooling-off: Jangan membuka posisi baru hingga trade selesai atau minimal 5 bar
             $holdingBars = max(4, (int) ($evaluated['holding_bars'] ?? 4));
             $currentTradeActiveUntil = $i + $holdingBars;
             $i += max(2, min(6, $holdingBars - 1));
@@ -177,15 +294,18 @@ final class DoubleBottomBacktestService
                 'timeframe' => $timeframe,
                 'timeframeLabel' => DoubleBottomService::getTimeframeLabel($timeframe),
                 'lookbackCandles' => $lookbackCandles,
-                'tolerancePercent' => round($tolerance * 100, 1),
+                'tolerancePercent' => $tolerancePct,
                 'minSeparation' => $minSeparation,
                 'maxSeparation' => $maxSeparation,
                 'totalBarsLoaded' => $totalBars,
+                'approximated' => $approx,
+                'lastBarDate' => (string) ($candles[$totalBars - 1]['date'] ?? ''),
                 'splitRatio' => $splitRatio,
                 'feePct' => $feePct,
                 'slippagePct' => $slippagePct,
                 'totalCostPct' => $totalCostPct,
                 'entryMode' => $entryMode,
+                'tpModel' => $tpModel,
                 'trendFilter' => $trendFilter,
                 'volumeFilter' => $volumeFilter,
                 'trailingSl' => $trailingSl,
@@ -220,28 +340,35 @@ final class DoubleBottomBacktestService
         int $maxSep,
         float $necklineMinDepth,
         string $entryMode,
+        string $tpModel,
         bool $trendFilter,
         bool $volumeFilter,
         int $timeframe = DoubleBottomService::DEFAULT_TIMEFRAME,
         float $minRr = 1.20,
         float $maxBreakoutZone = 3.5,
-        array $dailySlice = []
+        array $dailySlice = [],
+        bool $hasCachedPattern = false,
+        ?array $cachedPattern = null
     ): ?array {
         $n = count($slice);
         if ($n < 20) {
             return null;
         }
 
-        $pattern = $this->dbService->detectPatternFromCandles($slice, [
-            'timeframe' => $timeframe,
-            'tolerance' => $tolerance,
-            'minSeparation' => $minSep,
-            'maxSeparation' => $maxSep,
-            'necklineMinDepth' => $necklineMinDepth,
-            'requirePriorDowntrend' => $trendFilter,
-            'maxBreakoutZone' => $maxBreakoutZone,
-            'maxBreakoutAge' => 2,
-        ], $dailySlice);
+        if ($hasCachedPattern) {
+            $pattern = $cachedPattern;
+        } else {
+            $pattern = $this->dbService->detectPatternFromCandles($slice, [
+                'timeframe'             => $timeframe,
+                'tolerance'             => $tolerance,
+                'minSeparation'         => $minSep,
+                'maxSeparation'         => $maxSep,
+                'necklineMinDepth'      => $necklineMinDepth,
+                'requirePriorDowntrend' => $trendFilter,
+                'maxBreakoutZone'       => $maxBreakoutZone,
+                'maxBreakoutAge'        => 2,
+            ], $dailySlice);
+        }
 
         if ($pattern === null) {
             return null;
@@ -263,8 +390,6 @@ final class DoubleBottomBacktestService
 
         $currentClose = (float) $slice[$n - 1]['close'];
         $currentOpen  = (float) $slice[$n - 1]['open'];
-        $currentLow   = (float) $slice[$n - 1]['low'];
-        $currentHigh  = (float) $slice[$n - 1]['high'];
 
         // 2. Anti-Falling-Knife untuk Early Setup
         $closes = array_column($slice, 'close');
@@ -289,10 +414,11 @@ final class DoubleBottomBacktestService
             }
         }
 
-        // 4. Level Entry, SL, dan Target TP1/TP2 Selaras dengan Live Scanner
+        // 4. Level Entry, SL, dan Target TP1/TP2 Berdasarkan TP Model
         $entryPrice = $currentClose;
         $neckPrice = (float) $pattern['neckline'];
         $patternHeight = (float) $pattern['pattern_height'];
+        $atr = (float) ($pattern['atr'] ?? ($entryPrice * 0.02));
 
         if ($isBreakout) {
             $stopLoss = (float) $pattern['stop_loss_tight'];
@@ -302,31 +428,33 @@ final class DoubleBottomBacktestService
             $stopLoss = (float) $pattern['stop_loss_swing'];
         }
 
-        // Batasi risiko maksimal (Max SL Cap) agar terkendali
         $maxAllowedSlPct = ($timeframe >= 24) ? ($isEarly ? 0.07 : 0.05) : ($isEarly ? 0.045 : 0.035);
         if ($entryPrice > 0 && (($entryPrice - $stopLoss) / $entryPrice) > $maxAllowedSlPct) {
             $stopLoss = round($entryPrice * (1 - $maxAllowedSlPct), 2);
         }
 
-        // Proteksi minimum risk 0.8% dari entry
         if (($entryPrice - $stopLoss) < ($entryPrice * 0.008)) {
             $stopLoss = round($entryPrice * 0.985, 2);
         }
 
-        if ($isEarly) {
-            // Setup Early masuk di B2: TP1 di Neckline, TP2 di 50% Measured Move
-            $tp1 = round($neckPrice, 2);
-            $tp2 = (float) $pattern['tp1_price'];
+        if ($tpModel === self::TP_MODEL_MEASURED) {
+            if ($isEarly) {
+                $tp1 = round($neckPrice, 2);
+                $tp2 = (float) $pattern['tp1_price'];
+            } else {
+                $tp1 = (float) $pattern['tp1_price'];
+                $tp2 = (float) $pattern['tp2_price'];
+            }
+            if ($tp1 <= $entryPrice) {
+                $tp1 = round($entryPrice + max($patternHeight * 0.50, $entryPrice * 0.02), 2);
+            }
+            if ($tp2 <= $tp1) {
+                $tp2 = round($tp1 + max($patternHeight * 0.50, $entryPrice * 0.02), 2);
+            }
         } else {
-            $tp1 = (float) $pattern['tp1_price'];
-            $tp2 = (float) $pattern['tp2_price'];
-        }
-
-        if ($tp1 <= $entryPrice) {
-            $tp1 = round($entryPrice + max($patternHeight * 0.50, $entryPrice * 0.02), 2);
-        }
-        if ($tp2 <= $tp1) {
-            $tp2 = round($tp1 + max($patternHeight * 0.50, $entryPrice * 0.02), 2);
+            $tpLevels = BacktestMetricsHelper::calculateTpLevels($entryPrice, $stopLoss, $atr, $tpModel);
+            $tp1 = $tpLevels['tp1'];
+            $tp2 = $tpLevels['tp2'];
         }
 
         $risk = max(0.01, $entryPrice - $stopLoss);

@@ -30,31 +30,58 @@ $lookbackDays = $lookbackDays ?? $lookback;
 $tolerancePercent = $tolerancePercent ?? round($tolerance * 100, 1);
 $chartId = 'db-chart';
 $runBacktest = $runBacktest ?? false;
-$btLookback = (int) Yii::$app->request->get('btLookback', 300);
-$btTolerance = (float) Yii::$app->request->get('btTolerance', round($tolerancePercent, 1));
-$btFee = (float) Yii::$app->request->get('btFee', 0.30);
-$btSlippage = (float) Yii::$app->request->get('btSlippage', 0.10);
+$btLookback = (int) ($btLookback ?? Yii::$app->request->get('btLookback', 300));
+$btTolerance = (float) ($btTolerance ?? Yii::$app->request->get('btTolerance', round($tolerancePercent, 1)));
+$btFee = (float) ($btFee ?? Yii::$app->request->get('btFee', 0.30));
+$btSlippage = (float) ($btSlippage ?? Yii::$app->request->get('btSlippage', 0.10));
 $btMode = (string) ($btMode ?? Yii::$app->request->get('btMode', 'breakout'));
+$btTpModel = (string) ($btTpModel ?? Yii::$app->request->get('btTpModel', 'measured'));
 $btTrendFilter = (bool) ($btTrendFilter ?? Yii::$app->request->get('btTrendFilter', 1));
+$btVolumeFilter = (bool) ($btVolumeFilter ?? Yii::$app->request->get('btVolumeFilter', 1));
 $btTrailingSl = (bool) ($btTrailingSl ?? Yii::$app->request->get('btTrailingSl', 1));
 $btMinRr = (float) ($btMinRr ?? Yii::$app->request->get('btMinRr', 1.20));
 $btMaxZone = (float) ($btMaxZone ?? Yii::$app->request->get('btMaxZone', 3.5));
+$learnMode = (string) ($learnMode ?? Yii::$app->request->get('learnMode', 'quick'));
+$bestLearned = $bestLearned ?? null;
+$autoAppliedLearned = $autoAppliedLearned ?? false;
+$recordedProfile = $recordedProfile ?? null;
+$leaderboard = $leaderboard ?? [];
+$byTolerance = $byTolerance ?? [];
+$byTpModel = $byTpModel ?? [];
+$crossTfSummary = $crossTfSummary ?? [];
 ?>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
     <div>
-        <h1 class="h3 mb-1">
-            <?= Html::encode($stock->symbol) ?> <small class="text-muted fs-6"><?= Html::encode($stock->name) ?></small>
+        <h1 class="h3 mb-1 fw-bold text-dark">
+            <?= Html::encode($stock->symbol) ?> <small class="text-muted fs-6 fw-normal"><?= Html::encode($stock->name) ?></small>
         </h1>
-        <span class="badge bg-secondary"><?= Html::encode($stock->sector ?? 'Stock') ?></span>
-        <span class="badge bg-light text-dark border"><?= Html::encode($stock->exchange ?? '-') ?></span>
+        <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
+            <span class="badge bg-secondary"><?= Html::encode($stock->sector ?? 'Stock') ?></span>
+            <span class="badge bg-light text-dark border"><?= Html::encode($stock->exchange ?? '-') ?></span>
+            <span class="badge bg-info text-dark">TF: <?= Html::encode($timeframes[$timeframe] ?? "{$timeframe}H") ?></span>
+            <?php if ($pattern !== null): ?>
+                <span class="badge bg-<?= !empty($pattern['breakout']) ? 'success' : 'primary' ?> px-2 py-1">
+                    <?= Html::encode($pattern['trade_action'] ?? 'DOUBLE BOTTOM') ?>
+                </span>
+            <?php endif; ?>
+        </div>
     </div>
-    <div class="d-flex align-items-center gap-2">
-        <a href="<?= Url::to(array_merge(['double-bottom/detail', 'symbol' => $stock->symbol, 'backtest' => 1], $filterParams)) ?>" class="btn <?= $runBacktest ? 'btn-primary' : 'btn-outline-primary' ?> d-inline-flex align-items-center gap-1 shadow-sm">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="btn-group shadow-sm" role="group" aria-label="Timeframe Switcher">
+            <?php foreach ([24 => '1D', 4 => '4H', 2 => '2H', 1 => '1H'] as $tfVal => $tfLabel): ?>
+                <?= Html::a(
+                    Html::encode($tfLabel),
+                    ['double-bottom/detail', 'symbol' => $stock->symbol, 'timeframe' => $tfVal],
+                    ['class' => 'btn btn-sm ' . ((int)$timeframe === $tfVal ? 'btn-primary active fw-bold' : 'btn-outline-secondary bg-white')]
+                ) ?>
+            <?php endforeach; ?>
+        </div>
+        <a href="<?= Url::to(array_merge(['double-bottom/detail', 'symbol' => $stock->symbol, 'backtest' => 1], $filterParams)) ?>" class="btn btn-sm <?= $runBacktest ? 'btn-success fw-bold' : 'btn-outline-primary' ?> d-inline-flex align-items-center gap-1 shadow-sm">
             <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?>
             <span><?= $runBacktest ? 'Mode Backtest Aktif' : 'Uji Backtest' ?></span>
         </a>
-        <?= Html::a(\app\helpers\SvgHelper::icon('arrow-left') . ' Kembali ke Scanner', array_merge(['double-bottom/index'], $filterParams), ['class' => 'btn btn-outline-secondary']) ?>
+        <?= Html::a(\app\helpers\SvgHelper::icon('arrow-left') . ' Kembali', array_merge(['double-bottom/index'], $filterParams), ['class' => 'btn btn-sm btn-outline-secondary']) ?>
         <?= \app\widgets\BlogQuickPostWidget::widget([
             'symbol' => $stock->symbol,
             'stockName' => $stock->name,
@@ -74,28 +101,31 @@ $btMaxZone = (float) ($btMaxZone ?? Yii::$app->request->get('btMaxZone', 3.5));
                 'trade_status' => $pattern['trade_status'] ?? null,
                 'rvol' => $pattern['rvol'] ?? null,
             ],
+            'buttonClass' => 'btn btn-outline-warning text-dark btn-sm shadow-sm fw-bold',
         ]) ?>
     </div>
 </div>
 
-<!-- Backtesting Results Section (Jika aktif) -->
-<?php if ($runBacktest && !empty($backtestResult)): ?>
-    <?= $this->render('_backtest_section', [
-        'backtestResult' => $backtestResult,
-        'stock' => $stock,
-    ]) ?>
-<?php endif; ?>
-
-<!-- Filter (mempertahankan state filter scanner & opsi backtest) -->
+<!-- Filter & Parameter Learning Bar -->
 <div class="card mb-4 shadow-sm border-0" id="backtest-form-box">
-    <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
-        <strong class="small text-secondary"><?= \app\helpers\SvgHelper::icon('sliders') ?> Parameter Deteksi Pola &amp; Pengujian</strong>
-        <?php if ($runBacktest): ?>
-            <span class="badge bg-primary">Backtesting Mode</span>
-        <?php endif; ?>
+    <div class="card-header bg-light py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <strong class="small text-secondary"><?= \app\helpers\SvgHelper::icon('sliders') ?> Parameter Deteksi Pola &amp; Pengujian Historis</strong>
+            <?php if ($autoAppliedLearned && $bestLearned !== null): ?>
+                <span class="badge bg-success-subtle text-success border border-success">
+                    ✨ Setup Optimal Terpelajari Diterapkan: Tol ±<?= number_format((float) $bestLearned->tolerance_pct, 1) ?>% &bull; <?= Html::encode(\app\services\DoubleBottomBacktestService::getTpLabel((string) $bestLearned->tp_model)) ?> &bull; Kepastian <?= number_format((float) $bestLearned->certainty_score, 0) ?>%
+                </span>
+                <?= Html::a(
+                    'Reset ke Default (Tol 2.5% • Measured W)',
+                    ['double-bottom/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'useDefault' => 1],
+                    ['class' => 'small text-decoration-none text-muted']
+                ) ?>
+            <?php endif; ?>
+        </div>
+        <span class="badge bg-light text-muted border">Saham: <?= Html::encode($stock->symbol) ?></span>
     </div>
     <div class="card-body">
-        <?= Html::beginForm(['double-bottom/detail'], 'get', ['class' => 'row g-3 align-items-end']) ?>
+        <?= Html::beginForm(['double-bottom/detail'], 'get', ['class' => 'row g-2 align-items-end']) ?>
             <?= Html::hiddenInput('symbol', $stock->symbol) ?>
             <div class="col-md-2 col-6">
                 <label class="form-label small fw-bold">Timeframe</label>
@@ -122,9 +152,9 @@ $btMaxZone = (float) ($btMaxZone ?? Yii::$app->request->get('btMaxZone', 3.5));
                 <?= Html::input('number', 'necklineMinDepth', round($necklineMinDepth * 100, 1), ['class' => 'form-control form-control-sm', 'min' => 0, 'max' => 50, 'step' => 0.1]) ?>
             </div>
 
-            <!-- Opsi Backtest Bar -->
+            <!-- Opsi Backtest & Learning -->
             <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold text-primary">Rentang Bar</label>
+                <label class="form-label small fw-bold text-primary">Histori Backtest</label>
                 <?= Html::dropDownList('btLookback', $btLookback, [
                     150 => '150 Bar',
                     300 => '300 Bar (Standar)',
@@ -136,9 +166,20 @@ $btMaxZone = (float) ($btMaxZone ?? Yii::$app->request->get('btMaxZone', 3.5));
                 <label class="form-label small fw-bold text-primary">Mode Eksekusi</label>
                 <?= Html::dropDownList('btMode', $btMode, [
                     'breakout' => '🚀 Breakout A+',
-                    'all' => '⚡ Semua Setup',
-                    'early' => '🎯 Rebound Lembah 2',
+                    'all'      => '⚡ Semua Setup',
+                    'early'    => '🎯 Rebound Lembah 2',
                 ], ['class' => 'form-select form-select-sm border-primary fw-semibold']) ?>
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label small fw-bold text-primary">Target Profit Model</label>
+                <?= Html::dropDownList('btTpModel', $btTpModel, \app\services\DoubleBottomBacktestService::getTpModels(), ['class' => 'form-select form-select-sm border-primary']) ?>
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label small fw-bold">Mode Auto-Learning</label>
+                <?= Html::dropDownList('learnMode', $learnMode, [
+                    'quick' => 'Cepat (Tol × Mode × 6 TP)',
+                    'deep'  => 'Mendalam (Multi-Horizon)',
+                ], ['class' => 'form-select form-select-sm border-warning']) ?>
             </div>
             <div class="col-md-2 col-6">
                 <label class="form-label small fw-bold text-primary">Fee + Slip (%)</label>
@@ -152,24 +193,77 @@ $btMaxZone = (float) ($btMaxZone ?? Yii::$app->request->get('btMaxZone', 3.5));
                 <label class="form-label small fw-bold text-primary" title="Minimum Rasio Risk to Reward">Min R:R</label>
                 <?= Html::input('number', 'btMinRr', $btMinRr, ['class' => 'form-control form-control-sm border-primary', 'step' => 0.1, 'min' => 0.5, 'max' => 5.0]) ?>
             </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold text-primary" title="Maksimal jarak harga beli di atas Neckline">Max Zone (%)</label>
+            <div class="col-md-1 col-6">
+                <label class="form-label small fw-bold text-primary" title="Maksimal jarak harga beli di atas Neckline">Zone %</label>
                 <?= Html::input('number', 'btMaxZone', $btMaxZone, ['class' => 'form-control form-control-sm border-primary', 'step' => 0.5, 'min' => 1.0, 'max' => 10.0]) ?>
             </div>
-            <div class="col-md-3 col-12 text-end d-flex justify-content-end align-items-center gap-2">
-                <button type="button" id="btn-live-sync" class="btn btn-sm btn-success fw-bold d-inline-flex align-items-center gap-1 shadow-sm" data-symbol="<?= Html::encode($stock->symbol) ?>" title="Tarik data harga & volume terbaru dari Yahoo Finance">
+
+            <div class="col-md-4 col-12 d-flex flex-wrap gap-3 pt-1">
+                <div class="form-check form-switch">
+                    <?= Html::checkbox('btTrendFilter', $btTrendFilter, [
+                        'class' => 'form-check-input', 'id' => 'btTrendFilterCheck', 'value' => '1', 'uncheck' => '0',
+                    ]) ?>
+                    <label class="form-check-label small fw-semibold" for="btTrendFilterCheck">Trend Guard</label>
+                </div>
+                <div class="form-check form-switch">
+                    <?= Html::checkbox('btVolumeFilter', $btVolumeFilter, [
+                        'class' => 'form-check-input', 'id' => 'btVolumeFilterCheck', 'value' => '1', 'uncheck' => '0',
+                    ]) ?>
+                    <label class="form-check-label small fw-semibold" for="btVolumeFilterCheck">Volume Guard</label>
+                </div>
+                <div class="form-check form-switch">
+                    <?= Html::checkbox('btTrailingSl', $btTrailingSl, [
+                        'class' => 'form-check-input', 'id' => 'btTrailingSlCheck', 'value' => '1', 'uncheck' => '0',
+                    ]) ?>
+                    <label class="form-check-label small fw-semibold" for="btTrailingSlCheck">Trailing BEP</label>
+                </div>
+            </div>
+
+            <div class="col-md-8 col-12 d-flex flex-wrap justify-content-end gap-2">
+                <button type="button" id="btn-live-sync" class="btn btn-sm btn-outline-success fw-bold d-inline-flex align-items-center gap-1 shadow-sm" data-symbol="<?= Html::encode($stock->symbol) ?>" title="Tarik data harga & volume terbaru dari Yahoo Finance">
                     <span id="btn-live-sync-icon"><?= \app\helpers\SvgHelper::icon('arrow-repeat') ?></span>
                     <span id="btn-live-sync-text">Get Live Data</span>
                 </button>
-                <?= Html::submitButton(\app\helpers\SvgHelper::icon('arrow-repeat') . ' Update Analisis', ['class' => 'btn btn-sm btn-outline-secondary px-2']) ?>
-                <button type="submit" name="backtest" value="1" class="btn btn-sm btn-primary fw-bold px-2 d-inline-flex align-items-center gap-1 shadow-sm">
-                    <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?>
-                    <span>Backtest</span>
-                </button>
+                <?= Html::submitButton(\app\helpers\SvgHelper::icon('arrow-repeat') . ' Analisis', ['class' => 'btn btn-sm btn-primary shadow-sm px-3']) ?>
+                <?= Html::submitButton(\app\helpers\SvgHelper::icon('graph-up-arrow') . ' Jalankan Backtest', [
+                    'name' => 'backtest',
+                    'value' => '1',
+                    'class' => 'btn btn-sm btn-success fw-bold px-3 shadow-sm',
+                ]) ?>
+                <?= Html::submitButton(\app\helpers\SvgHelper::icon('cpu') . ' Auto Learning Setup Terbaik', [
+                    'name' => 'learn',
+                    'value' => '1',
+                    'class' => 'btn btn-sm btn-warning text-dark fw-bold shadow-sm',
+                    'title' => 'Cari otomatis kombinasi Toleransi, Entry Mode, TP Model, dan Filter paling menguntungkan untuk saham & timeframe ini',
+                ]) ?>
             </div>
         <?= Html::endForm() ?>
     </div>
 </div>
+
+<!-- Panel Double Bottom Adaptive Learning & Leaderboard -->
+<?= $this->render('_learning_section', [
+    'stock'              => $stock,
+    'timeframe'          => $timeframe,
+    'timeframes'         => $timeframes,
+    'bestLearned'        => $bestLearned,
+    'leaderboard'        => $leaderboard,
+    'byTolerance'        => $byTolerance,
+    'byTpModel'          => $byTpModel,
+    'crossTfSummary'     => $crossTfSummary,
+    'btLookback'         => $btLookback,
+    'autoAppliedLearned' => $autoAppliedLearned,
+    'tolerancePercent'   => $tolerancePercent,
+]) ?>
+
+<!-- Backtesting Results Section (Jika aktif) -->
+<?php if ($runBacktest && !empty($backtestResult)): ?>
+    <?= $this->render('_backtest_section', [
+        'backtestResult'  => $backtestResult,
+        'stock'           => $stock,
+        'recordedProfile' => $recordedProfile,
+    ]) ?>
+<?php endif; ?>
 
 <?php if ($pattern === null): ?>
     <div class="alert alert-info shadow-sm">

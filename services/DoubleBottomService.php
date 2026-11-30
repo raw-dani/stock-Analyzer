@@ -73,7 +73,9 @@ final class DoubleBottomService
         ?float $necklineMinDepth = null,
         ?string $statusFilter = null,
         ?float $minRr = null,
-        bool $volOnly = false
+        bool $volOnly = false,
+        array $configOverrides = [],
+        array $tpOverrides = []
     ): array {
         @ini_set('max_execution_time', '300');
         @set_time_limit(300);
@@ -87,7 +89,25 @@ final class DoubleBottomService
         $stocks = Stock::find()->where(['active' => true])->all();
 
         foreach ($stocks as $stock) {
-            $pattern = $this->detectPattern($stock->id, $timeframe, $lookback, $tolerance, $minSeparation, $maxSeparation, $necklineMinDepth);
+            $cfgOv = $configOverrides[(int) $stock->id] ?? [];
+            $stockTol = isset($cfgOv['tolerance']) ? (float) $cfgOv['tolerance'] : $tolerance;
+            $stockTol = max(self::MIN_TOLERANCE, min(self::MAX_TOLERANCE, $stockTol));
+
+            $tpConf = $tpOverrides[(int) $stock->id] ?? [];
+            $stockTpModel = $tpConf['tp_model'] ?? null;
+            $stockTpMeta = is_array($tpConf['tp_meta'] ?? null) ? $tpConf['tp_meta'] : [];
+
+            $pattern = $this->detectPattern(
+                $stock->id,
+                $timeframe,
+                $lookback,
+                $stockTol,
+                $minSeparation,
+                $maxSeparation,
+                $necklineMinDepth,
+                $stockTpModel,
+                $stockTpMeta
+            );
             if ($pattern === null) {
                 continue;
             }
@@ -136,6 +156,7 @@ final class DoubleBottomService
             $pattern['symbol'] = $stock->symbol;
             $pattern['stock_name'] = $stock->name;
             $pattern['sector'] = $stock->sector;
+            $pattern['used_learned_config'] = isset($configOverrides[(int) $stock->id]);
             $results[] = $pattern;
         }
 
@@ -154,7 +175,9 @@ final class DoubleBottomService
         ?float $tolerance = null,
         int $minSeparation = self::DEFAULT_MIN_SEPARATION,
         ?int $maxSeparation = null,
-        ?float $necklineMinDepth = null
+        ?float $necklineMinDepth = null,
+        ?string $tpModel = null,
+        array $tpMeta = []
     ): ?array {
         $lookback ??= self::DEFAULT_LOOKBACK;
         $tolerance ??= self::DEFAULT_TOLERANCE;
@@ -170,7 +193,13 @@ final class DoubleBottomService
         // Ambil daily candles konteks untuk Multi-Timeframe (MTF) jika timeframe intraday
         $dailyCandles = ($timeframe !== self::TIMEFRAME_1D) ? $this->dailyCandles($stockId, 60) : $candles;
 
-        $result = $this->findDoubleBottom($candles, $tolerance, $minSeparation, $maxSeparation, $necklineMinDepth, $dailyCandles, $timeframe);
+        $evalOptions = [];
+        if ($tpModel !== null || !empty($tpMeta)) {
+            $evalOptions['tpModel'] = $tpModel;
+            $evalOptions['tpMeta'] = $tpMeta;
+        }
+
+        $result = $this->findDoubleBottom($candles, $tolerance, $minSeparation, $maxSeparation, $necklineMinDepth, $dailyCandles, $timeframe, $evalOptions);
         if ($result === null) {
             return null;
         }
@@ -580,6 +609,84 @@ final class DoubleBottomService
                 }
             }
         }
+
+        if ($best === null) {
+            return null;
+        }
+
+        // Kalibrasi Live TP1/TP2/TP3 berdasarkan TP Model terpelajari & Empiris MFE Backtest (bila tersedia)
+        $usedTpModel = $evalOptions['tpModel'] ?? null;
+        $tpMeta = is_array($evalOptions['tpMeta'] ?? null) ? $evalOptions['tpMeta'] : [];
+        $best['tolerance_pct'] = round($tolerance * 100, 1);
+        $best['tp_model'] = $usedTpModel ?: 'measured';
+        $best['tp_calibrated'] = false;
+        $best['tp_source'] = 'Measured Move W (0.5x / 1.0x Tinggi Pola)';
+
+        if ($usedTpModel !== null || !empty($tpMeta)) {
+            $curClose = (float) $best['current_price'];
+            $st = (string) ($best['trade_status'] ?? 'forming');
+            $effSl = ($st === 'buy_zone')
+                ? (float) $best['stop_loss_tight']
+                : ($st === 'retest' ? (float) $best['stop_loss_retest'] : (float) $best['stop_loss_swing']);
+            if ($curClose > 0 && ($curClose - $effSl) < ($curClose * 0.008)) {
+                $effSl = round($curClose * 0.985, 2);
+            }
+            $atrVal = (float) ($best['atr'] ?? ($curClose * 0.02));
+            $modelToUse = $usedTpModel ?: 'measured';
+
+            if (in_array($modelToUse, BacktestMetricsHelper::getTpModelNames(), true)) {
+                $cal = BacktestMetricsHelper::calibrateLiveTpLevels($curClose, $effSl, $atrVal, $modelToUse, $tpMeta);
+                $best['tp1_price'] = $cal['tp1'];
+                $best['tp2_price'] = $cal['tp2'];
+                $best['tp3_price'] = $cal['tp3'];
+                $best['target_price'] = $cal['tp2'];
+                $best['tp_calibrated'] = $cal['tp_calibrated'];
+                $best['tp_source'] = $cal['tp_source'];
+            } elseif (!empty($tpMeta['mfe_p35']) && !empty($tpMeta['mfe_p60']) && $curClose > 0) {
+                $certainty = (float) ($tpMeta['certainty_score'] ?? 0.0);
+                $weight = $certainty > 0 ? min(0.65, max(0.25, ($certainty / 100.0) * 0.70)) : 0.45;
+                $riskRef = max(0.01, $curClose - $effSl);
+                $empTp1 = $curClose * (1.0 + ((float) $tpMeta['mfe_p35'] / 100.0));
+                $empTp2 = $curClose * (1.0 + ((float) $tpMeta['mfe_p60'] / 100.0));
+                $empTp3 = $curClose * (1.0 + ((((float) ($tpMeta['mfe_p80'] ?? 0)) ?: ((float) $tpMeta['mfe_p60'] * 1.35)) / 100.0));
+
+                $tp1Cal = round(max($curClose + ($riskRef * 0.65), ((1.0 - $weight) * (float) $best['tp1_price']) + ($weight * $empTp1)), 2);
+                $tp2Cal = round(max($tp1Cal + ($riskRef * 0.45), $tp1Cal * 1.01, ((1.0 - $weight) * (float) $best['tp2_price']) + ($weight * $empTp2)), 2);
+                $tp3Cal = round(max($tp2Cal + ($riskRef * 0.55), $tp2Cal * 1.012, ((1.0 - $weight) * (float) $best['tp3_price']) + ($weight * $empTp3)), 2);
+
+                $best['tp1_price'] = $tp1Cal;
+                $best['tp2_price'] = $tp2Cal;
+                $best['tp3_price'] = $tp3Cal;
+                $best['target_price'] = $tp2Cal;
+                $best['tp_calibrated'] = true;
+                $best['tp_source'] = 'Measured W + Empiris MFE Backtest';
+            }
+
+            // Sinkronkan ulang R:R terhadap level TP terkalibrasi
+            $minRiskAmt = max($atrVal * 0.35, (float) $best['neckline'] * 0.008);
+            $riskT = max($curClose > (float) $best['stop_loss_tight'] ? ($curClose - (float) $best['stop_loss_tight']) : $minRiskAmt, $minRiskAmt);
+            $riskS = max($curClose - (float) $best['stop_loss_swing'], $minRiskAmt);
+            $best['rr_tight'] = min(round(max(0.0, (float) $best['tp2_price'] - $curClose) / $riskT, 2), 25.0);
+            $best['rr_swing'] = min(round(max(0.0, (float) $best['tp2_price'] - $curClose) / $riskS, 2), 25.0);
+            $best['best_rr'] = ($curClose < (float) $best['neckline']) ? $best['rr_swing'] : $best['rr_tight'];
+            if (!empty($best['breakout'])) {
+                $best['risk_reward'] = $best['best_rr'];
+            }
+            if (isset($best['entries']['breakout'])) {
+                $best['entries']['breakout']['tp'] = $best['tp2_price'];
+                $best['entries']['breakout']['rr'] = $best['rr_tight'];
+            }
+            if (isset($best['entries']['retest'])) {
+                $best['entries']['retest']['tp'] = $best['tp2_price'];
+                $retRisk = max((float) $best['neckline'] - (float) $best['stop_loss_retest'], 0.01);
+                $best['entries']['retest']['rr'] = round(((float) $best['tp2_price'] - (float) $best['neckline']) / $retRisk, 2);
+            }
+        }
+
+        $curCloseSafe = max(0.01, (float) $best['current_price']);
+        $best['tp1_pct'] = round((((float) $best['tp1_price'] - $curCloseSafe) / $curCloseSafe) * 100, 2);
+        $best['tp2_pct'] = round((((float) $best['tp2_price'] - $curCloseSafe) / $curCloseSafe) * 100, 2);
+        $best['tp3_pct'] = round((((float) $best['tp3_price'] - $curCloseSafe) / $curCloseSafe) * 100, 2);
 
         return $best;
     }

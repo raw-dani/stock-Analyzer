@@ -71,11 +71,11 @@ $lossSwingPct = $currentPrice > 0 ? abs(($currentPrice - $stopLossSwing) / $curr
         </div>
         <div class="d-flex align-items-center gap-3">
             <div class="text-center bg-white bg-opacity-25 px-3 py-1 rounded">
-                <span class="fs-5 fw-bold"><?= $pattern['trade_score'] ?? $pattern['confidence'] ?></span>
+                <span class="fs-5 fw-bold"><?= $pattern['trade_score'] ?? ($pattern['confidence'] ?? 0) ?></span>
                 <div class="small" style="font-size: 0.7rem;">Trade Score</div>
             </div>
             <div class="text-center bg-white bg-opacity-25 px-3 py-1 rounded">
-                <span class="fs-5 fw-bold"><?= $pattern['pattern_score'] ?? $pattern['confidence'] ?></span>
+                <span class="fs-5 fw-bold"><?= $pattern['pattern_score'] ?? ($pattern['confidence'] ?? 0) ?></span>
                 <div class="small" style="font-size: 0.7rem;">Pattern Score</div>
             </div>
         </div>
@@ -164,10 +164,14 @@ $lossSwingPct = $currentPrice > 0 ? abs(($currentPrice - $stopLossSwing) / $curr
                                 </span>
                             </td>
                         </tr>
+                        <?php
+                        $tpCalibrated = !empty($pattern['tp_calibrated']);
+                        $tpSourceLabel = $pattern['tp_source'] ?? null;
+                        ?>
                         <tr class="table-success">
                             <td class="ps-3">
-                                <strong class="text-success">Target 1 (TP1 - Konservatif 50%)</strong><br>
-                                <small class="text-muted">Titik kunci amankan 50% profit &amp; BEP</small>
+                                <strong class="text-success">Target 1 (<?= $tpCalibrated ? 'TP1 Kalibrasi P35' : 'TP1 Konservatif 50%' ?>)</strong><br>
+                                <small class="text-muted"><?= !empty($tpSourceLabel) ? Html::encode($tpSourceLabel) : 'Titik kunci amankan 50% profit & BEP' ?></small>
                             </td>
                             <td class="text-end pe-3">
                                 <strong class="text-success fs-6">$<?= number_format($tp1, 2) ?></strong>
@@ -176,8 +180,8 @@ $lossSwingPct = $currentPrice > 0 ? abs(($currentPrice - $stopLossSwing) / $curr
                         </tr>
                         <tr class="table-success">
                             <td class="ps-3">
-                                <strong class="text-success">Target 2 (TP2 - Standar 100%)</strong><br>
-                                <small class="text-muted">Full Measured Move (Neckline + Tinggi W)</small>
+                                <strong class="text-success">Target 2 (<?= $tpCalibrated ? 'TP2 Kalibrasi P60' : 'TP2 Standar 100%' ?>)</strong><br>
+                                <small class="text-muted"><?= $tpCalibrated ? 'Kalibrasi Learning + MFE Historis' : 'Full Measured Move (Neckline + Tinggi W)' ?></small>
                             </td>
                             <td class="text-end pe-3">
                                 <strong class="text-success fs-6">$<?= number_format($tp2, 2) ?></strong>
@@ -186,8 +190,8 @@ $lossSwingPct = $currentPrice > 0 ? abs(($currentPrice - $stopLossSwing) / $curr
                         </tr>
                         <tr>
                             <td class="ps-3">
-                                <strong>Target 3 (TP3 - Runner 161.8%)</strong><br>
-                                <small class="text-muted">Fibonacci Extension untuk tren kuat</small>
+                                <strong>Target 3 (<?= $tpCalibrated ? 'TP3 Kalibrasi P80' : 'TP3 Runner 161.8%' ?>)</strong><br>
+                                <small class="text-muted"><?= $tpCalibrated ? 'Extended Runner Berbasis MFE P80' : 'Fibonacci Extension untuk tren kuat' ?></small>
                             </td>
                             <td class="text-end pe-3">
                                 <strong class="fs-6">$<?= number_format($tp3, 2) ?></strong>
@@ -303,20 +307,37 @@ $lossSwingPct = $currentPrice > 0 ? abs(($currentPrice - $stopLossSwing) / $curr
             </div>
         </div>
 
-        <!-- Kalkulator Manajemen Risiko & Ukuran Posisi (Position Sizing) -->
+        <!-- Kalkulator Manajemen Risiko & Ukuran Posisi (Multi-Target TP1/TP2/TP3) -->
         <div class="card shadow-sm border-0">
-            <div class="card-header bg-white py-3 border-bottom">
-                <h5 class="mb-0 fw-bold"><?= \app\helpers\SvgHelper::icon('calculator', ['class' => 'text-primary']) ?> Kalkulator Ukuran Posisi &amp; Risiko</h5>
+            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-bold"><?= \app\helpers\SvgHelper::icon('calculator', ['class' => 'text-primary']) ?> Kalkulator Ukuran Posisi &amp; Multi-Target TP</h5>
+                <span class="badge bg-light text-muted border">TP1 / TP2 / TP3</span>
             </div>
             <div class="card-body">
                 <div class="row g-2 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold">Total Modal Portofolio ($)</label>
+                    <div class="col-md-4 col-6">
+                        <label class="form-label small fw-bold">Total Modal ($)</label>
                         <input type="number" id="calc-capital" class="form-control form-control-sm" value="<?= $accountCapitalDefault ?>" min="100" step="500">
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold">Maks. Risiko Per Trade (%)</label>
+                    <div class="col-md-4 col-6">
+                        <label class="form-label small fw-bold">Risiko / Trade (%)</label>
                         <input type="number" id="calc-risk-pct" class="form-control form-control-sm" value="1.0" min="0.1" max="5.0" step="0.1">
+                    </div>
+                    <div class="col-md-4 col-12">
+                        <label class="form-label small fw-bold">Target Profit (TP)</label>
+                        <select id="calc-tp-select" class="form-select form-select-sm">
+                            <option value="<?= $tp1 ?>">TP1: $<?= number_format($tp1, 2) ?> (+<?= number_format($profitTp1Pct, 1) ?>%)</option>
+                            <option value="<?= $tp2 ?>" selected>TP2: $<?= number_format($tp2, 2) ?> (+<?= number_format($profitTp2Pct, 1) ?>%)</option>
+                            <option value="<?= $tp3 ?>">TP3: $<?= number_format($tp3, 2) ?> (+<?= number_format($currentPrice > 0 ? (($tp3 - $currentPrice) / $currentPrice * 100) : 0, 1) ?>%)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 col-6">
+                        <label class="form-label small fw-bold">Harga Entry ($)</label>
+                        <input type="number" id="calc-entry" class="form-control form-control-sm" value="<?= $currentPrice ?>" step="0.01">
+                    </div>
+                    <div class="col-md-6 col-6">
+                        <label class="form-label small fw-bold">Stop Loss ($)</label>
+                        <input type="number" id="calc-sl" class="form-control form-control-sm" value="<?= $effectiveSl ?>" step="0.01">
                     </div>
                 </div>
 
@@ -328,14 +349,14 @@ $lossSwingPct = $currentPrice > 0 ? abs(($currentPrice - $stopLossSwing) / $curr
                         </div>
                         <div class="col-6 col-md-3">
                             <small class="text-muted d-block">Jml Lembar Saham</small>
-                            <strong class="text-primary fs-6" id="res-shares">0 lembar</strong>
+                            <strong class="text-primary fs-6" id="res-shares">0 shs</strong>
                         </div>
                         <div class="col-6 col-md-3">
-                            <small class="text-muted d-block">Total Alokasi Modal</small>
+                            <small class="text-muted d-block">Total Alokasi</small>
                             <strong class="text-dark fs-6" id="res-alloc">$0</strong>
                         </div>
                         <div class="col-6 col-md-3">
-                            <small class="text-muted d-block">Potensi Profit (TP2)</small>
+                            <small class="text-muted d-block">Potensi Profit (<span id="res-rr-lbl">R:R</span>)</small>
                             <strong class="text-success fs-6" id="res-profit">$0</strong>
                         </div>
                     </div>
@@ -350,13 +371,13 @@ $lossSwingPct = $currentPrice > 0 ? abs(($currentPrice - $stopLossSwing) / $curr
     function recalc() {
         var cap = parseFloat(document.getElementById('calc-capital').value) || 0;
         var rPct = parseFloat(document.getElementById('calc-risk-pct').value) || 0;
-        var currPrice = <?= json_encode($currentPrice) ?>;
-        var sl = <?= json_encode($effectiveSl) ?>;
-        var tp = <?= json_encode($tp2) ?>;
+        var currPrice = parseFloat(document.getElementById('calc-entry').value) || 0;
+        var sl = parseFloat(document.getElementById('calc-sl').value) || 0;
+        var tp = parseFloat(document.getElementById('calc-tp-select').value) || 0;
 
         var maxRiskDollar = cap * (rPct / 100);
         var riskPerShare = Math.max(currPrice - sl, currPrice * 0.01);
-        var shares = Math.floor(maxRiskDollar / riskPerShare);
+        var shares = riskPerShare > 0 ? Math.floor(maxRiskDollar / riskPerShare) : 0;
         if (shares < 0) shares = 0;
 
         // Batasi alokasi modal maksimal 30% per transaksi untuk diversifikasi sehat
@@ -367,19 +388,23 @@ $lossSwingPct = $currentPrice > 0 ? abs(($currentPrice - $stopLossSwing) / $curr
 
         var totalAlloc = shares * currPrice;
         var potentialProfit = shares * Math.max(tp - currPrice, 0);
+        var rr = (currPrice - sl > 0 && tp > currPrice) ? ((tp - currPrice) / (currPrice - sl)) : 0;
 
         document.getElementById('res-risk-amt').innerText = '$' + maxRiskDollar.toFixed(0);
         document.getElementById('res-shares').innerText = shares.toLocaleString() + ' shs';
         document.getElementById('res-alloc').innerText = '$' + totalAlloc.toLocaleString(undefined, {maximumFractionDigits: 0});
         document.getElementById('res-profit').innerText = '+$' + potentialProfit.toLocaleString(undefined, {maximumFractionDigits: 0});
+        var rrLbl = document.getElementById('res-rr-lbl');
+        if (rrLbl) rrLbl.innerText = '1:' + rr.toFixed(1);
     }
 
-    var capEl = document.getElementById('calc-capital');
-    var riskEl = document.getElementById('calc-risk-pct');
-    if (capEl && riskEl) {
-        capEl.addEventListener('input', recalc);
-        riskEl.addEventListener('input', recalc);
-        recalc();
-    }
+    ['calc-capital', 'calc-risk-pct', 'calc-tp-select', 'calc-entry', 'calc-sl'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', recalc);
+            el.addEventListener('change', recalc);
+        }
+    });
+    recalc();
 })();
 </script>
