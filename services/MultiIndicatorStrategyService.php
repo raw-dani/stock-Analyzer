@@ -33,6 +33,14 @@ final class MultiIndicatorStrategyService
     public const ACTION_SELL       = 'SELL';
 
     /**
+     * Normalisasi kode timeframe (termasuk fallback 0 -> TIMEFRAME_1D).
+     */
+    public static function normalizeTimeframe(int $timeframe): int
+    {
+        return $timeframe === 0 ? self::TIMEFRAME_1D : $timeframe;
+    }
+
+    /**
      * Timeframe yang didukung untuk scanner.
      */
     public static function getTimeframes(): array
@@ -73,13 +81,15 @@ final class MultiIndicatorStrategyService
     {
         @ini_set('max_execution_time', '300');
         @set_time_limit(300);
-        $timeframe = (int) ($options['timeframe'] ?? self::TIMEFRAME_1D);
+        $timeframe = self::normalizeTimeframe((int) ($options['timeframe'] ?? self::TIMEFRAME_1D));
         $preset = (string) ($options['strategy'] ?? 'all');
         $minScore = (int) ($options['minScore'] ?? 0);
         $minRr = (float) ($options['minRr'] ?? 0.0);
         $exchange = (string) ($options['exchange'] ?? '');
         $sector = (string) ($options['sector'] ?? '');
         $symbolSearch = strtoupper((string) ($options['symbol'] ?? ''));
+        $configOverrides = (array) ($options['configOverrides'] ?? []);
+        $tpOverrides = (array) ($options['tpOverrides'] ?? []);
 
         $stockQuery = Stock::find()->where(['active' => true]);
         if ($exchange !== '') {
@@ -96,16 +106,27 @@ final class MultiIndicatorStrategyService
         $results = [];
 
         foreach ($stocks as $stock) {
-            $analysis = $this->analyzeStock((int) $stock->id, [
+            $stockId = (int) $stock->id;
+            $cfgOvr = $configOverrides[$stockId] ?? null;
+            $tpOvr = $tpOverrides[$stockId] ?? null;
+
+            $analysis = $this->analyzeStock($stockId, [
                 'timeframe' => $timeframe,
+                'tpModel' => $tpOvr['tp_model'] ?? null,
+                'tpMeta' => $tpOvr['tp_meta'] ?? [],
+                'learnedConfig' => $cfgOvr,
+                'usedLearnedConfig' => ($cfgOvr !== null || $tpOvr !== null),
             ]);
 
             if ($analysis === null) {
                 continue;
             }
 
-            // Filter skor minimal
-            if ($minScore > 0 && ($analysis['confluence_score'] ?? 0) < $minScore) {
+            // Filter skor minimal (gunakan override terpelajari bila user tidak memaksa minScore global)
+            $effectiveMinScore = $minScore > 0
+                ? $minScore
+                : 0;
+            if ($effectiveMinScore > 0 && ($analysis['confluence_score'] ?? 0) < $effectiveMinScore) {
                 continue;
             }
 
@@ -126,13 +147,113 @@ final class MultiIndicatorStrategyService
     }
 
     /**
+     * Ambil array candle terurut kronologis untuk analisis atau backtest.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getAnalysisCandles(int $stockId, int $timeframe = self::TIMEFRAME_1D, int $lookback = 120): array
+    {
+        return $this->loadCandles($stockId, self::normalizeTimeframe($timeframe), $lookback);
+    }
+
+    /**
+     * Precompute seluruh seri indikator kasual (tanpa lookahead) untuk akselerasi backtesting bar-by-bar.
+     *
+     * @param array<int, array<string, mixed>> $entryCandles
+     * @param array<int, array<string, mixed>> $dailyCandles
+     * @return array<string, mixed>
+     */
+    public function precomputeSeries(array $entryCandles, array $dailyCandles = []): array
+    {
+        $closes = array_map(fn($c) => (float) $c['close'], $entryCandles);
+        $highs = array_map(fn($c) => (float) $c['high'], $entryCandles);
+        $lows = array_map(fn($c) => (float) $c['low'], $entryCandles);
+        $opens = array_map(fn($c) => (float) $c['open'], $entryCandles);
+        $volumes = array_map(fn($c) => (int) $c['volume'], $entryCandles);
+        $dates = array_column($entryCandles, 'date');
+        $macdData = $this->calculateMacd($closes, 12, 26, 9);
+
+        $dailyCloses = array_map(fn($c) => (float) $c['close'], $dailyCandles);
+        $dailySma50 = !empty($dailyCloses) ? $this->sma($dailyCloses, 50) : [];
+        $dailyDates = array_map(fn($c) => substr((string) ($c['date'] ?? ''), 0, 10), $dailyCandles);
+
+        return [
+            'closes' => $closes,
+            'highs' => $highs,
+            'lows' => $lows,
+            'opens' => $opens,
+            'volumes' => $volumes,
+            'dates' => $dates,
+            'sma20' => $this->sma($closes, 20),
+            'sma50' => $this->sma($closes, 50),
+            'sma200' => $this->sma($closes, 200),
+            'ema20' => $this->ema($closes, 20),
+            'ema50' => $this->ema($closes, 50),
+            'rsi' => RsiService::calculate($closes, 14),
+            'macd' => $macdData['macd'],
+            'macd_signal' => $macdData['signal'],
+            'macd_hist' => $macdData['histogram'],
+            'atr' => $this->calculateAtrSeries($entryCandles, 14),
+            'daily_closes' => $dailyCloses,
+            'daily_sma50' => $dailySma50,
+            'daily_dates' => $dailyDates,
+        ];
+    }
+
+    /**
+     * Hitung ATR(14) seri per bar secara kausal.
+     *
+     * @param array<int, array<string, mixed>> $candles
+     * @return float[]
+     */
+    public function calculateAtrSeries(array $candles, int $period = 14): array
+    {
+        $n = count($candles);
+        $out = array_fill(0, $n, 0.0);
+        if ($n === 0) {
+            return $out;
+        }
+        $trs = [max(0.0, (float) $candles[0]['high'] - (float) $candles[0]['low'])];
+        for ($i = 1; $i < $n; $i++) {
+            $h = (float) $candles[$i]['high'];
+            $l = (float) $candles[$i]['low'];
+            $pc = (float) $candles[$i - 1]['close'];
+            $trs[] = max($h - $l, abs($h - $pc), abs($l - $pc));
+        }
+
+        $rolling = 0.0;
+        for ($i = 0; $i < $n; $i++) {
+            $rolling += $trs[$i];
+            if ($i >= $period) {
+                $rolling -= $trs[$i - $period];
+                $out[$i] = $rolling / $period;
+            } else {
+                $out[$i] = $rolling / ($i + 1);
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Hitung ATR(14) titik terakhir pada array candle.
+     */
+    public function calculateAtr(array $candles, int $period = 14): float
+    {
+        if (empty($candles)) {
+            return 0.0;
+        }
+        $series = $this->calculateAtrSeries($candles, $period);
+        return (float) end($series);
+    }
+
+    /**
      * Analisis komprehensif untuk satu saham:
      * - Multi-Timeframe (Daily Tren Utama + Selected Timeframe Entry)
      * - Support/Resistance & MA (SMA 20/50/200, EMA 20/50)
      * - RSI 14
      * - MACD (12, 26, 9)
      * - Fibonacci Retracement (0%, 23.6%, 38.2%, 50%, 61.8%, 78.6%, 100%) & Extension
-     * - Kalkulasi Trading Plan Presisi: Entry Range, Stop Loss, Target TP1 & TP2, R:R
+     * - Kalkulasi Trading Plan Presisi + Kalibrasi MFE Backtest (Target 1, Target 2, Target 3)
      *
      * @param int $stockId
      * @param array $options
@@ -145,7 +266,7 @@ final class MultiIndicatorStrategyService
             return null;
         }
 
-        $timeframe = (int) ($options['timeframe'] ?? self::TIMEFRAME_1D);
+        $timeframe = self::normalizeTimeframe((int) ($options['timeframe'] ?? self::TIMEFRAME_1D));
         $lookback = (int) ($options['lookback'] ?? 120);
 
         // 1. Ambil candle untuk timeframe aktif (timing entry)
@@ -157,16 +278,72 @@ final class MultiIndicatorStrategyService
         // 2. Ambil candle timeframe harian/Daily untuk konfirmasi tren besar
         $dailyCandles = $this->loadCandles($stockId, self::TIMEFRAME_1D, 120);
 
-        // Ekstraksi array data harga
-        $closes = array_map(fn($c) => (float) $c['close'], $entryCandles);
-        $highs = array_map(fn($c) => (float) $c['high'], $entryCandles);
-        $lows = array_map(fn($c) => (float) $c['low'], $entryCandles);
-        $volumes = array_map(fn($c) => (int) $c['volume'], $entryCandles);
-        $dates = array_column($entryCandles, 'date');
+        return $this->analyzeFromCandles($stock, $entryCandles, $dailyCandles, array_merge($options, [
+            'timeframe' => $timeframe,
+        ]));
+    }
 
-        $count = count($closes);
-        $currIdx = $count - 1;
-        $prevIdx = $count - 2;
+    /**
+     * Analisis inti langsung dari array candle yang diberikan (digunakan oleh live analysis dan backtesting anti-lookahead).
+     *
+     * @param Stock $stock
+     * @param array<int, array<string, mixed>> $entryCandles
+     * @param array<int, array<string, mixed>> $dailyCandles
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>|null
+     */
+    public function analyzeFromCandles(Stock $stock, array $entryCandles, array $dailyCandles = [], array $options = []): ?array
+    {
+        $count = count($entryCandles);
+        if ($count < 40) {
+            return null;
+        }
+
+        $timeframe = self::normalizeTimeframe((int) ($options['timeframe'] ?? self::TIMEFRAME_1D));
+        $currIdx = isset($options['idx']) ? (int) $options['idx'] : ($count - 1);
+        if ($currIdx < 39 || $currIdx >= $count) {
+            return null;
+        }
+        $prevIdx = $currIdx - 1;
+        $includeChartSeries = (bool) ($options['includeChartSeries'] ?? true);
+
+        $pre = isset($options['precomputed']) && is_array($options['precomputed']) ? $options['precomputed'] : null;
+
+        if ($pre !== null) {
+            $closes = $pre['closes'];
+            $highs = $pre['highs'];
+            $lows = $pre['lows'];
+            $volumes = $pre['volumes'];
+            $dates = $pre['dates'];
+            $sma20Series = $pre['sma20'];
+            $sma50Series = $pre['sma50'];
+            $sma200Series = $pre['sma200'];
+            $ema20Series = $pre['ema20'];
+            $ema50Series = $pre['ema50'];
+            $rsiSeries = $pre['rsi'];
+            $macdSeries = $pre['macd'];
+            $macdSignalSeries = $pre['macd_signal'];
+            $macdHistSeries = $pre['macd_hist'];
+            $atrSeries = $pre['atr'];
+        } else {
+            $closes = array_map(fn($c) => (float) $c['close'], $entryCandles);
+            $highs = array_map(fn($c) => (float) $c['high'], $entryCandles);
+            $lows = array_map(fn($c) => (float) $c['low'], $entryCandles);
+            $volumes = array_map(fn($c) => (int) $c['volume'], $entryCandles);
+            $dates = array_column($entryCandles, 'date');
+
+            $sma20Series = $this->sma($closes, 20);
+            $sma50Series = $this->sma($closes, 50);
+            $sma200Series = $this->sma($closes, 200);
+            $ema20Series = $this->ema($closes, 20);
+            $ema50Series = $this->ema($closes, 50);
+            $rsiSeries = RsiService::calculate($closes, 14);
+            $macdData = $this->calculateMacd($closes, 12, 26, 9);
+            $macdSeries = $macdData['macd'];
+            $macdSignalSeries = $macdData['signal'];
+            $macdHistSeries = $macdData['histogram'];
+            $atrSeries = $this->calculateAtrSeries($entryCandles, 14);
+        }
 
         $currClose = $closes[$currIdx];
         $prevClose = $closes[$prevIdx];
@@ -174,54 +351,45 @@ final class MultiIndicatorStrategyService
         $currLow = $lows[$currIdx];
         $currVol = $volumes[$currIdx];
 
-        // Rata-rata volume 20 candle & RVOL
-        $volSlice = array_slice($volumes, -20);
-        $avgVol = count($volSlice) > 0 ? (array_sum($volSlice) / count($volSlice)) : 1.0;
+        // Rata-rata volume 20 candle kausal hingga currIdx & RVOL
+        $volStart = max(0, $currIdx - 19);
+        $volLen = $currIdx - $volStart + 1;
+        $volSlice = array_slice($volumes, $volStart, $volLen);
+        $avgVol = $volLen > 0 ? (array_sum($volSlice) / $volLen) : 1.0;
         $rvol = $avgVol > 0 ? round($currVol / $avgVol, 2) : 1.0;
 
         // ==========================================
         // 1. INDIKATOR: MOVING AVERAGE (SMA & EMA) & S/R
         // ==========================================
-        $sma20Series = $this->sma($closes, 20);
-        $sma50Series = $this->sma($closes, 50);
-        $sma200Series = $this->sma($closes, 200);
-        $ema20Series = $this->ema($closes, 20);
-        $ema50Series = $this->ema($closes, 50);
-
         $currSma20 = $sma20Series[$currIdx];
         $currSma50 = $sma50Series[$currIdx];
         $currSma200 = $sma200Series[$currIdx];
         $currEma20 = $ema20Series[$currIdx];
         $currEma50 = $ema50Series[$currIdx];
 
-        $prevSma20 = $sma20Series[$prevIdx];
-        $prevSma50 = $sma50Series[$prevIdx];
+        // Support & Resistance dinamis berbasis MA dan pivot lokal 30 bar terakhir (kausal)
+        $srStart = max(0, $currIdx - 29);
+        $srLen = $currIdx - $srStart + 1;
+        $recentLows = array_slice($lows, $srStart, $srLen);
+        $recentHighs = array_slice($highs, $srStart, $srLen);
+        $staticSupport = !empty($recentLows) ? min($recentLows) : $currLow;
+        $staticResistance = !empty($recentHighs) ? max($recentHighs) : $currHigh;
 
-        // Support & Resistance dinamis berbasis MA dan pivot lokal
-        $recentLows = array_slice($lows, -30);
-        $recentHighs = array_slice($highs, -30);
-        $staticSupport = count($recentLows) > 0 ? min($recentLows) : $currLow;
-        $staticResistance = count($recentHighs) > 0 ? max($recentHighs) : $currHigh;
-
-        // Nilai support terdekat di bawah harga saat ini
         $potentialSupports = array_filter([$currEma20, $currSma50, $currSma200, $staticSupport], fn($v) => $v !== null && $v <= $currClose);
         $nearestSupport = !empty($potentialSupports) ? max($potentialSupports) : $currLow * 0.98;
 
-        // Nilai resistance terdekat di atas harga saat ini
         $potentialResistances = array_filter([$currEma20, $currSma50, $currSma200, $staticResistance], fn($v) => $v !== null && $v > $currClose);
         $nearestResistance = !empty($potentialResistances) ? min($potentialResistances) : $currHigh * 1.05;
 
-        // MA Bullish Alignment
         $maBullish = ($currEma20 !== null && $currSma50 !== null && $currEma20 > $currSma50);
         $priceAboveMa = ($currEma20 !== null && $currClose >= $currEma20 * 0.99);
 
         // ==========================================
         // 2. INDIKATOR: RSI (RELATIVE STRENGTH INDEX 14)
         // ==========================================
-        $rsiSeries = RsiService::calculate($closes, 14);
         $currRsi = $rsiSeries[$currIdx] ?? 50.0;
         $prevRsi = $rsiSeries[$prevIdx] ?? 50.0;
-        $rsiSlope = $currRsi - $prevRsi; // Momentum naik/turun
+        $rsiSlope = $currRsi - $prevRsi;
 
         $isRsiOversold = ($currRsi <= 35.0);
         $isRsiExtremeOversold = ($currRsi <= 30.0);
@@ -231,11 +399,6 @@ final class MultiIndicatorStrategyService
         // ==========================================
         // 3. INDIKATOR: MACD (12, 26, 9)
         // ==========================================
-        $macdData = $this->calculateMacd($closes, 12, 26, 9);
-        $macdSeries = $macdData['macd'];
-        $macdSignalSeries = $macdData['signal'];
-        $macdHistSeries = $macdData['histogram'];
-
         $currMacd = $macdSeries[$currIdx] ?? 0.0;
         $currMacdSignal = $macdSignalSeries[$currIdx] ?? 0.0;
         $currMacdHist = $macdHistSeries[$currIdx] ?? 0.0;
@@ -249,9 +412,11 @@ final class MultiIndicatorStrategyService
         $isMacdPositive = ($currMacd > 0.0);
 
         // ==========================================
-        // 4. INDIKATOR: FIBONACCI RETRACEMENT & GOLDEN POCKET
+        // 4. INDIKATOR: FIBONACCI RETRACEMENT & GOLDEN POCKET (kausal hingga currIdx)
         // ==========================================
-        $fibData = $this->calculateFibonacciLevels($entryCandles, 50);
+        $fibStart = max(0, $currIdx - 49);
+        $fibSlice = array_slice($entryCandles, $fibStart, $currIdx - $fibStart + 1);
+        $fibData = $this->calculateFibonacciLevels($fibSlice, 50);
         $swingHigh = $fibData['swing_high'];
         $swingLow = $fibData['swing_low'];
         $retracePct = $fibData['retrace_pct'];
@@ -301,13 +466,36 @@ final class MultiIndicatorStrategyService
         $nearHorizSupport = (abs($currClose - $staticSupport) / $currClose <= 0.035);
 
         // ==========================================
-        // 5. MULTI-TIMEFRAME CONFLUENCE (TREN BESAR vs ENTRY)
+        // 5. MULTI-TIMEFRAME CONFLUENCE (TREN BESAR vs ENTRY - anti-lookahead)
         // ==========================================
-        $dailyCloses = array_map(fn($c) => (float) $c['close'], $dailyCandles);
-        $dailySma50 = $this->sma($dailyCloses, 50);
-        $dailyCount = count($dailyCloses);
-        $dailyCurrClose = $dailyCloses[$dailyCount - 1] ?? $currClose;
-        $dailyCurrMa50 = $dailySma50[$dailyCount - 1] ?? null;
+        $dailyCurrClose = $currClose;
+        $dailyCurrMa50 = null;
+        if ($pre !== null && !empty($pre['daily_dates'])) {
+            $barDateKey = substr((string) ($dates[$currIdx] ?? ''), 0, 10);
+            $dailyDates = $pre['daily_dates'];
+            $dIdx = -1;
+            $lo = 0;
+            $hi = count($dailyDates) - 1;
+            while ($lo <= $hi) {
+                $mid = intdiv($lo + $hi, 2);
+                if ($dailyDates[$mid] <= $barDateKey) {
+                    $dIdx = $mid;
+                    $lo = $mid + 1;
+                } else {
+                    $hi = $mid - 1;
+                }
+            }
+            if ($dIdx >= 0) {
+                $dailyCurrClose = $pre['daily_closes'][$dIdx] ?? $currClose;
+                $dailyCurrMa50 = $pre['daily_sma50'][$dIdx] ?? null;
+            }
+        } elseif (!empty($dailyCandles)) {
+            $dailyCloses = array_map(fn($c) => (float) $c['close'], $dailyCandles);
+            $dailySma50 = $this->sma($dailyCloses, 50);
+            $dailyCount = count($dailyCloses);
+            $dailyCurrClose = $dailyCloses[$dailyCount - 1] ?? $currClose;
+            $dailyCurrMa50 = $dailySma50[$dailyCount - 1] ?? null;
+        }
 
         $higherTfTrend = 'SIDEWAYS';
         if ($dailyCurrMa50 !== null) {
@@ -436,16 +624,21 @@ final class MultiIndicatorStrategyService
         }
 
         // ==========================================
-        // 8. KALKULASI TRADING PLAN PRESISI (ENTRY, SL, TP1, TP2, R:R)
+        // 8. KALKULASI TRADING PLAN PRESISI (ENTRY, SL, TP1, TP2, TP3, R:R + KALIBRASI MFE)
         // ==========================================
+        $currAtr = (float) ($atrSeries[$currIdx] ?? 0.0);
+        if ($currAtr <= 0.0) {
+            $currAtr = max($currClose * 0.02, 0.01);
+        }
+
         $entryPrice = $currClose;
         // Entry zone presisi: Antara close Pin Bar dan low rejection candle
         $entryLow = round(min($currClose, $nearestSupport * 0.995, $currLow), 2);
         $entryHigh = round(max($currClose, $nearestSupport * 1.01), 2);
         $entryRange = '$' . number_format($entryLow, 2) . ' - $' . number_format($entryHigh, 2);
 
-        // Stop Loss Presisi: Sesuai panduan A+ setup, ditempatkan di bawah wick rejection (low pin bar) atau di bawah Golden Pocket (Fib 0.786 / Swing Low)
-        $slLow = min($currLow, (float)$entryCandles[$prevIdx]['low']);
+        // Stop Loss Presisi: Di bawah wick rejection / Golden Pocket / Support
+        $slLow = min($currLow, (float) $entryCandles[$prevIdx]['low']);
         $slReference = min($nearestSupport, $slLow, $fibLevels['786'] ?? $currLow);
         $stopLoss = round($slReference * 0.985, 2); // 1.5% di bawah batas bawah konfluensi
         if ($stopLoss >= $entryPrice) {
@@ -453,19 +646,79 @@ final class MultiIndicatorStrategyService
         }
 
         $risk = max(0.01, $entryPrice - $stopLoss);
-        $stopLossPct = round(($risk / $entryPrice) * 100, 2);
+        $stopLossPct = round(($risk / max(0.01, $entryPrice)) * 100, 2);
 
-        // Target Profit 1: Minimal Swing High sebelumnya (seperti profit target 1.3000 pada panduan gambar)
-        $target1 = round(max($entryPrice + ($risk * 1.8), $swingHigh), 2);
-        $target1Pct = round((($target1 - $entryPrice) / $entryPrice) * 100, 2);
-
-        // Target Profit 2: Ekstensi Fibonacci 1.272 atau R:R 3.0x - 3.5x (profit target 1.4200 pada panduan gambar)
+        // Base Model 'measured': Swing High + Ekstensi Fibonacci
+        $baseTp1 = round(max($entryPrice + ($risk * 1.8), $swingHigh), 2);
         $fibExt1272 = round($swingLow + (($swingHigh - $swingLow) * 1.272), 2);
         $fibExt1618 = round($swingLow + (($swingHigh - $swingLow) * 1.618), 2);
-        $target2 = round(max($entryPrice + ($risk * 3.0), $fibExt1272, $fibExt1618), 2);
-        $target2Pct = round((($target2 - $entryPrice) / $entryPrice) * 100, 2);
+        $baseTp2 = round(max($entryPrice + ($risk * 3.0), $fibExt1272, $fibExt1618), 2);
+        $baseTp3 = round(max($baseTp2 + max($risk * 1.2, $currAtr * 1.5), $entryPrice + ($risk * 4.2)), 2);
+
+        $tpModel = !empty($options['tpModel']) ? (string) $options['tpModel'] : 'measured';
+        $tpMeta = isset($options['tpMeta']) && is_array($options['tpMeta']) ? $options['tpMeta'] : [];
+        $tpCalibrated = false;
+        $tpSource = 'Model Fibonacci / Swing (1.8R–4.2R)';
+
+        if ($tpModel !== 'measured') {
+            $cal = BacktestMetricsHelper::calibrateLiveTpLevels($entryPrice, $stopLoss, $currAtr, $tpModel, $tpMeta);
+            $target1 = (float) $cal['tp1'];
+            $target2 = (float) $cal['tp2'];
+            $target3 = (float) $cal['tp3'];
+            $tpCalibrated = (bool) $cal['tp_calibrated'];
+            $tpSource = (string) $cal['tp_source'];
+        } elseif (
+            $entryPrice > 0.0
+            && !empty($tpMeta['mfe_p35']) && (float) $tpMeta['mfe_p35'] > 0.0
+            && !empty($tpMeta['mfe_p60']) && (float) $tpMeta['mfe_p60'] > 0.0
+        ) {
+            $mfe35 = (float) $tpMeta['mfe_p35'];
+            $mfe60 = (float) $tpMeta['mfe_p60'];
+            $mfe80 = (float) ($tpMeta['mfe_p80'] ?? 0.0);
+            $certainty = (float) ($tpMeta['certainty_score'] ?? 0.0);
+            $weight = $certainty > 0.0 ? min(0.65, max(0.25, ($certainty / 100.0) * 0.70)) : 0.45;
+
+            $empTp1 = $entryPrice * (1.0 + ($mfe35 / 100.0));
+            $empTp2 = $entryPrice * (1.0 + ($mfe60 / 100.0));
+            $empTp3 = $entryPrice * (1.0 + (($mfe80 > 0.0 ? $mfe80 : $mfe60 * 1.35) / 100.0));
+
+            $target1 = round(max($entryPrice + ($risk * 0.65), ((1.0 - $weight) * $baseTp1) + ($weight * $empTp1)), 2);
+            $target2 = round(max($target1 + ($risk * 0.45), $target1 * 1.01, ((1.0 - $weight) * $baseTp2) + ($weight * $empTp2)), 2);
+            $target3 = round(max($target2 + ($risk * 0.55), $target2 * 1.012, ((1.0 - $weight) * $baseTp3) + ($weight * $empTp3)), 2);
+            $tpCalibrated = true;
+            $tpSource = 'Fibonacci / Swing + Empiris MFE Backtest';
+        } else {
+            $target1 = $baseTp1;
+            $target2 = $baseTp2;
+            $target3 = $baseTp3;
+        }
+
+        $safeEntry = max(0.01, $entryPrice);
+        $target1Pct = round((($target1 - $entryPrice) / $safeEntry) * 100, 2);
+        $target2Pct = round((($target2 - $entryPrice) / $safeEntry) * 100, 2);
+        $target3Pct = round((($target3 - $entryPrice) / $safeEntry) * 100, 2);
 
         $rrRatio = round(($target1 - $entryPrice) / $risk, 1);
+        $rrTp2 = round(($target2 - $entryPrice) / $risk, 1);
+
+        // Evaluasi guard filter (digunakan oleh backtest & scanner mode terpelajari)
+        $trendFilterPass = ($higherTfTrend === 'BULLISH' || ($higherTfTrend !== 'BEARISH' && $priceAboveMa));
+        $volumeFilterPass = ($rvol >= 1.0 || $hasPinBarSignal || $isShakeoutLow);
+
+        $learnedCfg = isset($options['learnedConfig']) && is_array($options['learnedConfig']) ? $options['learnedConfig'] : null;
+        $learnedMatch = null;
+        if ($learnedCfg !== null) {
+            $reqMin = (int) ($learnedCfg['min_score'] ?? 60);
+            $reqMode = (string) ($learnedCfg['entry_mode'] ?? 'strong_buy');
+            $reqTrend = !empty($learnedCfg['trend_filter']);
+            $reqVol = !empty($learnedCfg['volume_filter']);
+            $modeOk = match ($reqMode) {
+                'strong_buy' => ($score >= max($reqMin, 75) || ($isAPlusGoldenPocketSetup && $score >= $reqMin)),
+                'a_plus' => ($isAPlusGoldenPocketSetup || $isShakeoutLow || ($isInGoldenPocket && $hasPinBarSignal)) && $score >= $reqMin,
+                default => ($score >= $reqMin && in_array($action, [self::ACTION_STRONG_BUY, self::ACTION_BUY], true)),
+            };
+            $learnedMatch = $modeOk && (!$reqTrend || $trendFilterPass) && (!$reqVol || $volumeFilterPass);
+        }
 
         return [
             'stock_id' => $stock->id,
@@ -486,6 +739,8 @@ final class MultiIndicatorStrategyService
             'higher_tf_trend' => $higherTfTrend,
             'is_shakeout_low' => $isShakeoutLow,
             'shakeout_undercut_pct' => $shakeoutUndercutPct,
+            'trend_filter_pass' => $trendFilterPass,
+            'volume_filter_pass' => $volumeFilterPass,
             // Indikator 1: MA & S/R
             'sma_20' => $currSma20 !== null ? round($currSma20, 2) : null,
             'sma_50' => $currSma50 !== null ? round($currSma50, 2) : null,
@@ -513,8 +768,9 @@ final class MultiIndicatorStrategyService
             'is_bullish_pinbar' => $isBullishPinBar,
             'in_golden_pocket' => $isInGoldenPocket,
             'is_near_golden_pocket' => $isNearGoldenPocket,
-            // Volume
+            // Volume & Volatilitas
             'rvol' => $rvol,
+            'atr' => round($currAtr, 4),
             // Trading Plan Presisi
             'entry_price' => $entryPrice,
             'entry_range' => $entryRange,
@@ -524,17 +780,25 @@ final class MultiIndicatorStrategyService
             'target_1_pct' => $target1Pct,
             'target_2' => $target2,
             'target_2_pct' => $target2Pct,
+            'target_3' => $target3,
+            'target_3_pct' => $target3Pct,
             'rr_ratio' => $rrRatio,
+            'rr_tp2' => $rrTp2,
+            'tp_model' => $tpModel,
+            'tp_calibrated' => $tpCalibrated,
+            'tp_source' => $tpSource,
+            'used_learned_config' => !empty($options['usedLearnedConfig']),
+            'learned_match' => $learnedMatch,
             // Candle Data untuk Chart
-            'candles' => $entryCandles,
-            'dates' => $dates,
-            'sma20_series' => $sma20Series,
-            'sma50_series' => $sma50Series,
-            'ema20_series' => $ema20Series,
-            'rsi_series' => $rsiSeries,
-            'macd_series' => $macdSeries,
-            'macd_signal_series' => $macdSignalSeries,
-            'macd_hist_series' => $macdHistSeries,
+            'candles' => $includeChartSeries ? $entryCandles : [],
+            'dates' => $includeChartSeries ? $dates : [],
+            'sma20_series' => $includeChartSeries ? $sma20Series : [],
+            'sma50_series' => $includeChartSeries ? $sma50Series : [],
+            'ema20_series' => $includeChartSeries ? $ema20Series : [],
+            'rsi_series' => $includeChartSeries ? $rsiSeries : [],
+            'macd_series' => $includeChartSeries ? $macdSeries : [],
+            'macd_signal_series' => $includeChartSeries ? $macdSignalSeries : [],
+            'macd_hist_series' => $includeChartSeries ? $macdHistSeries : [],
         ];
     }
 

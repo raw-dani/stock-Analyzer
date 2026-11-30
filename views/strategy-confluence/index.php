@@ -8,7 +8,10 @@
 /** @var array $tvSymbols */
 /** @var array $timeframes */
 /** @var array $presets */
+/** @var bool $useLearned */
+/** @var array<int, array<string, mixed>> $learnedMap */
 
+use app\services\ConfluenceBacktestService;
 use yii\bootstrap5\Html;
 use yii\helpers\Url;
 
@@ -17,16 +20,21 @@ $this->params['breadcrumbs'][] = 'Strategy Confluence';
 
 $symbolsStr = implode(', ', $symbols);
 $tvSymbolsStr = implode(', ', $tvSymbols);
+$useLearned = !empty($useLearned);
+$learnedMap = $learnedMap ?? [];
 
 $currentGet = Yii::$app->request->get();
-$filterWith = fn(array $overrides) => Url::to(array_merge(['/strategy-confluence/index'], $currentGet, $overrides));
+$filterWith = fn(array $overrides) => Url::to(array_filter(
+    array_merge(['/strategy-confluence/index'], $currentGet, ['useLearned' => $useLearned ? 1 : null], $overrides),
+    fn($v) => $v !== null
+));
 
 $badgeAction = [
     'STRONG_BUY' => 'success shadow-sm',
-    'BUY' => 'primary shadow-sm',
-    'HOLD' => 'info text-white shadow-sm',
-    'SELL' => 'danger shadow-sm',
-    'WAIT' => 'secondary',
+    'BUY'        => 'primary shadow-sm',
+    'HOLD'       => 'info text-white shadow-sm',
+    'SELL'       => 'danger shadow-sm',
+    'WAIT'       => 'secondary',
 ];
 ?>
 
@@ -43,7 +51,7 @@ $badgeAction = [
                         <?= Html::encode($this->title) ?>
                     </h1>
                     <p class="app-hero-desc small text-muted mb-0">
-                        Sistem analisis <strong>Multi-Indikator &amp; Multi-Timeframe</strong>: Support/Resistance MA (SMA/EMA), RSI Oversold, MACD Momentum, dan Fibonacci Golden Pocket (61.8%) untuk akurasi posisi beli &amp; jual presisi.
+                        Sistem analisis <strong>Multi-Indikator &amp; Multi-Timeframe</strong>: Support/Resistance MA (SMA/EMA), RSI Oversold, MACD Momentum, dan Fibonacci Golden Pocket (61.8% - 78.6%) dengan Learning TP &amp; Kalibrasi MFE.
                     </p>
                 </div>
             </div>
@@ -65,7 +73,7 @@ $badgeAction = [
 
                 <?= Html::a(
                     \app\helpers\SvgHelper::icon('download') . ' Ekspor CSV',
-                    Url::to(array_merge(['/strategy-confluence/export'], $currentGet)),
+                    Url::to(array_merge(['/strategy-confluence/export'], $currentGet, ['useLearned' => $useLearned ? 1 : 0])),
                     ['class' => 'btn btn-sm btn-outline-success rounded-pill shadow-xs']
                 ) ?>
             </div>
@@ -94,7 +102,7 @@ $badgeAction = [
     </div>
 
     <div class="col-6 col-md-3">
-        <a href="<?= $filterWith(['strategy' => 'strong_buy']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-emerald <?= $params['strategy'] === 'strong_buy' ? 'kpi-selected border border-success' : '' ?>">
+        <a href="<?= $filterWith(['strategy' => 'confluence_buy']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-emerald <?= $params['strategy'] === 'confluence_buy' ? 'kpi-selected border border-success' : '' ?>">
             <div class="card-body p-3 d-flex flex-column justify-content-between">
                 <div class="kpi-header d-flex justify-content-between align-items-center mb-1">
                     <span class="kpi-label small fw-bold text-uppercase text-success">Strong Buy Confluence</span>
@@ -123,7 +131,7 @@ $badgeAction = [
     </div>
 
     <div class="col-6 col-md-3">
-        <a href="<?= $filterWith(['strategy' => 'macd_cross']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-cyan <?= in_array($params['strategy'], ['macd_cross', 'rsi_oversold'], true) ? 'kpi-selected border border-info' : '' ?>">
+        <a href="<?= $filterWith(['strategy' => 'macd_bullish_cross']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-cyan <?= in_array($params['strategy'], ['macd_bullish_cross', 'oversold_bounce'], true) ? 'kpi-selected border border-info' : '' ?>">
             <div class="card-body p-3 d-flex flex-column justify-content-between">
                 <div class="kpi-header d-flex justify-content-between align-items-center mb-1">
                     <span class="kpi-label small fw-bold text-uppercase text-cyan">MACD Cross / RSI</span>
@@ -203,13 +211,27 @@ $badgeAction = [
                 </select>
             </div>
 
-            <div class="col-12 d-flex justify-content-end gap-2 mt-2">
-                <a href="<?= Url::to(['/strategy-confluence/index']) ?>" class="btn btn-outline-secondary btn-sm" title="Reset Filter">
-                    <?= \app\helpers\SvgHelper::icon('arrow-counterclockwise') ?> Reset
-                </a>
-                <button type="submit" class="btn btn-primary btn-sm px-4 fw-semibold shadow-sm">
-                    <?= \app\helpers\SvgHelper::icon('search') ?> Pindai Pasar
-                </button>
+            <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+                <div class="form-check form-switch mb-0">
+                    <?= Html::checkbox('useLearned', $useLearned, [
+                        'class' => 'form-check-input', 'id' => 'scUseLearnedCheck', 'value' => '1', 'uncheck' => '0',
+                        'onchange' => 'this.form.submit()',
+                    ]) ?>
+                    <label class="form-check-label small fw-bold text-primary" for="scUseLearnedCheck" title="Gunakan Setup Optimal &amp; Kalibrasi MFE Target Profit terbaik per saham">
+                        ✨ Setup Terpelajari (Kalibrasi MFE TP1/TP2/TP3)
+                    </label>
+                    <?php if (!empty($learnedMap)): ?>
+                        <span class="badge bg-info-subtle text-dark border ms-1"><?= count($learnedMap) ?> saham terlatih pada TF ini</span>
+                    <?php endif; ?>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="<?= Url::to(['/strategy-confluence/index']) ?>" class="btn btn-outline-secondary btn-sm" title="Reset Filter">
+                        <?= \app\helpers\SvgHelper::icon('arrow-counterclockwise') ?> Reset
+                    </a>
+                    <button type="submit" class="btn btn-primary btn-sm px-4 fw-semibold shadow-sm">
+                        <?= \app\helpers\SvgHelper::icon('search') ?> Pindai Pasar
+                    </button>
+                </div>
             </div>
         </form>
     </div>
@@ -221,6 +243,9 @@ $badgeAction = [
         <div>
             <h5 class="mb-0">
                 <?= \app\helpers\SvgHelper::icon('table', ['class' => 'text-primary me-1']) ?> Peluang Saham Terkonfirmasi
+                <?php if ($useLearned): ?>
+                    <span class="badge bg-primary-subtle text-primary border border-primary ms-2 fs-7">Mode Adaptif Terpelajari</span>
+                <?php endif; ?>
             </h5>
             <small class="text-muted">Menampilkan <?= count($results) ?> saham teranalisis multi-timeframe</small>
         </div>
@@ -244,7 +269,7 @@ $badgeAction = [
                     <th>Fibonacci Retrace</th>
                     <th>Area Beli (Entry)</th>
                     <th>Stop Loss</th>
-                    <th>Target TP1 (Gain)</th>
+                    <th>Target TP1 (TP2/TP3)</th>
                     <th>R:R</th>
                     <th class="text-center">Aksi</th>
                 </tr>
@@ -259,25 +284,31 @@ $badgeAction = [
                     </tr>
                 <?php else: ?>
                     <?php foreach ($results as $r): ?>
+                        <?php $learnedInfo = $learnedMap[(int) ($r['stock_id'] ?? 0)] ?? null; ?>
                         <tr>
                             <!-- Simbol & Nama -->
                             <td>
                                 <div class="d-flex align-items-center gap-2">
                                     <div>
                                         <div class="fw-bold text-dark">
-                                            <?= Html::a(Html::encode($r['symbol']), ['/strategy-confluence/detail', 'symbol' => $r['symbol']], ['class' => 'text-decoration-none text-primary fw-bold']) ?>
+                                            <?= Html::a(Html::encode($r['symbol']), ['/strategy-confluence/detail', 'symbol' => $r['symbol'], 'timeframe' => $params['timeframe']], ['class' => 'text-decoration-none text-primary fw-bold']) ?>
                                             <span class="badge bg-light text-secondary border small ms-1"><?= Html::encode($r['exchange']) ?></span>
                                         </div>
                                         <div class="text-muted text-truncate small" style="max-width: 140px;" title="<?= Html::encode($r['name']) ?>">
                                             <?= Html::encode($r['name']) ?>
                                         </div>
+                                        <?php if ($learnedInfo !== null): ?>
+                                            <span class="badge bg-warning-subtle text-dark border border-warning mt-1" style="font-size:0.65rem;" title="Profil terlatih terbaik: Min Skor <?= (int) $learnedInfo['min_score'] ?> &bull; <?= Html::encode(ConfluenceBacktestService::getTpLabel((string) $learnedInfo['tp_model'])) ?>">
+                                                🧠 &ge;<?= (int) $learnedInfo['min_score'] ?> &bull; <?= Html::encode(strtoupper((string) $learnedInfo['tp_model'])) ?> (<?= number_format((float) $learnedInfo['certainty_score'], 0) ?>%)
+                                            </span>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
                             </td>
 
                             <!-- Harga Saat Ini -->
                             <td>
-                                <div class="fw-bold text-dark">$<?= number_format($r['current_price'], 2) ?></div>
+                                <div class="fw-bold text-dark">$<?= number_format((float) $r['current_price'], 2) ?></div>
                                 <div class="small text-muted">RVOL: <?= $r['rvol'] ?>x</div>
                             </td>
 
@@ -285,15 +316,15 @@ $badgeAction = [
                             <td>
                                 <div class="d-flex align-items-center gap-2">
                                     <div class="progress flex-grow-1" style="height: 6px; width: 50px;">
-                                        <div class="progress-bar <?= $r['confluence_score'] >= 75 ? 'bg-success' : ($r['confluence_score'] >= 60 ? 'bg-primary' : 'bg-warning') ?>" 
-                                             role="progressbar" style="width: <?= $r['confluence_score'] ?>%;"></div>
+                                        <div class="progress-bar <?= $r['confluence_score'] >= 75 ? 'bg-success' : ($r['confluence_score'] >= 60 ? 'bg-primary' : 'bg-warning') ?>"
+                                             role="progressbar" style="width: <?= (int) $r['confluence_score'] ?>%;"></div>
                                     </div>
                                     <span class="badge <?= $r['confluence_score'] >= 75 ? 'bg-success' : ($r['confluence_score'] >= 60 ? 'bg-primary' : 'bg-secondary') ?> fs-7">
-                                        <?= $r['confluence_score'] ?>/100
+                                        <?= (int) $r['confluence_score'] ?>/100
                                     </span>
                                 </div>
                                 <div class="small text-muted mt-1" style="font-size: 0.72rem;">
-                                    Higher TF: <span class="fw-semibold <?= $r['higher_tf_trend'] === 'BULLISH' ? 'text-success' : ($r['higher_tf_trend'] === 'BEARISH' ? 'text-danger' : 'text-muted') ?>"><?= $r['higher_tf_trend'] ?></span>
+                                    Higher TF: <span class="fw-semibold <?= $r['higher_tf_trend'] === 'BULLISH' ? 'text-success' : ($r['higher_tf_trend'] === 'BEARISH' ? 'text-danger' : 'text-muted') ?>"><?= Html::encode($r['higher_tf_trend']) ?></span>
                                 </div>
                             </td>
 
@@ -307,13 +338,18 @@ $badgeAction = [
                                         🏆 A+ Setup
                                     </span>
                                 <?php endif; ?>
+                                <?php if (!empty($r['learned_match'])): ?>
+                                    <span class="badge bg-success-subtle text-success border border-success mb-1" style="font-size: 0.65rem;">
+                                        ✓ Match Terpelajari
+                                    </span>
+                                <?php endif; ?>
                                 <div class="small text-dark fw-semibold"><?= Html::encode($r['signal_title']) ?></div>
                             </td>
 
                             <!-- Support & MA -->
                             <td>
                                 <div class="small fw-semibold text-dark">
-                                    $<?= number_format($r['support'], 2) ?>
+                                    $<?= number_format((float) $r['support'], 2) ?>
                                     <?php if (!empty($r['is_shakeout_low'])): ?>
                                         <span class="badge bg-warning text-dark border border-warning ms-1" style="font-size: 0.65rem;" title="Liquidity sweep <?= $r['shakeout_undercut_pct'] ?? 0 ?>% di bawah support">
                                             ⚡ Sweep <?= $r['shakeout_undercut_pct'] ?? 0 ?>%
@@ -321,7 +357,7 @@ $badgeAction = [
                                     <?php endif; ?>
                                 </div>
                                 <div class="small text-muted" style="font-size: 0.72rem;">
-                                    EMA20: $<?= $r['ema_20'] ? number_format($r['ema_20'], 2) : '—' ?>
+                                    EMA20: $<?= $r['ema_20'] ? number_format((float) $r['ema_20'], 2) : '—' ?>
                                 </div>
                             </td>
 
@@ -331,7 +367,7 @@ $badgeAction = [
                                     <?= $r['rsi'] ?>
                                 </span>
                                 <div class="small text-muted mt-1" style="font-size: 0.72rem;">
-                                    <?= $r['rsi_status'] ?>
+                                    <?= Html::encode($r['rsi_status']) ?>
                                 </div>
                             </td>
 
@@ -360,12 +396,12 @@ $badgeAction = [
                                     <span class="badge bg-warning text-dark shadow-sm" style="font-size: 0.65rem;" title="Golden Pocket Confluence + Pin Bar">
                                         <?= \app\helpers\SvgHelper::icon('star-fill') ?> GP + Pin Bar
                                     </span>
-                                <?php elseif ($r['in_golden_pocket']): ?>
+                                <?php elseif (!empty($r['in_golden_pocket'])): ?>
                                     <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle shadow-sm" style="font-size: 0.65rem;">
                                         <?= \app\helpers\SvgHelper::icon('star-fill') ?> 0.618 - 0.786
                                     </span>
                                 <?php else: ?>
-                                    <span class="small text-muted" style="font-size: 0.7rem;">Swing: $<?= number_format($r['swing_low'], 2) ?></span>
+                                    <span class="small text-muted" style="font-size: 0.7rem;">Swing: $<?= number_format((float) $r['swing_low'], 2) ?></span>
                                 <?php endif; ?>
                             </td>
 
@@ -378,14 +414,22 @@ $badgeAction = [
 
                             <!-- Stop Loss -->
                             <td>
-                                <div class="fw-bold text-danger">$<?= number_format($r['stop_loss'], 2) ?></div>
+                                <div class="fw-bold text-danger">$<?= number_format((float) $r['stop_loss'], 2) ?></div>
                                 <div class="small text-danger" style="font-size: 0.72rem;">-<?= $r['stop_loss_pct'] ?>%</div>
                             </td>
 
-                            <!-- Target TP1 (Gain) -->
+                            <!-- Target TP1 / TP2 / TP3 -->
                             <td>
-                                <div class="fw-bold text-success">$<?= number_format($r['target_1'], 2) ?></div>
+                                <div class="fw-bold text-success">
+                                    $<?= number_format((float) $r['target_1'], 2) ?>
+                                    <?php if (!empty($r['tp_calibrated'])): ?>
+                                        <span class="badge bg-success-subtle text-success border border-success" style="font-size:0.6rem;">✨ MFE</span>
+                                    <?php endif; ?>
+                                </div>
                                 <div class="small text-success" style="font-size: 0.72rem;">+<?= $r['target_1_pct'] ?>%</div>
+                                <div class="small text-muted" style="font-size: 0.68rem;">
+                                    TP2: $<?= number_format((float) $r['target_2'], 2) ?> | TP3: $<?= number_format((float) ($r['target_3'] ?? $r['target_2']), 2) ?>
+                                </div>
                             </td>
 
                             <!-- Risk / Reward -->
