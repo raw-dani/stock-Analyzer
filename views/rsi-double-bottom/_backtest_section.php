@@ -5,7 +5,6 @@
 /** @var \app\models\Stock $stock */
 
 use yii\bootstrap5\Html;
-use yii\helpers\Url;
 
 $res = $backtestResult;
 if (!$res['success']) {
@@ -22,40 +21,40 @@ $trades = $res['recentTrades'] ?? [];
 
 <div class="card border-0 shadow-sm mb-4 border-start border-primary border-4" id="backtest-section">
     <!-- Header Backtesting -->
-    <div class="card-header bg-white py-3 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
-        <div class="d-flex align-items-center gap-2">
-            <span class="text-primary fs-4"><?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?></span>
+    <div class="card-header rsi-card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex align-items-start align-items-md-center gap-2">
+            <span class="text-primary fs-4 flex-shrink-0"><?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?></span>
             <div>
-                <h5 class="mb-0 fw-bold text-dark">
+                <h5 class="mb-1 fw-bold text-dark">
                     Hasil Validasi &amp; Backtesting Sinyal RSI: <?= Html::encode($stock->symbol) ?>
                 </h5>
-                <small class="text-muted">
+                <div class="rsi-micro-note">
                     Walk-Forward Testing (70% In-Sample Train / 30% Out-of-Sample Test) &bull; <?= $p['totalBarsLoaded'] ?> Bar Historis (TF <?= Html::encode($p['timeframeLabel']) ?>)
-                </small>
+                </div>
             </div>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <span class="badge bg-primary text-white px-2 py-1">
+            <span class="badge bg-primary text-white badge-readable">
                 RSI(<?= (int) ($p['rsiPeriod'] ?? 14) ?>)
             </span>
-            <span class="badge bg-light text-secondary border px-2 py-1">
+            <span class="badge bg-light text-dark border badge-readable">
                 Fee + Slip: <?= number_format($p['totalCostPct'], 2) ?>%
             </span>
             <?php if (!empty($p['trendFilter'])): ?>
-                <span class="badge bg-success-subtle text-success border px-2 py-1">Trend Guard ON</span>
+                <span class="badge bg-success-subtle text-success border badge-readable">Trend Guard ON</span>
             <?php endif; ?>
             <?php if (!empty($p['candleConfirmation'])): ?>
-                <span class="badge bg-primary-subtle text-primary border px-2 py-1">Bullish Bar ON</span>
+                <span class="badge bg-primary-subtle text-primary border badge-readable">Bullish Bar ON</span>
             <?php endif; ?>
-            <span class="badge bg-info-subtle text-dark border px-2 py-1">
+            <span class="badge bg-info-subtle text-dark border badge-readable">
                 TP: <?= ucfirst($p['tpModel'] ?? 'adaptive') ?>
             </span>
             <?php if (!empty($recordedProfile)): ?>
-                <span class="badge bg-warning-subtle text-dark border border-warning px-2 py-1" title="Hasil backtest otomatis tersimpan untuk meningkatkan kepastian setup">
+                <span class="badge bg-warning-subtle text-dark border border-warning badge-readable" title="Hasil backtest otomatis tersimpan untuk meningkatkan kepastian setup">
                     🧠 Terlatih <?= (int) $recordedProfile->backtest_count ?>x (Kepastian <?= number_format((float) $recordedProfile->certainty_score, 0) ?>%)
                 </span>
             <?php endif; ?>
-            <a href="#backtest-form-box" class="btn btn-sm btn-outline-primary">
+            <a href="#backtest-form-box" class="btn btn-sm btn-outline-primary px-3">
                 <?= \app\helpers\SvgHelper::icon('sliders') ?> Ganti Parameter
             </a>
         </div>
@@ -63,32 +62,32 @@ $trades = $res['recentTrades'] ?? [];
 
     <div class="card-body p-3 p-md-4">
         <!-- 3 KPI Cards: Combined, Train (In-Sample), Test (Out-of-Sample) -->
-        <div class="row g-3 mb-4">
+        <div class="row rsi-grid-wide mb-4">
             <!-- Out-of-Sample Test Card (Paling Utama) -->
             <div class="col-md-4 col-12">
                 <div class="card border-0 shadow-sm h-100 bg-success bg-opacity-10 border-top border-success border-3">
-                    <div class="card-body p-3">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="badge bg-success text-white px-2 py-1">TEST (OUT-OF-SAMPLE)</span>
-                            <small class="text-muted fw-bold"><?= $p['testRange']['bars'] ?> Bar Terbaru</small>
+                    <div class="card-body p-3 p-md-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
+                            <span class="badge bg-success text-white badge-readable">TEST (OUT-OF-SAMPLE)</span>
+                            <span class="rsi-micro-note fw-bold text-dark"><?= $p['testRange']['bars'] ?> Bar Terbaru</span>
                         </div>
-                        <div class="h3 mb-0 fw-bold text-success">
-                            <?= number_format($test['win_rate'], 1) ?>% <small class="fs-6 text-muted fw-normal">Win Rate</small>
+                        <div class="h3 mb-3 fw-bold text-success rsi-num">
+                            <?= number_format($test['win_rate'], 1) ?>% <small class="fs-6 fw-normal" style="color: #334155;">Win Rate</small>
                         </div>
-                        <div class="small mt-2 text-dark">
-                            <div class="d-flex justify-content-between">
+                        <div class="d-flex flex-column gap-2" style="font-size: 0.875rem; color: #1e293b;">
+                            <div class="d-flex justify-content-between gap-2">
                                 <span>Total Sinyal:</span>
-                                <strong><?= $test['total_signals'] ?> Trade</strong>
+                                <strong class="rsi-num"><?= $test['total_signals'] ?> Trade</strong>
                             </div>
-                            <div class="d-flex justify-content-between">
+                            <div class="d-flex justify-content-between gap-2">
                                 <span>Rata-rata Net Return:</span>
-                                <strong class="<?= $test['avg_net_return'] >= 0 ? 'text-success' : 'text-danger' ?>">
+                                <strong class="rsi-num <?= $test['avg_net_return'] >= 0 ? 'text-success' : 'text-danger' ?>">
                                     <?= ($test['avg_net_return'] >= 0 ? '+' : '') . number_format($test['avg_net_return'], 2) ?>%
                                 </strong>
                             </div>
-                            <div class="d-flex justify-content-between">
+                            <div class="d-flex justify-content-between gap-2">
                                 <span>Profit Factor:</span>
-                                <strong><?= number_format($test['profit_factor'], 2) ?></strong>
+                                <strong class="rsi-num"><?= number_format($test['profit_factor'], 2) ?></strong>
                             </div>
                         </div>
                     </div>
@@ -98,28 +97,28 @@ $trades = $res['recentTrades'] ?? [];
             <!-- In-Sample Train Card -->
             <div class="col-md-4 col-12">
                 <div class="card border-0 shadow-sm h-100 bg-primary bg-opacity-10 border-top border-primary border-3">
-                    <div class="card-body p-3">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="badge bg-primary text-white px-2 py-1">TRAIN (IN-SAMPLE)</span>
-                            <small class="text-muted fw-bold"><?= $p['trainRange']['bars'] ?> Bar Lampau</small>
+                    <div class="card-body p-3 p-md-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
+                            <span class="badge bg-primary text-white badge-readable">TRAIN (IN-SAMPLE)</span>
+                            <span class="rsi-micro-note fw-bold text-dark"><?= $p['trainRange']['bars'] ?> Bar Lampau</span>
                         </div>
-                        <div class="h3 mb-0 fw-bold text-primary">
-                            <?= number_format($train['win_rate'], 1) ?>% <small class="fs-6 text-muted fw-normal">Win Rate</small>
+                        <div class="h3 mb-3 fw-bold text-primary rsi-num">
+                            <?= number_format($train['win_rate'], 1) ?>% <small class="fs-6 fw-normal" style="color: #334155;">Win Rate</small>
                         </div>
-                        <div class="small mt-2 text-dark">
-                            <div class="d-flex justify-content-between">
+                        <div class="d-flex flex-column gap-2" style="font-size: 0.875rem; color: #1e293b;">
+                            <div class="d-flex justify-content-between gap-2">
                                 <span>Total Sinyal:</span>
-                                <strong><?= $train['total_signals'] ?> Trade</strong>
+                                <strong class="rsi-num"><?= $train['total_signals'] ?> Trade</strong>
                             </div>
-                            <div class="d-flex justify-content-between">
+                            <div class="d-flex justify-content-between gap-2">
                                 <span>Rata-rata Net Return:</span>
-                                <strong class="<?= $train['avg_net_return'] >= 0 ? 'text-success' : 'text-danger' ?>">
+                                <strong class="rsi-num <?= $train['avg_net_return'] >= 0 ? 'text-success' : 'text-danger' ?>">
                                     <?= ($train['avg_net_return'] >= 0 ? '+' : '') . number_format($train['avg_net_return'], 2) ?>%
                                 </strong>
                             </div>
-                            <div class="d-flex justify-content-between">
+                            <div class="d-flex justify-content-between gap-2">
                                 <span>Profit Factor:</span>
-                                <strong><?= number_format($train['profit_factor'], 2) ?></strong>
+                                <strong class="rsi-num"><?= number_format($train['profit_factor'], 2) ?></strong>
                             </div>
                         </div>
                     </div>
@@ -129,33 +128,33 @@ $trades = $res['recentTrades'] ?? [];
             <!-- Combined Full History Card -->
             <div class="col-md-4 col-12">
                 <div class="card border-0 shadow-sm h-100 bg-dark bg-opacity-10 border-top border-dark border-3">
-                    <div class="card-body p-3">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="badge bg-dark text-white px-2 py-1">KESELURUHAN (FULL DATA)</span>
-                            <small class="text-muted fw-bold">
+                    <div class="card-body p-3 p-md-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
+                            <span class="badge bg-dark text-white badge-readable">KESELURUHAN (FULL DATA)</span>
+                            <span class="rsi-micro-note fw-bold text-dark">
                                 <?= (int) $comb['total_signals'] ?> Tuntas<?php if (!empty($comb['open_signals'])): ?> &bull; <span class="text-warning-emphasis"><?= (int) $comb['open_signals'] ?> Open</span><?php endif; ?>
-                            </small>
+                            </span>
                         </div>
-                        <div class="h3 mb-0 fw-bold text-dark">
-                            <?= ($comb['total_net_return'] >= 0 ? '+' : '') . number_format($comb['total_net_return'], 2) ?>% <small class="fs-6 text-muted fw-normal">Kumulatif</small>
+                        <div class="h3 mb-3 fw-bold text-dark rsi-num">
+                            <?= ($comb['total_net_return'] >= 0 ? '+' : '') . number_format($comb['total_net_return'], 2) ?>% <small class="fs-6 fw-normal" style="color: #334155;">Kumulatif</small>
                         </div>
-                        <div class="small mt-2 text-dark">
-                            <?php
-                            $rLabels = \app\services\BacktestMetricsHelper::getTpRLabels((string) ($p['tpModel'] ?? 'adaptive'));
-                            $tp1RLabel = $rLabels['tp1'];
-                            $tp2RLabel = $rLabels['tp2'];
-                            ?>
-                            <div class="d-flex justify-content-between">
+                        <?php
+                        $rLabels = \app\services\BacktestMetricsHelper::getTpRLabels((string) ($p['tpModel'] ?? 'adaptive'));
+                        $tp1RLabel = $rLabels['tp1'];
+                        $tp2RLabel = $rLabels['tp2'];
+                        ?>
+                        <div class="d-flex flex-column gap-2" style="font-size: 0.875rem; color: #1e293b;">
+                            <div class="d-flex justify-content-between gap-2">
                                 <span>Hit Target TP1 (<?= Html::encode($tp1RLabel) ?>):</span>
-                                <strong class="text-success"><?= number_format($comb['tp1_hit_rate'], 1) ?>%</strong>
+                                <strong class="text-success rsi-num"><?= number_format($comb['tp1_hit_rate'], 1) ?>%</strong>
                             </div>
-                            <div class="d-flex justify-content-between">
+                            <div class="d-flex justify-content-between gap-2">
                                 <span>Hit Target TP2 (<?= Html::encode($tp2RLabel) ?>):</span>
-                                <strong class="text-success"><?= number_format($comb['tp2_hit_rate'], 1) ?>%</strong>
+                                <strong class="text-success rsi-num"><?= number_format($comb['tp2_hit_rate'], 1) ?>%</strong>
                             </div>
-                            <div class="d-flex justify-content-between">
+                            <div class="d-flex justify-content-between gap-2">
                                 <span>Hit SL / Rata Hold:</span>
-                                <strong><span class="text-danger"><?= number_format($comb['sl_hit_rate'], 1) ?>%</span> &bull; <?= number_format((float) ($comb['avg_holding_bars'] ?? 0), 1) ?> bar</strong>
+                                <strong class="rsi-num"><span class="text-danger"><?= number_format($comb['sl_hit_rate'], 1) ?>%</span> &bull; <?= number_format((float) ($comb['avg_holding_bars'] ?? 0), 1) ?> bar</strong>
                             </div>
                         </div>
                     </div>
@@ -164,95 +163,95 @@ $trades = $res['recentTrades'] ?? [];
         </div>
 
         <!-- Forward Return Horizon Table: +3, +5, +10, +20 Candle -->
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-header bg-light py-2 px-3 border-bottom">
+        <div class="card border shadow-none mb-4">
+            <div class="card-header bg-light py-3 px-3 px-md-4 border-bottom">
                 <h6 class="mb-0 fw-bold text-dark">
-                    <?= \app\helpers\SvgHelper::icon('clock-history') ?> Pertumbuhan Harga Pasca Sinyal Muncul (Forward Horizons)
+                    <?= \app\helpers\SvgHelper::icon('clock-history', ['class' => 'text-primary me-1']) ?> Pertumbuhan Harga Pasca Sinyal Muncul (Forward Horizons)
                 </h6>
             </div>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 text-center">
-                    <thead class="table-light small text-uppercase">
+                <table class="table rsi-table table-hover align-middle mb-0 text-center">
+                    <thead>
                         <tr>
-                            <th class="text-start ps-3">Horizon Pengujian</th>
-                            <th>Win Rate (+Harga)</th>
-                            <th>Rata-Rata Net Return (%)</th>
-                            <th>Peak Potensial (MFE)</th>
-                            <th>Drawdown Terdalam (MAE)</th>
-                            <th>Status Kehandalan</th>
+                            <th class="text-start" style="min-width: 240px;">Horizon Pengujian</th>
+                            <th style="min-width: 145px;">Win Rate (+Harga)</th>
+                            <th style="min-width: 185px;">Rata-Rata Net Return (%)</th>
+                            <th style="min-width: 160px;">Peak Potensial (MFE)</th>
+                            <th style="min-width: 175px;">Drawdown Terdalam (MAE)</th>
+                            <th style="min-width: 155px;">Status Kehandalan</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr>
-                            <td class="text-start ps-3 fw-bold">
+                            <td class="text-start fw-bold">
                                 <?= \app\helpers\SvgHelper::icon('arrow-right-short') ?> Dalam 3 Candle Berikutnya (+3)
                             </td>
-                            <td>
-                                <span class="badge bg-<?= $comb['ret_3d']['win_rate'] >= 50 ? 'success' : 'secondary' ?>">
+                            <td class="rsi-num">
+                                <span class="badge badge-readable bg-<?= $comb['ret_3d']['win_rate'] >= 50 ? 'success' : 'secondary' ?>">
                                     <?= number_format($comb['ret_3d']['win_rate'], 1) ?>%
                                 </span>
                             </td>
-                            <td class="fw-bold <?= $comb['ret_3d']['avg_net'] >= 0 ? 'text-success' : 'text-danger' ?>">
+                            <td class="fw-bold rsi-num <?= $comb['ret_3d']['avg_net'] >= 0 ? 'text-success' : 'text-danger' ?>">
                                 <?= ($comb['ret_3d']['avg_net'] >= 0 ? '+' : '') . number_format($comb['ret_3d']['avg_net'], 2) ?>%
                             </td>
-                            <td class="text-success small">+<?= number_format($comb['avg_mfe'] * 0.45, 2) ?>%</td>
-                            <td class="text-danger small"><?= number_format($comb['avg_mae'] * 0.55, 2) ?>%</td>
+                            <td class="text-success fw-semibold rsi-num">+<?= number_format($comb['avg_mfe'] * 0.45, 2) ?>%</td>
+                            <td class="text-danger fw-semibold rsi-num"><?= number_format($comb['avg_mae'] * 0.55, 2) ?>%</td>
                             <td>
-                                <span class="badge bg-light text-dark border"><?= $comb['ret_3d']['win_rate'] >= 55 ? 'Cepat Bereaksi' : 'Konsolidasi' ?></span>
+                                <span class="badge bg-light text-dark border badge-readable"><?= $comb['ret_3d']['win_rate'] >= 55 ? 'Cepat Bereaksi' : 'Konsolidasi' ?></span>
                             </td>
                         </tr>
                         <tr>
-                            <td class="text-start ps-3 fw-bold">
+                            <td class="text-start fw-bold">
                                 <?= \app\helpers\SvgHelper::icon('arrow-right-short') ?> Dalam 5 Candle Berikutnya (+5)
                             </td>
-                            <td>
-                                <span class="badge bg-<?= $comb['ret_5d']['win_rate'] >= 50 ? 'success' : 'secondary' ?>">
+                            <td class="rsi-num">
+                                <span class="badge badge-readable bg-<?= $comb['ret_5d']['win_rate'] >= 50 ? 'success' : 'secondary' ?>">
                                     <?= number_format($comb['ret_5d']['win_rate'], 1) ?>%
                                 </span>
                             </td>
-                            <td class="fw-bold <?= $comb['ret_5d']['avg_net'] >= 0 ? 'text-success' : 'text-danger' ?>">
+                            <td class="fw-bold rsi-num <?= $comb['ret_5d']['avg_net'] >= 0 ? 'text-success' : 'text-danger' ?>">
                                 <?= ($comb['ret_5d']['avg_net'] >= 0 ? '+' : '') . number_format($comb['ret_5d']['avg_net'], 2) ?>%
                             </td>
-                            <td class="text-success small">+<?= number_format($comb['avg_mfe'] * 0.70, 2) ?>%</td>
-                            <td class="text-danger small"><?= number_format($comb['avg_mae'] * 0.75, 2) ?>%</td>
+                            <td class="text-success fw-semibold rsi-num">+<?= number_format($comb['avg_mfe'] * 0.70, 2) ?>%</td>
+                            <td class="text-danger fw-semibold rsi-num"><?= number_format($comb['avg_mae'] * 0.75, 2) ?>%</td>
                             <td>
-                                <span class="badge bg-light text-dark border"><?= $comb['ret_5d']['win_rate'] >= 55 ? 'Momentum Reversal' : 'Wajar' ?></span>
+                                <span class="badge bg-light text-dark border badge-readable"><?= $comb['ret_5d']['win_rate'] >= 55 ? 'Momentum Reversal' : 'Wajar' ?></span>
                             </td>
                         </tr>
                         <tr>
-                            <td class="text-start ps-3 fw-bold">
+                            <td class="text-start fw-bold">
                                 <?= \app\helpers\SvgHelper::icon('arrow-right-short') ?> Dalam 10 Candle Berikutnya (+10)
                             </td>
-                            <td>
-                                <span class="badge bg-<?= $comb['ret_10d']['win_rate'] >= 50 ? 'success' : 'secondary' ?>">
+                            <td class="rsi-num">
+                                <span class="badge badge-readable bg-<?= $comb['ret_10d']['win_rate'] >= 50 ? 'success' : 'secondary' ?>">
                                     <?= number_format($comb['ret_10d']['win_rate'], 1) ?>%
                                 </span>
                             </td>
-                            <td class="fw-bold <?= $comb['ret_10d']['avg_net'] >= 0 ? 'text-success' : 'text-danger' ?>">
+                            <td class="fw-bold rsi-num <?= $comb['ret_10d']['avg_net'] >= 0 ? 'text-success' : 'text-danger' ?>">
                                 <?= ($comb['ret_10d']['avg_net'] >= 0 ? '+' : '') . number_format($comb['ret_10d']['avg_net'], 2) ?>%
                             </td>
-                            <td class="text-success small">+<?= number_format($comb['avg_mfe'] * 0.90, 2) ?>%</td>
-                            <td class="text-danger small"><?= number_format($comb['avg_mae'] * 0.90, 2) ?>%</td>
+                            <td class="text-success fw-semibold rsi-num">+<?= number_format($comb['avg_mfe'] * 0.90, 2) ?>%</td>
+                            <td class="text-danger fw-semibold rsi-num"><?= number_format($comb['avg_mae'] * 0.90, 2) ?>%</td>
                             <td>
-                                <span class="badge bg-light text-dark border"><?= $comb['ret_10d']['win_rate'] >= 55 ? 'Swing Optimal' : 'Evaluasi' ?></span>
+                                <span class="badge bg-light text-dark border badge-readable"><?= $comb['ret_10d']['win_rate'] >= 55 ? 'Swing Optimal' : 'Evaluasi' ?></span>
                             </td>
                         </tr>
                         <tr>
-                            <td class="text-start ps-3 fw-bold">
+                            <td class="text-start fw-bold">
                                 <?= \app\helpers\SvgHelper::icon('arrow-right-short') ?> Dalam 20 Candle Berikutnya (+20)
                             </td>
-                            <td>
-                                <span class="badge bg-<?= $comb['ret_20d']['win_rate'] >= 50 ? 'success' : 'secondary' ?>">
+                            <td class="rsi-num">
+                                <span class="badge badge-readable bg-<?= $comb['ret_20d']['win_rate'] >= 50 ? 'success' : 'secondary' ?>">
                                     <?= number_format($comb['ret_20d']['win_rate'], 1) ?>%
                                 </span>
                             </td>
-                            <td class="fw-bold <?= $comb['ret_20d']['avg_net'] >= 0 ? 'text-success' : 'text-danger' ?>">
+                            <td class="fw-bold rsi-num <?= $comb['ret_20d']['avg_net'] >= 0 ? 'text-success' : 'text-danger' ?>">
                                 <?= ($comb['ret_20d']['avg_net'] >= 0 ? '+' : '') . number_format($comb['ret_20d']['avg_net'], 2) ?>%
                             </td>
-                            <td class="text-success small">+<?= number_format($comb['avg_mfe'], 2) ?>%</td>
-                            <td class="text-danger small"><?= number_format($comb['avg_mae'], 2) ?>%</td>
+                            <td class="text-success fw-semibold rsi-num">+<?= number_format($comb['avg_mfe'], 2) ?>%</td>
+                            <td class="text-danger fw-semibold rsi-num"><?= number_format($comb['avg_mae'], 2) ?>%</td>
                             <td>
-                                <span class="badge bg-light text-dark border"><?= $comb['ret_20d']['win_rate'] >= 50 ? 'Trend Continuation' : 'Evaluasi Lanjutan' ?></span>
+                                <span class="badge bg-light text-dark border badge-readable"><?= $comb['ret_20d']['win_rate'] >= 50 ? 'Trend Continuation' : 'Evaluasi Lanjutan' ?></span>
                             </td>
                         </tr>
                     </tbody>
@@ -262,72 +261,76 @@ $trades = $res['recentTrades'] ?? [];
 
         <!-- Riwayat Trade Historis Terbaru -->
         <?php if (!empty($trades)): ?>
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+            <div class="card border shadow-none">
+                <div class="card-header bg-light py-3 px-3 px-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h6 class="mb-0 fw-bold text-dark">
-                        <?= \app\helpers\SvgHelper::icon('list-check') ?> Sampel Eksekusi Sinyal Historis (20 Terakhir)
+                        <?= \app\helpers\SvgHelper::icon('list-check', ['class' => 'text-primary me-1']) ?> Sampel Eksekusi Sinyal Historis (20 Terakhir)
                     </h6>
-                    <small class="text-muted">Total teruji: <?= count($trades) ?> trade &bull; Exit: Tunggu Minimal TP1 atau Stop Loss</small>
+                    <span class="rsi-micro-note">Total teruji: <strong class="text-dark"><?= count($trades) ?> trade</strong> &bull; Exit: Tunggu Minimal TP1 atau Stop Loss</span>
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 small">
-                        <thead class="table-light text-muted text-uppercase">
+                    <table class="table rsi-table table-hover align-middle mb-0">
+                        <thead>
                             <tr>
-                                <th class="ps-3">Tanggal Sinyal</th>
-                                <th>Setup / Pola</th>
-                                <th>RSI Sinyal</th>
-                                <th>Harga Beli</th>
-                                <th>Stop Loss</th>
-                                <th>TP1 / TP2</th>
-                                <th>Hasil Selesai</th>
-                                <th>Holding</th>
-                                <th>Net Return</th>
-                                <th class="pe-3 text-end">MAE / MFE</th>
+                                <th style="min-width: 175px;">Tanggal Sinyal</th>
+                                <th style="min-width: 155px;">Setup / Pola</th>
+                                <th style="min-width: 95px;">RSI Sinyal</th>
+                                <th style="min-width: 110px;">Harga Beli</th>
+                                <th style="min-width: 110px;">Stop Loss</th>
+                                <th style="min-width: 165px;">TP1 / TP2</th>
+                                <th style="min-width: 175px;">Hasil Selesai</th>
+                                <th style="min-width: 100px;">Holding</th>
+                                <th style="min-width: 115px;">Net Return</th>
+                                <th class="text-end" style="min-width: 145px;">MAE / MFE</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($trades as $t): ?>
                                 <tr>
-                                    <td class="ps-3 text-nowrap">
-                                        <strong><?= Html::encode($t['date']) ?></strong>
-                                        <span class="badge bg-<?= $t['split_type'] === 'test' ? 'success' : 'primary' ?>-subtle text-<?= $t['split_type'] === 'test' ? 'success' : 'primary' ?> border" style="font-size:0.65rem;">
-                                            <?= strtoupper($t['split_type']) ?>
-                                        </span>
+                                    <td class="text-nowrap">
+                                        <div class="d-inline-flex align-items-center gap-2">
+                                            <strong><?= Html::encode($t['date']) ?></strong>
+                                            <span class="badge badge-readable bg-<?= $t['split_type'] === 'test' ? 'success' : 'primary' ?>-subtle text-<?= $t['split_type'] === 'test' ? 'success' : 'primary' ?> border">
+                                                <?= strtoupper($t['split_type']) ?>
+                                            </span>
+                                        </div>
                                     </td>
                                     <td>
-                                        <span class="badge bg-<?= $t['badge_class'] ?? 'primary' ?>">
+                                        <span class="badge badge-readable bg-<?= $t['badge_class'] ?? 'primary' ?>">
                                             <?= Html::encode($t['signal_name']) ?>
                                         </span>
                                     </td>
-                                    <td><?= number_format($t['rsi_at_signal'], 1) ?></td>
-                                    <td class="fw-bold">$<?= number_format($t['entry_price'], 2) ?></td>
-                                    <td class="text-danger">$<?= number_format($t['stop_loss'], 2) ?></td>
-                                    <td>
-                                        <span class="text-success">$<?= number_format($t['target_tp1'], 2) ?></span> /
-                                        <span class="text-primary">$<?= number_format($t['target_tp2'], 2) ?></span>
+                                    <td class="fw-semibold rsi-num"><?= number_format($t['rsi_at_signal'], 1) ?></td>
+                                    <td class="fw-bold rsi-num">$<?= number_format($t['entry_price'], 2) ?></td>
+                                    <td class="text-danger fw-semibold rsi-num">$<?= number_format($t['stop_loss'], 2) ?></td>
+                                    <td class="rsi-num text-nowrap">
+                                        <span class="text-success fw-semibold">$<?= number_format($t['target_tp1'], 2) ?></span>
+                                        <span class="mx-1 text-muted">/</span>
+                                        <span class="text-primary fw-semibold">$<?= number_format($t['target_tp2'], 2) ?></span>
                                     </td>
                                     <td>
                                         <?php if (!empty($t['hit_tp2'])): ?>
-                                            <span class="badge bg-success">HIT TP2 (+<?= number_format($t['tp2_gain_pct'], 1) ?>%)</span>
+                                            <span class="badge bg-success badge-readable">HIT TP2 (+<?= number_format($t['tp2_gain_pct'], 1) ?>%)</span>
                                         <?php elseif (($t['exit_reason'] ?? '') === 'TP1_PARTIAL_BEP'): ?>
-                                            <span class="badge bg-success">TP1 + BEP</span>
+                                            <span class="badge bg-success badge-readable">TP1 + BEP</span>
                                         <?php elseif (!empty($t['hit_tp1'])): ?>
-                                            <span class="badge bg-success">HIT TP1 (+<?= number_format($t['tp1_gain_pct'], 1) ?>%)</span>
+                                            <span class="badge bg-success badge-readable">HIT TP1 (+<?= number_format($t['tp1_gain_pct'], 1) ?>%)</span>
                                         <?php elseif (!empty($t['hit_sl'])): ?>
-                                            <span class="badge bg-danger">HIT STOP LOSS</span>
+                                            <span class="badge bg-danger badge-readable">HIT STOP LOSS</span>
                                         <?php elseif (($t['exit_reason'] ?? '') === 'OPEN_POSITION' || !empty($t['is_open'])): ?>
-                                            <span class="badge bg-warning text-dark">⏳ MASIH OPEN (Belum TP1/SL)</span>
+                                            <span class="badge bg-warning text-dark badge-readable">⏳ MASIH OPEN (Belum TP1/SL)</span>
                                         <?php else: ?>
-                                            <span class="badge bg-secondary">TIME EXIT</span>
+                                            <span class="badge bg-secondary badge-readable">TIME EXIT</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td><?= $t['holding_bars'] ?> Bar</td>
-                                    <td class="fw-bold <?= $t['trade_net_ret'] >= 0 ? 'text-success' : 'text-danger' ?>">
+                                    <td class="rsi-num"><?= $t['holding_bars'] ?> Bar</td>
+                                    <td class="fw-bold rsi-num <?= $t['trade_net_ret'] >= 0 ? 'text-success' : 'text-danger' ?>">
                                         <?= ($t['trade_net_ret'] >= 0 ? '+' : '') . number_format($t['trade_net_ret'], 2) ?>%
                                     </td>
-                                    <td class="pe-3 text-end text-nowrap">
-                                        <span class="text-danger small"><?= number_format($t['mae_pct'], 1) ?>%</span> /
-                                        <span class="text-success small">+<?= number_format($t['mfe_pct'], 1) ?>%</span>
+                                    <td class="text-end text-nowrap rsi-num">
+                                        <span class="text-danger fw-semibold"><?= number_format($t['mae_pct'], 1) ?>%</span>
+                                        <span class="mx-1 text-muted">/</span>
+                                        <span class="text-success fw-semibold">+<?= number_format($t['mfe_pct'], 1) ?>%</span>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -338,4 +341,3 @@ $trades = $res['recentTrades'] ?? [];
         <?php endif; ?>
     </div>
 </div>
-
