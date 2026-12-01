@@ -25,24 +25,24 @@ $isPresetMomentum = ($model->maxPrice == 20 && $model->minVolumeGrowth == 0.3);
 
 <!-- Filter & Presets Card -->
 <div class="card border-0 shadow-sm mb-4 filter-card-unified">
-    <div class="card-header bg-white border-bottom py-2 px-3 filter-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="filter-card-title fw-bold text-dark">
+    <div class="card-header bg-white border-bottom app-card-header filter-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="filter-card-title fw-bold text-dark" style="font-size: 0.95rem;">
             <?= \app\helpers\SvgHelper::icon('funnel', ['class' => 'text-primary me-1']) ?> Parameter Filter Scanner &amp; Akumulasi
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <span class="badge bg-light text-dark border">Mode: <?= strtoupper($model->mode ?? 'weekly') ?></span>
+        <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
+            <span class="badge bg-light text-dark border badge-readable">Mode: <?= strtoupper($model->mode ?? 'weekly') ?></span>
             <?= Html::a(
                 \app\helpers\SvgHelper::icon('graph-up') . ' Validasi & Backtesting',
                 ['/scanner/backtest'],
-                ['class' => 'btn btn-xs btn-outline-primary py-1 px-2 fw-semibold', 'title' => 'Uji empiris efektivitas threshold RVOL, CMF & Net Buy dengan walk-forward validation']
+                ['class' => 'btn btn-sm btn-outline-primary px-3 fw-semibold', 'title' => 'Uji empiris efektivitas threshold RVOL, CMF & Net Buy dengan walk-forward validation']
             ) ?>
-            <?= Html::a(\app\helpers\SvgHelper::icon('arrow-counterclockwise') . ' Reset', ['/scanner/index', 'mode' => $model->mode], ['class' => 'btn btn-xs btn-outline-secondary py-1 px-2']) ?>
+            <?= Html::a(\app\helpers\SvgHelper::icon('arrow-counterclockwise') . ' Reset', ['/scanner/index', 'mode' => $model->mode], ['class' => 'btn btn-sm btn-outline-secondary px-3']) ?>
         </div>
     </div>
 
     <!-- Quick Presets Pills Bar -->
-    <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap align-items-center gap-2 preset-pills-bar">
-        <span class="preset-pills-title text-muted small fw-bold">
+    <div class="bg-light border-bottom d-flex flex-wrap align-items-center preset-pills-bar app-preset-bar">
+        <span class="preset-pills-title fw-bold me-1">
             <?= \app\helpers\SvgHelper::icon('lightning-fill', ['class' => 'text-warning me-1']) ?> Presets (<?= $isDaily ? 'Daily' : 'Weekly' ?>):
         </span>
         
@@ -139,41 +139,41 @@ $isPresetMomentum = ($model->maxPrice == 20 && $model->minVolumeGrowth == 0.3);
         <?php endif; ?>
     </div>
 
-    <div class="card-body p-3 filter-card-body">
+    <div class="card-body p-3 p-md-4 filter-card-body">
         <?php $form = ActiveForm::begin([
             'action' => ['/scanner/index'],
             'method' => 'get',
             'fieldConfig' => [
                 'template' => '{label}{input}{error}',
-                'options' => ['class' => 'mb-2'],
-                'labelOptions' => ['class' => 'form-label small fw-bold text-muted mb-1'],
+                'options' => ['class' => 'mb-0'],
+                'labelOptions' => ['class' => 'form-label mb-2'],
                 'inputOptions' => ['class' => 'form-control form-control-sm'],
             ],
         ]) ?>
             <!-- Row 1: Identitas & Sektor -->
-            <div class="row g-2">
-                <div class="col-md-2 col-6">
+            <div class="row app-grid-wide">
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
                     <?= $form->field($model, 'symbol')->textInput(['placeholder' => 'Cth: NVDA, AAPL']) ?>
                 </div>
-                <div class="col-md-2 col-6">
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
                     <?= $form->field($model, 'mode')->dropDownList(
                         ['weekly' => 'Weekly (Mingguan)', 'daily' => 'Daily (Harian)'],
                         ['class' => 'form-select form-select-sm', 'id' => 'mode', 'onchange' => 'this.form.submit()']
                     ) ?>
                 </div>
-                <div class="col-md-2 col-6">
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
                     <?= $form->field($model, 'exchange')->dropDownList(
                         ['NASDAQ' => 'NASDAQ', 'NYSE' => 'NYSE', 'NYSEARCA' => 'NYSEARCA', 'AMEX' => 'AMEX', 'IDX' => 'IDX (BEI)'],
                         ['prompt' => 'Semua Bursa', 'class' => 'form-select form-select-sm', 'id' => 'exchange']
                     ) ?>
                 </div>
-                <div class="col-md-3 col-6">
+                <div class="col-xl-3 col-md-6 col-sm-6 col-12">
                     <?= $form->field($model, 'sector')->dropDownList(
                         ['' => 'Semua Sektor'] + app\models\Stock::find()->select('sector')->distinct()->where(['not', ['sector' => null]])->indexBy('sector')->column(),
                         ['class' => 'form-select form-select-sm']
                     ) ?>
                 </div>
-                <div class="col-md-3 col-12">
+                <div class="col-xl-3 col-md-6 col-12">
                     <?= $form->field($model, 'signal')->dropDownList(
                         ['' => 'Semua Sinyal'] + \app\models\WeeklyAnalysis::SIGNALS,
                         ['class' => 'form-select form-select-sm']
@@ -182,43 +182,43 @@ $isPresetMomentum = ($model->maxPrice == 20 && $model->minVolumeGrowth == 0.3);
             </div>
 
             <!-- Row 2: Metrik Volume & Skor -->
-            <div class="row g-2 mt-1">
-                <div class="col-md-2 col-6">
+            <div class="row app-grid-wide mt-1">
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
                     <?= $form->field($model, 'minBuyRatio')->textInput(['placeholder' => 'Cth: 0.65 atau 65%'])->label('Min Buy Ratio (0.0 - 1.0)') ?>
                 </div>
-                <div class="col-md-2 col-6">
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
                     <?php if ($isDaily): ?>
                         <?= $form->field($model, 'minChangePct')->textInput(['placeholder' => 'Cth: 2.0 (+2%)'])->label('Min Perubahan Hari Ini (%)') ?>
                     <?php else: ?>
                         <?= $form->field($model, 'minVolumeGrowth')->textInput(['placeholder' => 'Cth: 0.5 (50%)'])->label('Min Vol Growth') ?>
                     <?php endif; ?>
                 </div>
-                <div class="col-md-2 col-6">
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
                     <?= $form->field($model, 'minRvol')->textInput(['placeholder' => 'Cth: 1.5 atau 2.0'])->label('Min RVOL (Relatif)') ?>
                 </div>
-                <div class="col-md-3 col-6">
+                <div class="col-xl-3 col-md-6 col-sm-6 col-12">
                     <?= $form->field($model, 'minScore')->textInput(['placeholder' => 'Cth: 70'])->label('Min Skor Komposit (0-100)') ?>
                 </div>
-                <div class="col-md-3 col-12">
+                <div class="col-xl-3 col-md-6 col-12">
                     <?= $form->field($model, 'minVolume')->textInput(['placeholder' => 'Cth: 500,000'])->label('Min Total Volume (Lembar)') ?>
                 </div>
             </div>
 
             <!-- Row 3: Rentang Harga & Market Cap -->
-            <div class="row g-2 mt-1">
-                <div class="col-md-2 col-6">
+            <div class="row app-grid-wide mt-1">
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
                     <?= $form->field($model, 'minPrice')->textInput(['placeholder' => 'Min $'])->label('Harga Minimal ($)') ?>
                 </div>
-                <div class="col-md-2 col-6">
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
                     <?= $form->field($model, 'maxPrice')->textInput(['placeholder' => 'Maks $'])->label('Harga Maksimal ($)') ?>
                 </div>
-                <div class="col-md-3 col-6">
+                <div class="col-xl-3 col-md-4 col-sm-6 col-12">
                     <?= $form->field($model, 'minMarketCap')->textInput(['placeholder' => 'Cth: 1000000000 (1B)'])->label('Min Market Cap ($)') ?>
                 </div>
-                <div class="col-md-3 col-6">
+                <div class="col-xl-3 col-md-6 col-sm-6 col-12">
                     <?= $form->field($model, 'maxMarketCap')->textInput(['placeholder' => 'Cth: 50000000000 (50B)'])->label('Maks Market Cap ($)') ?>
                 </div>
-                <div class="col-md-2 col-12">
+                <div class="col-xl-2 col-md-6 col-12">
                     <?= $form->field($model, 'limit')->dropDownList(
                         [25 => '25 Baris', 50 => '50 Baris', 100 => '100 Baris', 200 => '200 Baris'],
                         ['class' => 'form-select form-select-sm']
@@ -227,8 +227,8 @@ $isPresetMomentum = ($model->maxPrice == 20 && $model->minVolumeGrowth == 0.3);
             </div>
 
             <!-- Row 4: Deteksi Pola Akumulasi & Papan Transaksi (Khusus BEI) -->
-            <div class="row g-2 mt-1 pt-2 border-top">
-                <div class="col-md-6 col-12">
+            <div class="row app-grid-wide mt-2 pt-3 border-top">
+                <div class="col-lg-6 col-12">
                     <?= $form->field($model, 'pattern')->dropDownList(
                         [
                             '' => 'Semua Pola / Tanpa Filter Pola',
@@ -241,7 +241,7 @@ $isPresetMomentum = ($model->maxPrice == 20 && $model->minVolumeGrowth == 0.3);
                         ['class' => 'form-select form-select-sm border-primary fw-semibold']
                     )->label('Deteksi Pola Akumulasi / Distribusi') ?>
                 </div>
-                <div class="col-md-3 col-6">
+                <div class="col-lg-3 col-md-6 col-12">
                     <?= $form->field($model, 'marketBoard')->dropDownList(
                         [
                             'REGULAR' => 'Reguler (RG) - Standar',
@@ -251,23 +251,23 @@ $isPresetMomentum = ($model->maxPrice == 20 && $model->minVolumeGrowth == 0.3);
                         ['class' => 'form-select form-select-sm']
                     )->label('Papan Pasar (Khusus BEI)') ?>
                 </div>
-                <div class="col-md-3 col-6 d-flex align-items-end">
-                    <div class="small text-muted pb-2">
-                        <span class="badge bg-light text-secondary border">Guardrails Aktif</span>
-                        <span class="d-none d-md-inline" title="Mengecualikan lonjakan palsu, suspensi, dan low-volume pumps">Penalti &amp; False-Filter</span>
+                <div class="col-lg-3 col-md-6 col-12 d-flex align-items-end">
+                    <div class="app-micro-note pb-1 d-flex flex-wrap align-items-center gap-2">
+                        <span class="badge bg-light text-dark border badge-readable">Guardrails Aktif</span>
+                        <span title="Mengecualikan lonjakan palsu, suspensi, dan low-volume pumps">Penalti &amp; False-Filter</span>
                     </div>
                 </div>
             </div>
 
             <!-- Tombol Aksi -->
-            <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
-                <div class="small text-muted">
-                    <?= \app\helpers\SvgHelper::icon('info-circle', ['class' => 'me-1']) ?> Data diurutkan otomatis berdasarkan <strong>Skor Tertinggi</strong> &amp; <strong>Volume Akumulasi</strong>.
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4 pt-3 border-top">
+                <div class="app-micro-note">
+                    <?= \app\helpers\SvgHelper::icon('info-circle', ['class' => 'text-primary me-1']) ?> Data diurutkan otomatis berdasarkan <strong class="text-dark">Skor Tertinggi</strong> &amp; <strong class="text-dark">Volume Akumulasi</strong>.
                 </div>
-                <div class="d-flex gap-2">
+                <div class="d-flex flex-wrap gap-2 gap-md-3">
                     <?= Html::a(\app\helpers\SvgHelper::icon('x-circle') . ' Reset', ['/scanner/index', 'mode' => $model->mode], ['class' => 'btn btn-outline-secondary btn-sm px-3']) ?>
                     <?= Html::submitButton(\app\helpers\SvgHelper::icon('search') . ' Terapkan Filter', ['class' => 'btn btn-primary btn-sm px-4 fw-bold']) ?>
-                    <button type="submit" class="btn btn-warning btn-sm px-3" id="btn-run-scan">
+                    <button type="submit" class="btn btn-warning text-dark fw-semibold btn-sm px-3 shadow-sm" id="btn-run-scan">
                         <span class="btn-text"><?= \app\helpers\SvgHelper::icon('arrow-clockwise') ?> Jalankan Scan Harian</span>
                         <span class="scan-progress" style="display:none">
                             <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>

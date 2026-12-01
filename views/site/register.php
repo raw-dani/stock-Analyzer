@@ -36,12 +36,12 @@ $this->title = 'Daftar Akun Baru - Stock Analyzer Pro';
                                     <div class="fw-bold fs-5 text-white lh-1">
                                         Stock Analyzer <span class="text-emerald">Pro</span>
                                     </div>
-                                    <span class="text-slate-400" style="font-size: 0.72rem; letter-spacing: 0.02em;">
+                                    <span class="text-slate-300" style="font-size: 0.78rem; letter-spacing: 0.03em;">
                                         TRADER ONBOARDING HUB
                                     </span>
                                 </div>
                             </div>
-                            <p class="text-slate-300 small mb-0" style="line-height: 1.5; font-size: 0.84rem;">
+                            <p class="text-slate-300 mb-0" style="line-height: 1.6; font-size: 0.875rem;">
                                 Bergabung dengan komunitas trader mandiri dan eksekusi strategi saham berbasis volume serta probabilitas terukur.
                             </p>
                         </div>
@@ -49,18 +49,18 @@ $this->title = 'Daftar Akun Baru - Stock Analyzer Pro';
                         <!-- Live Terminal Snapshot Widget -->
                         <div class="position-relative z-2 my-4 d-none d-md-block">
                             <div class="auth-terminal-widget p-3 rounded-3 mb-3">
-                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                                     <div class="d-inline-flex align-items-center gap-1.5">
                                         <span class="live-pulse-dot"></span>
-                                        <span class="small fw-bold text-white text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">AKSES ANGGOTA PENUH</span>
+                                        <span class="fw-bold text-white text-uppercase" style="font-size: 0.76rem; letter-spacing: 0.04em;">AKSES ANGGOTA PENUH</span>
                                     </div>
-                                    <span class="badge text-white fw-bold" style="background-color: #059669 !important; font-size: 0.68rem;">100% Gratis</span>
+                                    <span class="badge badge-readable text-white fw-bold" style="background-color: #059669 !important;">100% Gratis</span>
                                 </div>
                                 <div class="text-white mb-2">
-                                    <div class="fw-bold fs-6">8,000+ Emiten Wall Street &bull; Crypto 24/7</div>
-                                    <div class="text-slate-400" style="font-size: 0.72rem;">Platform Analisis Teknikal Terpadu</div>
+                                    <div class="fw-bold fs-6 app-num">8,000+ Emiten Wall Street &bull; Crypto 24/7</div>
+                                    <div class="text-slate-300" style="font-size: 0.8rem;">Platform Analisis Teknikal Terpadu</div>
                                 </div>
-                                <div class="pt-2 border-top border-white border-opacity-10 d-flex justify-content-between text-slate-300" style="font-size: 0.72rem;">
+                                <div class="pt-2 border-top border-white border-opacity-10 d-flex justify-content-between gap-2 text-slate-300" style="font-size: 0.78rem;">
                                     <span><i class="bi bi-shield-check text-emerald me-1"></i>Averaging Plan</span>
                                     <span><i class="bi bi-star-fill text-warning me-1"></i>Watchlist</span>
                                     <span><i class="bi bi-cpu text-info me-1"></i>AI Blog Info</span>
@@ -71,19 +71,19 @@ $this->title = 'Daftar Akun Baru - Stock Analyzer Pro';
                             <div class="d-flex flex-column gap-2.5 auth-feature-list">
                                 <div class="d-flex align-items-start gap-2">
                                     <span class="feature-icon-bullet text-emerald"><i class="bi bi-check2-circle"></i></span>
-                                    <div class="text-slate-300" style="font-size: 0.8rem;">
+                                    <div class="text-slate-300" style="font-size: 0.84rem; line-height: 1.5;">
                                         <strong class="text-white">Scanner Volume Lengkap:</strong> Akses radar RVOL, Confluence, &amp; Double Bottom.
                                     </div>
                                 </div>
                                 <div class="d-flex align-items-start gap-2">
                                     <span class="feature-icon-bullet text-info"><i class="bi bi-check2-circle"></i></span>
-                                    <div class="text-slate-300" style="font-size: 0.8rem;">
+                                    <div class="text-slate-300" style="font-size: 0.84rem; line-height: 1.5;">
                                         <strong class="text-white">Averaging &amp; Portfolio Tracker:</strong> Atur modal masuk bertahap tanpa spekulasi buta.
                                     </div>
                                 </div>
                                 <div class="d-flex align-items-start gap-2">
                                     <span class="feature-icon-bullet text-warning"><i class="bi bi-check2-circle"></i></span>
-                                    <div class="text-slate-300" style="font-size: 0.8rem;">
+                                    <div class="text-slate-300" style="font-size: 0.84rem; line-height: 1.5;">
                                         <strong class="text-white">Trading Plan Terarah:</strong> Rekomendasi level Entry, TP, &amp; SL disiplin.
                                     </div>
                                 </div>
@@ -91,7 +91,7 @@ $this->title = 'Daftar Akun Baru - Stock Analyzer Pro';
                         </div>
 
                         <!-- Sidebar Footer -->
-                        <div class="position-relative z-2 pt-3 border-top border-white border-opacity-10 text-slate-400 d-flex align-items-center gap-1.5" style="font-size: 0.75rem;">
+                        <div class="position-relative z-2 pt-3 border-top border-white border-opacity-10 text-slate-300 d-flex align-items-center gap-1.5" style="font-size: 0.8rem; line-height: 1.45;">
                             <i class="bi bi-lightning-charge-fill text-warning"></i>
                             <span>Akses Instan Tanpa Kartu Kredit &bull; Data Terenkripsi Aman</span>
                         </div>
@@ -103,14 +103,14 @@ $this->title = 'Daftar Akun Baru - Stock Analyzer Pro';
                     <div class="col-md-7 p-4 p-lg-5 d-flex flex-column justify-content-center bg-white">
                         <div class="mb-4">
                             <div class="d-flex align-items-center justify-content-between mb-2">
-                                <span class="badge auth-badge-pill-emerald">
+                                <span class="badge auth-badge-pill-emerald badge-readable">
                                     <i class="bi bi-stars me-1 text-emerald"></i> Pendaftaran Akun Cepat
                                 </span>
                             </div>
-                            <h2 class="h3 fw-bold text-slate-900 mb-1" style="color: #0f172a; letter-spacing: -0.02em;">
+                            <h1 class="h3 fw-bold text-slate-900 mb-1" style="color: #0f172a; letter-spacing: -0.02em;">
                                 Buat Akun Trader Anda
-                            </h2>
-                            <p class="text-slate-700 small mb-0" style="color: #334155; font-weight: 500;">
+                            </h1>
+                            <p class="text-slate-700 mb-0" style="color: #334155; font-size: 0.9rem; font-weight: 500; line-height: 1.55;">
                                 Bergabung dalam hitungan detik untuk mulai memantau sinyal saham Wall Street.
                             </p>
                         </div>
@@ -192,7 +192,7 @@ $this->title = 'Daftar Akun Baru - Stock Analyzer Pro';
                                     <i class="bi bi-eye"></i>
                                 </button>
                             </div>
-                            <div class="form-text text-slate-600 fw-medium small mt-1" style="font-size: 0.75rem;">
+                            <div class="form-text text-slate-600 fw-medium mt-1" style="font-size: 0.8rem;">
                                 Gunakan minimal 6 karakter dengan kombinasi yang aman.
                             </div>
                         </div>

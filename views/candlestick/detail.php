@@ -125,218 +125,213 @@ $markPoints = [
 ?>
 
 <!-- Header Saham & Navigasi Timeframe -->
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-    <div>
-        <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
-            <h1 class="h3 mb-0 fw-bold text-dark">
-                <?= Html::encode($stock->symbol) ?>
-            </h1>
-            <span class="fs-4 fw-bold text-dark ms-1">$<?= number_format((float) $analysis['last_price'], 2) ?></span>
-            <?php if ($analysis['price_change_pct'] >= 0): ?>
-                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 fs-7">
-                    <?= \app\helpers\SvgHelper::icon('arrow-up-short') ?> +<?= number_format((float) $analysis['price_change_pct'], 2) ?>%
-                </span>
-            <?php else: ?>
-                <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 fs-7">
-                    <?= \app\helpers\SvgHelper::icon('arrow-down-short') ?> <?= number_format((float) $analysis['price_change_pct'], 2) ?>%
-                </span>
-            <?php endif; ?>
-            <span class="badge bg-light text-secondary border"><?= Html::encode($stock->exchange) ?></span>
-            <span class="badge bg-<?= $actionBadgeColor ?> px-2 py-1 shadow-sm">
-                <?= Html::encode($action) ?>
-            </span>
-            <span class="badge bg-<?= $analysis['pattern_badge'] ?> px-2 py-1 shadow-sm">
-                <?= $analysis['pattern_icon'] ?> <?= Html::encode($analysis['pattern_name']) ?>
-            </span>
-            <?php if (!empty($analysis['confirmation_status'])): ?>
-                <span class="badge bg-<?= $analysis['confirmation_status'] === 'CONFIRMED' ? 'success' : 'info text-dark' ?> px-2 py-1 shadow-sm">
-                    <?= $analysis['confirmation_status'] === 'CONFIRMED' ? '✓ Confirmed Signal' : '⚡ Early Detection' ?>
-                </span>
-            <?php endif; ?>
-            <span class="badge bg-dark px-2 py-1 shadow-sm">
-                Setup: <?= Html::encode($analysis['setup_quality'] ?? 'STANDARD') ?> (<?= $analysis['confidence_score'] ?? 0 ?>%)
-            </span>
-        </div>
-        <p class="text-muted small mb-0">
-            <?= Html::encode($stock->name) ?> &bull; Sektor: <strong><?= Html::encode($stock->sector ?? 'Umum') ?></strong>
-            &bull; Tanggal Bar Pola: <strong><?= Html::encode($analysis['bar_date']) ?></strong>
-            <?php if (!empty($analysis['is_fallback_daily'])): ?>
-                &bull; <span class="badge bg-warning text-dark">Data Intraday belum tersedia, analisis memakai data 1D Daily Fallback</span>
-            <?php endif; ?>
-        </p>
-    </div>
+<div class="card border-0 shadow-sm mb-4 app-hero-header">
+    <div class="card-body p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start align-items-lg-center gap-3 gap-lg-4">
+            <div style="max-width: 780px;">
+                <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                    <h1 class="app-hero-title mb-0">
+                        <?= Html::encode($stock->symbol) ?>
+                        <small class="fs-6 fw-normal" style="color: #475569;">&mdash; <?= Html::encode($stock->name) ?></small>
+                    </h1>
+                    <span class="fs-4 fw-bold text-dark app-num">$<?= number_format((float) $analysis['last_price'], 2) ?></span>
+                    <?php if ($analysis['price_change_pct'] >= 0): ?>
+                        <span class="badge bg-success-subtle text-success border border-success badge-readable app-num">
+                            <?= \app\helpers\SvgHelper::icon('arrow-up-short') ?> +<?= number_format((float) $analysis['price_change_pct'], 2) ?>%
+                        </span>
+                    <?php else: ?>
+                        <span class="badge bg-danger-subtle text-danger border border-danger badge-readable app-num">
+                            <?= \app\helpers\SvgHelper::icon('arrow-down-short') ?> <?= number_format((float) $analysis['price_change_pct'], 2) ?>%
+                        </span>
+                    <?php endif; ?>
+                    <span class="badge bg-light text-dark border badge-readable"><?= Html::encode($stock->exchange) ?></span>
+                    <span class="badge bg-<?= $actionBadgeColor ?> badge-readable shadow-sm">
+                        <?= Html::encode($action) ?>
+                    </span>
+                    <span class="badge bg-<?= $analysis['pattern_badge'] ?> badge-readable shadow-sm">
+                        <?= $analysis['pattern_icon'] ?> <?= Html::encode($analysis['pattern_name']) ?>
+                    </span>
+                    <?php if (!empty($analysis['confirmation_status'])): ?>
+                        <span class="badge bg-<?= $analysis['confirmation_status'] === 'CONFIRMED' ? 'success' : 'info text-dark' ?> badge-readable shadow-sm">
+                            <?= $analysis['confirmation_status'] === 'CONFIRMED' ? '✓ Confirmed Signal' : '⚡ Early Detection' ?>
+                        </span>
+                    <?php endif; ?>
+                    <span class="badge bg-dark badge-readable shadow-sm">
+                        Setup: <?= Html::encode($analysis['setup_quality'] ?? 'STANDARD') ?> (<?= $analysis['confidence_score'] ?? 0 ?>%)
+                    </span>
+                </div>
+                <p class="app-hero-desc mb-0" style="color: #334155; font-size: 0.92rem; line-height: 1.6;">
+                    Sektor: <strong class="text-dark"><?= Html::encode($stock->sector ?? 'Umum') ?></strong>
+                    <span class="mx-2">&bull;</span>
+                    Tanggal Bar Pola: <strong class="text-dark app-num"><?= Html::encode($analysis['bar_date']) ?></strong>
+                    <?php if (!empty($analysis['is_fallback_daily'])): ?>
+                        <span class="mx-2">&bull;</span>
+                        <span class="badge bg-warning text-dark badge-readable">Data Intraday belum tersedia, analisis memakai data 1D Daily Fallback</span>
+                    <?php endif; ?>
+                </p>
+            </div>
 
-    <!-- Timeframe Switcher Button Group -->
-    <div class="d-flex flex-wrap align-items-center gap-2">
-        <div class="btn-group btn-group-sm shadow-sm" role="group">
-            <?php foreach ($timeframes as $tfKey => $tfLabel): ?>
+            <!-- Timeframe Switcher Button Group -->
+            <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
+                <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm flex-wrap" role="group" aria-label="Timeframe Selector">
+                    <?php foreach ($timeframes as $tfKey => $tfLabel): ?>
+                        <?= Html::a(
+                            Html::encode($tfLabel),
+                            ['/candlestick/detail', 'symbol' => $stock->symbol, 'timeframe' => $tfKey],
+                            ['class' => 'btn-tf btn btn-sm rounded-pill px-3 ' . ((int) $params['timeframe'] === (int) $tfKey ? 'active' : '')]
+                        ) ?>
+                    <?php endforeach; ?>
+                </div>
+                <a href="https://www.tradingview.com/chart/?symbol=<?= !empty($stock->exchange) ? urlencode($stock->exchange . ':' . $stock->symbol) : urlencode($stock->symbol) ?>"
+                   target="_blank"
+                   class="btn btn-sm btn-outline-dark shadow-sm px-3">
+                    <?= \app\helpers\SvgHelper::icon('box-arrow-up-right', ['class' => 'me-1']) ?> TradingView
+                </a>
                 <?= Html::a(
-                    Html::encode($tfLabel),
-                    ['/candlestick/detail', 'symbol' => $stock->symbol, 'timeframe' => $tfKey],
-                    ['class' => 'btn btn-sm ' . ((int) $params['timeframe'] === (int) $tfKey ? 'btn-primary' : 'btn-outline-secondary')]
+                    \app\helpers\SvgHelper::icon('arrow-left') . ' Kembali ke Scanner',
+                    ['/candlestick/index', 'timeframe' => $params['timeframe']],
+                    ['class' => 'btn btn-sm btn-outline-secondary shadow-sm px-3']
                 ) ?>
-            <?php endforeach; ?>
+                <?= \app\widgets\BlogQuickPostWidget::widget([
+                    'symbol' => $stock->symbol,
+                    'stockName' => $stock->name,
+                    'timeFrame' => (((int) $params['timeframe'] === 24 || (int) $params['timeframe'] === 0) ? '1D' : "{$params['timeframe']}H"),
+                    'strategyName' => 'candlestick',
+                    'category' => 'Candlestick Pattern',
+                    'analysisDate' => date('Y-m-d'),
+                    'targetElementId' => 'candlestick-echart',
+                    'metrics' => [
+                        'action' => $action,
+                        'pattern_name' => $analysis['pattern_name'] ?? null,
+                        'entry_price' => $analysis['entry_price'] ?? null,
+                        'stop_loss' => $analysis['stop_loss'] ?? null,
+                        'target_1' => $analysis['target_1'] ?? null,
+                        'target_2' => $analysis['target_2'] ?? null,
+                        'risk_reward' => $analysis['risk_reward'] ?? null,
+                        'last_price' => $analysis['last_price'] ?? null,
+                        'rvol' => $analysis['rvol'] ?? null,
+                        'reliability' => $analysis['reliability'] ?? null,
+                    ],
+                ]) ?>
+            </div>
         </div>
-        <a href="https://www.tradingview.com/chart/?symbol=<?= !empty($stock->exchange) ? urlencode($stock->exchange . ':' . $stock->symbol) : urlencode($stock->symbol) ?>"
-           target="_blank"
-           class="btn btn-sm btn-outline-dark shadow-sm">
-            <?= \app\helpers\SvgHelper::icon('box-arrow-up-right', ['class' => 'me-1']) ?> TradingView
-        </a>
-        <?= Html::a(
-            \app\helpers\SvgHelper::icon('arrow-left') . ' Kembali ke Scanner',
-            ['/candlestick/index', 'timeframe' => $params['timeframe']],
-            ['class' => 'btn btn-sm btn-outline-secondary shadow-sm']
-        ) ?>
-        <?= \app\widgets\BlogQuickPostWidget::widget([
-            'symbol' => $stock->symbol,
-            'stockName' => $stock->name,
-            'timeFrame' => (((int) $params['timeframe'] === 24 || (int) $params['timeframe'] === 0) ? '1D' : "{$params['timeframe']}H"),
-            'strategyName' => 'candlestick',
-            'category' => 'Candlestick Pattern',
-            'analysisDate' => date('Y-m-d'),
-            'targetElementId' => 'candlestick-echart',
-            'metrics' => [
-                'action' => $action,
-                'pattern_name' => $analysis['pattern_name'] ?? null,
-                'entry_price' => $analysis['entry_price'] ?? null,
-                'stop_loss' => $analysis['stop_loss'] ?? null,
-                'target_1' => $analysis['target_1'] ?? null,
-                'target_2' => $analysis['target_2'] ?? null,
-                'risk_reward' => $analysis['risk_reward'] ?? null,
-                'last_price' => $analysis['last_price'] ?? null,
-                'rvol' => $analysis['rvol'] ?? null,
-                'reliability' => $analysis['reliability'] ?? null,
-            ],
-        ]) ?>
     </div>
 </div>
 
 <!-- Auto-Applied Learned Setup Banner & Konteks EMA20/MA50 -->
 <?php if ($autoAppliedLearned && $bestLearned !== null): ?>
-    <div class="alert alert-success border-success bg-success bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
+    <div class="alert alert-success border-success bg-success bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-3 p-3 p-md-4 mb-4">
+        <div style="font-size: 0.92rem; line-height: 1.55;">
             <strong>✨ Setup Optimal Terpelajari Diterapkan Otomatis:</strong>
-            <span class="badge bg-primary ms-1"><?= Html::encode($bestLearned->getSetupLabel()) ?></span>
-            &bull; Model TP: <span class="badge bg-info text-dark"><?= Html::encode(BacktestMetricsHelper::getTpLabel((string) $bestLearned->tp_model)) ?></span>
-            &bull; Kepastian: <strong><?= number_format((float) $bestLearned->certainty_score, 1) ?>%</strong>
+            <span class="badge bg-primary ms-1 badge-readable"><?= Html::encode($bestLearned->getSetupLabel()) ?></span>
+            &bull; Model TP: <span class="badge bg-info text-dark badge-readable"><?= Html::encode(BacktestMetricsHelper::getTpLabel((string) $bestLearned->tp_model)) ?></span>
+            &bull; Kepastian: <strong class="app-num"><?= number_format((float) $bestLearned->certainty_score, 1) ?>%</strong>
             (diuji <?= (int) $bestLearned->backtest_count ?>x)
         </div>
         <?= Html::a(
             'Reset ke Default (All Bullish, S>=65)',
             ['/candlestick/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'useDefault' => 1],
-            ['class' => 'btn btn-sm btn-outline-dark']
+            ['class' => 'btn btn-sm btn-outline-dark px-3']
         ) ?>
     </div>
 <?php endif; ?>
 
-<div class="d-flex flex-wrap gap-2 mb-3 small">
-    <span class="badge bg-<?= !empty($analysis['is_above_ema20']) ? 'success' : 'secondary' ?>">
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <span class="badge badge-readable bg-<?= !empty($analysis['is_above_ema20']) ? 'success' : 'secondary' ?>">
         EMA20: <?= !empty($analysis['ema20']) ? '$' . number_format((float) $analysis['ema20'], 2) : '-' ?>
     </span>
-    <span class="badge bg-<?= !empty($analysis['is_above_ma50']) ? 'success' : 'secondary' ?>">
+    <span class="badge badge-readable bg-<?= !empty($analysis['is_above_ma50']) ? 'success' : 'secondary' ?>">
         MA50: <?= !empty($analysis['ma50']) ? '$' . number_format((float) $analysis['ma50'], 2) : '-' ?>
     </span>
-    <span class="badge bg-light text-dark border">
+    <span class="badge bg-light text-dark border badge-readable app-num">
         ATR: $<?= number_format((float) ($analysis['atr'] ?? 0), 2) ?> (<?= number_format((float) ($analysis['atr_pct'] ?? 0), 2) ?>%)
     </span>
     <?php if (!empty($analysis['is_quick_rebound'])): ?>
-        <span class="badge bg-primary">⚡ Quick Rebound +3% (Score <?= (int) ($analysis['quick_rebound_score'] ?? 0) ?>)</span>
+        <span class="badge bg-primary badge-readable">⚡ Quick Rebound +3% (Score <?= (int) ($analysis['quick_rebound_score'] ?? 0) ?>)</span>
     <?php endif; ?>
-    <span class="badge bg-info-subtle text-dark border">
+    <span class="badge bg-info-subtle text-dark border badge-readable">
         <?= Html::encode((string) ($analysis['tp_source'] ?? 'Candlestick ATR/Risk')) ?>
     </span>
 </div>
 
-<!-- 7 KPI Metric Summary Cards (Termasuk TP3 & Kalibrasi) -->
-<div class="row g-2 mb-4">
+<!-- 6 Highlight Metric Summary Cards (Termasuk TP3 & Kalibrasi) -->
+<div class="row app-grid-wide mb-4">
     <!-- Card 1: Rekomendasi Waktu Transaksi -->
-    <div class="col-6 col-lg-2">
-        <div class="card border-0 shadow-sm bg-light h-100 border-start border-<?= $actionBadgeColor ?> border-4">
-            <div class="card-body p-2 p-md-3">
-                <div class="text-muted small fw-semibold text-uppercase">Waktu Transaksi</div>
-                <div class="h4 mb-0 fw-bold text-<?= $actionBadgeColor ?>">
-                    <?= Html::encode($action) ?>
-                </div>
-                <div class="small text-muted mt-1" style="font-size: 0.72rem;">
-                    <?= str_contains($action, 'BUY') ? 'Waktu Beli Tepat' : (str_contains($action, 'SELL') ? 'Waktu Jual / Exit' : 'Pantau Breakout') ?>
-                </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="app-stat-tile">
+            <div class="app-label text-uppercase mb-2">Waktu Transaksi</div>
+            <div class="h4 mb-1 fw-bold text-<?= $actionBadgeColor === 'warning text-dark' ? 'warning-emphasis' : $actionBadgeColor ?>">
+                <?= Html::encode($action) ?>
+            </div>
+            <div class="app-micro-note">
+                <?= str_contains($action, 'BUY') ? 'Waktu Beli Tepat' : (str_contains($action, 'SELL') ? 'Waktu Jual / Exit' : 'Pantau Breakout') ?>
             </div>
         </div>
     </div>
 
     <!-- Card 2: Entry Price -->
-    <div class="col-6 col-lg-2">
-        <div class="card border-0 shadow-sm bg-primary bg-opacity-10 h-100 border-start border-primary border-4">
-            <div class="card-body p-2 p-md-3">
-                <div class="text-primary small fw-semibold text-uppercase">Level Entry Ideal</div>
-                <div class="h4 mb-0 fw-bold text-primary">
-                    $<?= number_format((float) $analysis['entry_price'], 2) ?>
-                </div>
-                <div class="small text-primary mt-1" style="font-size: 0.72rem;">
-                    Area: <strong><?= Html::encode($analysis['entry_range']) ?></strong>
-                </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="app-stat-tile border-primary">
+            <div class="app-label text-primary text-uppercase mb-2">Level Entry Ideal</div>
+            <div class="h4 mb-1 fw-bold text-primary app-num">
+                $<?= number_format((float) $analysis['entry_price'], 2) ?>
+            </div>
+            <div class="app-micro-note text-primary">
+                Area: <strong class="text-dark"><?= Html::encode($analysis['entry_range']) ?></strong>
             </div>
         </div>
     </div>
 
     <!-- Card 3: Stop Loss -->
-    <div class="col-6 col-lg-2">
-        <div class="card border-0 shadow-sm bg-danger bg-opacity-10 h-100 border-start border-danger border-4">
-            <div class="card-body p-2 p-md-3">
-                <div class="text-danger small fw-semibold text-uppercase">Stop Loss (Batas Risiko)</div>
-                <div class="h4 mb-0 fw-bold text-danger">
-                    $<?= number_format((float) $analysis['stop_loss'], 2) ?>
-                </div>
-                <div class="small text-danger mt-1" style="font-size: 0.72rem;">
-                    <?= \app\helpers\SvgHelper::icon('shield-x') ?> Batas Risiko: <strong>-<?= $analysis['stop_loss_pct'] ?>%</strong>
-                </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="app-stat-tile border-danger">
+            <div class="app-label text-danger text-uppercase mb-2">Stop Loss (Batas Risiko)</div>
+            <div class="h4 mb-1 fw-bold text-danger app-num">
+                $<?= number_format((float) $analysis['stop_loss'], 2) ?>
+            </div>
+            <div class="app-micro-note text-danger fw-semibold app-num">
+                <?= \app\helpers\SvgHelper::icon('shield-x') ?> Batas Risiko: <strong>-<?= $analysis['stop_loss_pct'] ?>%</strong>
             </div>
         </div>
     </div>
 
     <!-- Card 4: Target Profit 1 -->
-    <div class="col-6 col-lg-2">
-        <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100 border-start border-success border-4">
-            <div class="card-body p-2 p-md-3">
-                <div class="text-success small fw-semibold text-uppercase">
-                    TP1 <?= !empty($analysis['tp_calibrated']) ? '(MFE)' : '' ?>
-                </div>
-                <div class="h4 mb-0 fw-bold text-success">
-                    $<?= number_format((float) $analysis['target_1'], 2) ?>
-                </div>
-                <div class="small text-success mt-1" style="font-size: 0.72rem;">
-                    <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?> Gain: <strong>+<?= $analysis['target_1_pct'] ?>%</strong>
-                </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="app-stat-tile border-success">
+            <div class="app-label text-success text-uppercase mb-2">
+                TP1 <?= !empty($analysis['tp_calibrated']) ? '(MFE)' : '' ?>
+            </div>
+            <div class="h4 mb-1 fw-bold text-success app-num">
+                $<?= number_format((float) $analysis['target_1'], 2) ?>
+            </div>
+            <div class="app-micro-note text-success fw-semibold app-num">
+                <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?> Gain: <strong>+<?= $analysis['target_1_pct'] ?>%</strong>
             </div>
         </div>
     </div>
 
     <!-- Card 5: Target Profit 2 & 3 -->
-    <div class="col-6 col-lg-2">
-        <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100 border-start border-success border-4">
-            <div class="card-body p-2 p-md-3">
-                <div class="text-success small fw-semibold text-uppercase">TP2 &amp; TP3</div>
-                <div class="h5 mb-0 fw-bold text-success">
-                    $<?= number_format((float) $analysis['target_2'], 2) ?> <span class="text-muted fs-6">/ $<?= number_format($tp3, 2) ?></span>
-                </div>
-                <div class="small text-success mt-1" style="font-size: 0.72rem;">
-                    <?= \app\helpers\SvgHelper::icon('trophy') ?> +<?= $analysis['target_2_pct'] ?>% / +<?= $tp3Pct ?>%
-                </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="app-stat-tile border-success">
+            <div class="app-label text-success text-uppercase mb-2">TP2 &amp; TP3</div>
+            <div class="h5 mb-1 fw-bold text-success app-num">
+                $<?= number_format((float) $analysis['target_2'], 2) ?> <span class="fs-6 fw-normal" style="color: #475569;">/ $<?= number_format($tp3, 2) ?></span>
+            </div>
+            <div class="app-micro-note text-success fw-semibold app-num">
+                <?= \app\helpers\SvgHelper::icon('trophy') ?> +<?= $analysis['target_2_pct'] ?>% / +<?= $tp3Pct ?>%
             </div>
         </div>
     </div>
 
     <!-- Card 6: Risk / Reward Ratio & RVOL -->
-    <div class="col-6 col-lg-2">
-        <div class="card border-0 shadow-sm bg-light h-100 border-start border-dark border-4">
-            <div class="card-body p-2 p-md-3">
-                <div class="text-muted small fw-semibold text-uppercase">Risk / Reward</div>
-                <div class="h4 mb-0 fw-bold text-dark">
-                    <?= $analysis['rr_ratio'] ?>x
-                </div>
-                <div class="small text-muted mt-1" style="font-size: 0.72rem;">
-                    RVOL: <strong><?= $analysis['rvol'] ?>x</strong> (<?= Html::encode($analysis['volume_status']) ?>)
-                </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="app-stat-tile">
+            <div class="app-label text-uppercase mb-2">Risk / Reward</div>
+            <div class="h4 mb-1 fw-bold text-dark app-num">
+                <?= $analysis['rr_ratio'] ?>x
+            </div>
+            <div class="app-micro-note app-num">
+                RVOL: <strong class="text-dark"><?= $analysis['rvol'] ?>x</strong> (<?= Html::encode($analysis['volume_status']) ?>)
             </div>
         </div>
     </div>
@@ -344,67 +339,70 @@ $markPoints = [
 
 <!-- Control Panel Walk-Forward Backtest & Adaptive Learning Candlestick -->
 <div class="card border-0 shadow-sm mb-4" id="backtest-form-box">
-    <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
-        <h6 class="mb-0 fw-bold text-dark">
-            <?= \app\helpers\SvgHelper::icon('sliders') ?> Parameter Setup Candlestick, Walk-Forward Backtest &amp; Adaptive Learning
+    <div class="card-header app-card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.95rem;">
+            <?= \app\helpers\SvgHelper::icon('sliders', ['class' => 'text-primary me-1']) ?> Parameter Setup Candlestick, Walk-Forward Backtest &amp; Adaptive Learning
         </h6>
-        <small class="text-muted">Atur Grup Pola, Skor Keyakinan Minimum, &amp; Model TP lalu uji secara Walk-Forward atau jalankan Auto-Learning.</small>
+        <span class="app-micro-note">Atur Grup Pola, Skor Keyakinan Minimum, &amp; Model TP lalu uji secara Walk-Forward atau jalankan Auto-Learning.</span>
     </div>
-    <div class="card-body">
+    <div class="card-body p-3 p-md-4">
         <form method="get" action="<?= Url::to(['/candlestick/detail']) ?>">
             <input type="hidden" name="symbol" value="<?= Html::encode($stock->symbol) ?>">
             <input type="hidden" name="timeframe" value="<?= $timeframe ?>">
 
-            <div class="row g-2 align-items-end">
-                <div class="col-6 col-md-3">
-                    <label class="form-label small fw-semibold mb-1">Grup Pola Candlestick</label>
+            <div class="row app-grid-wide align-items-end">
+                <div class="col-xl-2 col-md-4 col-6">
+                    <label class="form-label mb-2">Grup Pola Candlestick</label>
                     <?= Html::dropDownList('patternGroup', $patternGroup, CandleLearningProfile::getPatternGroupLabels(), ['class' => 'form-select form-select-sm']) ?>
                 </div>
-                <div class="col-6 col-md-1">
-                    <label class="form-label small fw-semibold mb-1">Min. Score</label>
+                <div class="col-xl-2 col-md-4 col-6">
+                    <label class="form-label mb-2">Min. Score</label>
                     <input type="number" name="btMinScore" min="40" max="95" class="form-control form-control-sm" value="<?= (int) $btMinScore ?>">
                 </div>
-                <div class="col-6 col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Horizon Backtest</label>
+                <div class="col-xl-2 col-md-4 col-6">
+                    <label class="form-label mb-2">Horizon Backtest</label>
                     <select name="btLookback" class="form-select form-select-sm">
                         <?php foreach ([150 => '150 Bar', 300 => '300 Bar (Standar)', 500 => '500 Bar (Panjang)'] as $lbVal => $lbLbl): ?>
                             <option value="<?= $lbVal ?>" <?= (int) $btLookback === $lbVal ? 'selected' : '' ?>><?= $lbLbl ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-6 col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Model Target TP</label>
+                <div class="col-xl-2 col-md-4 col-6">
+                    <label class="form-label mb-2">Model Target TP</label>
                     <?= Html::dropDownList('btTpModel', $btTpModel, BacktestMetricsHelper::getTpModels(), ['class' => 'form-select form-select-sm']) ?>
                 </div>
-                <div class="col-6 col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Mode Auto-Learning</label>
-                    <select name="learnMode" class="form-select form-select-sm">
+                <div class="col-xl-2 col-md-4 col-6">
+                    <label class="form-label mb-2">Mode Auto-Learning</label>
+                    <select name="learnMode" class="form-select form-select-sm border-warning">
                         <option value="<?= CandlestickLearningService::MODE_QUICK ?>" <?= $learnMode === CandlestickLearningService::MODE_QUICK ? 'selected' : '' ?>>Quick Search</option>
                         <option value="<?= CandlestickLearningService::MODE_DEEP ?>" <?= $learnMode === CandlestickLearningService::MODE_DEEP ? 'selected' : '' ?>>Deep Multi-Horizon</option>
                     </select>
                 </div>
-                <div class="col-6 col-md-2 d-flex flex-column gap-1">
-                    <div class="form-check form-switch mb-0">
-                        <input type="hidden" name="btTrendFilter" value="0">
-                        <input class="form-check-input" type="checkbox" name="btTrendFilter" value="1" id="candleTrendChk" <?= $btTrendFilter ? 'checked' : '' ?>>
-                        <label class="form-check-label small fw-semibold" for="candleTrendChk">Trend MA50 Guard</label>
-                    </div>
-                    <div class="form-check form-switch mb-0">
-                        <input type="hidden" name="btVolConfirm" value="0">
-                        <input class="form-check-input" type="checkbox" name="btVolConfirm" value="1" id="candleVolChk" <?= $btVolConfirm ? 'checked' : '' ?>>
-                        <label class="form-check-label small fw-semibold" for="candleVolChk">Volume Confirm Filter</label>
+                <div class="col-xl-2 col-md-4 col-6">
+                    <label class="form-label mb-2">Filter Proteksi</label>
+                    <div class="d-flex flex-column gap-2">
+                        <div class="form-check form-switch mb-0">
+                            <input type="hidden" name="btTrendFilter" value="0">
+                            <input class="form-check-input" type="checkbox" name="btTrendFilter" value="1" id="candleTrendChk" <?= $btTrendFilter ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="candleTrendChk">Trend MA50 Guard</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input type="hidden" name="btVolConfirm" value="0">
+                            <input class="form-check-input" type="checkbox" name="btVolConfirm" value="1" id="candleVolChk" <?= $btVolConfirm ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="candleVolChk">Volume Confirm Filter</label>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top">
-                <button type="submit" name="backtest" value="1" class="btn btn-primary btn-sm fw-bold">
+            <div class="d-flex flex-wrap gap-2 gap-md-3 mt-4 pt-3 border-top">
+                <button type="submit" name="backtest" value="1" class="btn btn-primary btn-sm fw-bold px-4 shadow-sm">
                     <?= \app\helpers\SvgHelper::icon('play-fill') ?> Jalankan Backtest &amp; Latih Setup
                 </button>
-                <button type="submit" name="learn" value="1" class="btn btn-warning text-dark btn-sm fw-bold">
+                <button type="submit" name="learn" value="1" class="btn btn-warning text-dark btn-sm fw-bold px-4 shadow-sm">
                     <?= \app\helpers\SvgHelper::icon('cpu') ?> Auto-Learning Setup Terbaik
                 </button>
-                <button type="submit" class="btn btn-outline-secondary btn-sm">
+                <button type="submit" class="btn btn-outline-secondary btn-sm px-3">
                     Terapkan Parameter Live Saja
                 </button>
             </div>
@@ -435,69 +433,69 @@ $markPoints = [
     'btMinScore'         => $btMinScore,
 ]) ?>
 
-<div class="row g-3 mb-4">
+<div class="row app-grid-wide mb-4">
     <!-- Kolom Kiri (8 Kolom): Chart ECharts & Instruksi Eksekusi -->
     <div class="col-lg-8 col-12">
         <!-- Chart Candlestick & Volume Sub-chart -->
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h5 class="mb-0 fw-bold text-dark">
                     <?= \app\helpers\SvgHelper::icon('graph-up', ['class' => 'text-primary me-1']) ?> Chart Candlestick &amp; Volume Sub-chart
                 </h5>
-                <div class="d-flex flex-wrap align-items-center gap-1 small">
-                    <span class="badge bg-light text-dark border">Candle Hijau/Merah: OHLC</span>
-                    <span class="badge bg-light text-primary border">Garis Biru: Entry</span>
-                    <span class="badge bg-light text-danger border">Garis Merah: SL</span>
-                    <span class="badge bg-light text-success border">Garis Hijau: TP</span>
-                    <span class="badge bg-light text-secondary border">Garis Oranye: SMA20 Volume</span>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="badge bg-light text-dark border badge-readable">Candle Hijau/Merah: OHLC</span>
+                    <span class="badge bg-light text-primary border badge-readable">Garis Biru: Entry</span>
+                    <span class="badge bg-light text-danger border badge-readable">Garis Merah: SL</span>
+                    <span class="badge bg-light text-success border badge-readable">Garis Hijau: TP</span>
+                    <span class="badge bg-light text-dark border badge-readable">Garis Oranye: SMA20 Volume</span>
                 </div>
             </div>
-            <div class="card-body p-2">
+            <div class="card-body p-3 p-md-4">
                 <div id="candlestick-echart" style="height: 520px; width: 100%;"></div>
             </div>
         </div>
 
         <!-- Panduan Eksekusi Waktu Beli & Waktu Jual -->
         <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white py-3 border-bottom">
-                <h6 class="mb-0 fw-bold text-dark">
+            <div class="card-header app-card-header">
+                <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.96rem;">
                     <?= \app\helpers\SvgHelper::icon('compass', ['class' => 'text-primary me-1']) ?> Rekomendasi Waktu Transaksi &amp; Strategi Eksekusi
                 </h6>
             </div>
-            <div class="card-body p-3">
-                <div class="alert alert-<?= $actionBadgeColor ?> bg-opacity-10 border-0 mb-3">
-                    <h6 class="fw-bold mb-1">
+            <div class="card-body p-3 p-md-4">
+                <div class="alert alert-<?= $actionBadgeColor === 'warning text-dark' ? 'warning' : $actionBadgeColor ?> bg-opacity-10 border mb-4 p-3">
+                    <h6 class="fw-bold mb-1" style="font-size: 0.94rem;">
                         <?= \app\helpers\SvgHelper::icon('info-circle-fill', ['class' => 'me-1']) ?> Panduan Timing:
                     </h6>
-                    <p class="mb-0 small fw-medium">
+                    <p class="mb-0 fw-medium" style="font-size: 0.9rem; line-height: 1.6; color: #1e293b;">
                         <?= Html::encode($analysis['timing_advice']) ?>
                     </p>
                 </div>
 
-                <div class="row g-3 small">
+                <div class="row app-grid-wide">
                     <div class="col-md-6">
-                        <div class="p-3 bg-light rounded border h-100">
-                            <h6 class="fw-bold text-success mb-2">
+                        <div class="app-stat-tile">
+                            <h6 class="fw-bold text-success mb-2" style="font-size: 0.94rem;">
                                 <?= \app\helpers\SvgHelper::icon('box-arrow-in-down-right') ?> Langkah Waktu Beli (Entry Strategy):
                             </h6>
-                            <p class="mb-2 text-secondary">
+                            <p class="mb-2" style="font-size: 0.875rem; line-height: 1.6; color: #1e293b;">
                                 <?= Html::encode($analysis['entry_advice']) ?>
                             </p>
-                            <ul class="list-unstyled mb-0 text-muted" style="font-size: 0.76rem;">
+                            <ul class="list-unstyled mb-0 app-micro-note d-flex flex-column gap-1">
                                 <li>&bull; Jangan mengejar harga (*chasing*) jika sudah melompat lebih dari 2% di atas level entry.</li>
                                 <li>&bull; Pastikan volume saat menembus level High lebih tinggi dari volume bar sebelumnya.</li>
                             </ul>
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <div class="p-3 bg-light rounded border h-100">
-                            <h6 class="fw-bold text-danger mb-2">
+                        <div class="app-stat-tile">
+                            <h6 class="fw-bold text-danger mb-2" style="font-size: 0.94rem;">
                                 <?= \app\helpers\SvgHelper::icon('box-arrow-up-right') ?> Langkah Waktu Jual (Exit &amp; Proteksi Modal):
                             </h6>
-                            <p class="mb-2 text-secondary">
+                            <p class="mb-2" style="font-size: 0.875rem; line-height: 1.6; color: #1e293b;">
                                 <?= Html::encode($analysis['exit_advice']) ?>
                             </p>
-                            <ul class="list-unstyled mb-0 text-muted" style="font-size: 0.76rem;">
+                            <ul class="list-unstyled mb-0 app-micro-note d-flex flex-column gap-1">
                                 <li>&bull; Lakukan penjualan parsial (50%) di TP1 ($<?= number_format((float) $analysis['target_1'], 2) ?>).</li>
                                 <li>&bull; Geser stop loss ke titik impas (*Breakeven SL*) untuk mengunci posisi tanpa risiko (*free-ride*).</li>
                                 <li>&bull; Jual 100% sisa posisi jika menyentuh Stop Loss pada $<?= number_format((float) $analysis['stop_loss'], 2) ?>.</li>
@@ -512,23 +510,23 @@ $markPoints = [
     <!-- Kolom Kanan (4 Kolom): Analisa Volume Mendalam & Anatomi Candle -->
     <div class="col-lg-4 col-12">
         <!-- Panel 1: Analisa Konfirmasi Volume Mendalam -->
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white py-3 border-bottom">
-                <h6 class="mb-0 fw-bold text-dark">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header app-card-header">
+                <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.96rem;">
                     <?= \app\helpers\SvgHelper::icon('activity', ['class' => 'text-primary me-1']) ?> Analisa Konfirmasi Volume
                 </h6>
             </div>
-            <div class="card-body p-3">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <span class="text-muted small">Status Konfirmasi:</span>
-                    <span class="badge <?= $analysis['volume_badge'] ?> fs-6 px-2 py-1">
+            <div class="card-body p-3 p-md-4">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                    <span class="app-label">Status Konfirmasi:</span>
+                    <span class="badge <?= $analysis['volume_badge'] ?> badge-readable">
                         <?= Html::encode($analysis['volume_strength_label']) ?>
                     </span>
                 </div>
 
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                    <span class="text-muted small">Relative Volume (RVOL):</span>
-                    <span class="fw-bold fs-5 text-dark"><?= $analysis['rvol'] ?>x SMA20</span>
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <span class="app-label">Relative Volume (RVOL):</span>
+                    <span class="fw-bold fs-5 text-dark app-num"><?= $analysis['rvol'] ?>x SMA20</span>
                 </div>
 
                 <div class="progress mb-3" style="height: 10px;">
@@ -543,29 +541,29 @@ $markPoints = [
                 </div>
 
                 <div class="p-3 bg-light rounded border mb-3">
-                    <div class="fw-bold small mb-1 <?= $analysis['volume_supports_bullish'] ? 'text-success' : 'text-danger' ?>">
+                    <div class="fw-bold mb-1 <?= $analysis['volume_supports_bullish'] ? 'text-success' : 'text-danger' ?>" style="font-size: 0.88rem;">
                         <?php if ($analysis['volume_supports_bullish']): ?>
                             <?= \app\helpers\SvgHelper::icon('check-circle-fill') ?> Volume MENDUKUNG Kenaikan Saham
                         <?php else: ?>
                             <?= \app\helpers\SvgHelper::icon('exclamation-triangle-fill') ?> Volume TIDAK CUKUP Mendukung
                         <?php endif; ?>
                     </div>
-                    <p class="small text-secondary mb-0" style="font-size: 0.78rem;">
+                    <p class="app-micro-note mb-0">
                         <?= Html::encode($analysis['volume_verdict']) ?>
                     </p>
                 </div>
 
-                <div class="row g-2 text-center small">
+                <div class="row app-grid-wide text-center">
                     <div class="col-6">
-                        <div class="p-2 border rounded bg-white">
-                            <span class="text-muted d-block" style="font-size: 0.7rem;">Volume Bar Pola</span>
-                            <span class="fw-bold"><?= number_format((int) $analysis['volume']) ?></span>
+                        <div class="app-stat-tile">
+                            <span class="app-micro-note d-block mb-1">Volume Bar Pola</span>
+                            <span class="fw-bold text-dark app-num"><?= number_format((int) $analysis['volume']) ?></span>
                         </div>
                     </div>
                     <div class="col-6">
-                        <div class="p-2 border rounded bg-white">
-                            <span class="text-muted d-block" style="font-size: 0.7rem;">SMA20 Volume Rata-rata</span>
-                            <span class="fw-bold"><?= number_format((int) $analysis['volume_sma20']) ?></span>
+                        <div class="app-stat-tile">
+                            <span class="app-micro-note d-block mb-1">SMA20 Rata-rata</span>
+                            <span class="fw-bold text-dark app-num"><?= number_format((int) $analysis['volume_sma20']) ?></span>
                         </div>
                     </div>
                 </div>
@@ -573,47 +571,47 @@ $markPoints = [
         </div>
 
         <!-- Panel 2: Anatomi Candlestick yang Terdeteksi -->
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white py-3 border-bottom">
-                <h6 class="mb-0 fw-bold text-dark">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header app-card-header">
+                <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.96rem;">
                     <?= \app\helpers\SvgHelper::icon('aspect-ratio', ['class' => 'text-primary me-1']) ?> Anatomi Candlestick: <?= Html::encode($analysis['pattern_name']) ?>
                 </h6>
             </div>
-            <div class="card-body p-3">
-                <p class="small text-secondary mb-3">
+            <div class="card-body p-3 p-md-4">
+                <p class="mb-3" style="font-size: 0.875rem; line-height: 1.6; color: #334155;">
                     <?= Html::encode($analysis['pattern_description']) ?>
                 </p>
 
                 <div class="table-responsive">
-                    <table class="table table-sm table-borderless small mb-0">
+                    <table class="table table-borderless app-kv-table align-middle mb-0">
                         <tbody>
-                            <tr>
-                                <td class="text-muted">Open:</td>
-                                <td class="fw-bold text-end">$<?= number_format((float) $analysis['candle_anatomy']['open'], 2) ?></td>
+                            <tr class="border-bottom">
+                                <td>Open:</td>
+                                <td class="fw-bold text-end app-num">$<?= number_format((float) $analysis['candle_anatomy']['open'], 2) ?></td>
+                            </tr>
+                            <tr class="border-bottom">
+                                <td>High:</td>
+                                <td class="fw-bold text-end text-success app-num">$<?= number_format((float) $analysis['candle_anatomy']['high'], 2) ?></td>
+                            </tr>
+                            <tr class="border-bottom">
+                                <td>Low:</td>
+                                <td class="fw-bold text-end text-danger app-num">$<?= number_format((float) $analysis['candle_anatomy']['low'], 2) ?></td>
+                            </tr>
+                            <tr class="border-bottom">
+                                <td>Close:</td>
+                                <td class="fw-bold text-end app-num">$<?= number_format((float) $analysis['candle_anatomy']['close'], 2) ?></td>
+                            </tr>
+                            <tr class="border-bottom">
+                                <td>Persentase Body:</td>
+                                <td class="fw-bold text-end app-num"><?= $analysis['candle_anatomy']['body_pct'] ?>% dari total range</td>
+                            </tr>
+                            <tr class="border-bottom">
+                                <td>Ekor Atas (Upper Wick):</td>
+                                <td class="fw-bold text-end app-num"><?= $analysis['candle_anatomy']['upper_wick_pct'] ?>%</td>
                             </tr>
                             <tr>
-                                <td class="text-muted">High:</td>
-                                <td class="fw-bold text-end text-success">$<?= number_format((float) $analysis['candle_anatomy']['high'], 2) ?></td>
-                            </tr>
-                            <tr>
-                                <td class="text-muted">Low:</td>
-                                <td class="fw-bold text-end text-danger">$<?= number_format((float) $analysis['candle_anatomy']['low'], 2) ?></td>
-                            </tr>
-                            <tr>
-                                <td class="text-muted">Close:</td>
-                                <td class="fw-bold text-end">$<?= number_format((float) $analysis['candle_anatomy']['close'], 2) ?></td>
-                            </tr>
-                            <tr class="border-top">
-                                <td class="text-muted">Persentase Body:</td>
-                                <td class="fw-bold text-end"><?= $analysis['candle_anatomy']['body_pct'] ?>% dari total range</td>
-                            </tr>
-                            <tr>
-                                <td class="text-muted">Ekor Atas (Upper Wick):</td>
-                                <td class="fw-bold text-end"><?= $analysis['candle_anatomy']['upper_wick_pct'] ?>%</td>
-                            </tr>
-                            <tr>
-                                <td class="text-muted">Ekor Bawah (Lower Wick):</td>
-                                <td class="fw-bold text-end"><?= $analysis['candle_anatomy']['lower_wick_pct'] ?>%</td>
+                                <td>Ekor Bawah (Lower Wick):</td>
+                                <td class="fw-bold text-end app-num"><?= $analysis['candle_anatomy']['lower_wick_pct'] ?>%</td>
                             </tr>
                         </tbody>
                     </table>
@@ -623,87 +621,87 @@ $markPoints = [
 
         <!-- Panel 2b: 7-Component Score Matrix Breakdown -->
         <?php if (!empty($analysis['score_matrix'])): ?>
-            <div class="card border-0 shadow-sm mb-3">
-                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-                    <h6 class="mb-0 fw-bold text-dark">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header app-card-header d-flex justify-content-between align-items-center gap-2">
+                    <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.96rem;">
                         <?= \app\helpers\SvgHelper::icon('bar-chart-steps', ['class' => 'text-primary me-1']) ?> Matriks Skor 7-Komponen (100%)
                     </h6>
-                    <span class="badge bg-<?= ($analysis['setup_quality'] ?? '') === 'EXCELLENT' ? 'success' : (($analysis['setup_quality'] ?? '') === 'STRONG' ? 'primary' : 'warning text-dark') ?>">
+                    <span class="badge badge-readable app-num bg-<?= ($analysis['setup_quality'] ?? '') === 'EXCELLENT' ? 'success' : (($analysis['setup_quality'] ?? '') === 'STRONG' ? 'primary' : 'warning text-dark') ?>">
                         Total: <?= $analysis['confidence_score'] ?>/100
                     </span>
                 </div>
-                <div class="card-body p-3">
-                    <div class="small mb-2">
-                        <div class="d-flex justify-content-between mb-1">
+                <div class="card-body p-3 p-md-4 d-flex flex-column gap-3">
+                    <div>
+                        <div class="d-flex justify-content-between mb-1" style="font-size: 0.86rem;">
                             <span>1. Kualitas Pola (20%):</span>
-                            <strong><?= $analysis['score_matrix']['pattern_quality'] ?>/100</strong>
+                            <strong class="app-num"><?= $analysis['score_matrix']['pattern_quality'] ?>/100</strong>
                         </div>
-                        <div class="progress" style="height: 5px;">
+                        <div class="progress" style="height: 6px;">
                             <div class="progress-bar bg-primary" style="width: <?= $analysis['score_matrix']['pattern_quality'] ?>%;"></div>
                         </div>
                     </div>
 
-                    <div class="small mb-2">
-                        <div class="d-flex justify-content-between mb-1">
+                    <div>
+                        <div class="d-flex justify-content-between mb-1" style="font-size: 0.86rem;">
                             <span>2. Konfirmasi Volume (20%):</span>
-                            <strong><?= $analysis['score_matrix']['volume'] ?>/100</strong>
+                            <strong class="app-num"><?= $analysis['score_matrix']['volume'] ?>/100</strong>
                         </div>
-                        <div class="progress" style="height: 5px;">
+                        <div class="progress" style="height: 6px;">
                             <div class="progress-bar bg-success" style="width: <?= $analysis['score_matrix']['volume'] ?>%;"></div>
                         </div>
                     </div>
 
-                    <div class="small mb-2">
-                        <div class="d-flex justify-content-between mb-1">
-                            <span>3. Arah & Konteks Tren (15%):</span>
-                            <strong><?= $analysis['score_matrix']['trend'] ?>/100</strong>
+                    <div>
+                        <div class="d-flex justify-content-between mb-1" style="font-size: 0.86rem;">
+                            <span>3. Arah &amp; Konteks Tren (15%):</span>
+                            <strong class="app-num"><?= $analysis['score_matrix']['trend'] ?>/100</strong>
                         </div>
-                        <div class="progress" style="height: 5px;">
+                        <div class="progress" style="height: 6px;">
                             <div class="progress-bar bg-info" style="width: <?= $analysis['score_matrix']['trend'] ?>%;"></div>
                         </div>
                     </div>
 
-                    <div class="small mb-2">
-                        <div class="d-flex justify-content-between mb-1">
-                            <span>4. Lokasi S/R & Fib Golden Pocket (15%):</span>
-                            <strong><?= $analysis['score_matrix']['location'] ?>/100</strong>
+                    <div>
+                        <div class="d-flex justify-content-between mb-1" style="font-size: 0.86rem;">
+                            <span>4. Lokasi S/R &amp; Fib Golden Pocket (15%):</span>
+                            <strong class="app-num"><?= $analysis['score_matrix']['location'] ?>/100</strong>
                         </div>
-                        <div class="progress" style="height: 5px;">
+                        <div class="progress" style="height: 6px;">
                             <div class="progress-bar bg-warning" style="width: <?= $analysis['score_matrix']['location'] ?>%;"></div>
                         </div>
                     </div>
 
-                    <div class="small mb-2">
-                        <div class="d-flex justify-content-between mb-1">
+                    <div>
+                        <div class="d-flex justify-content-between mb-1" style="font-size: 0.86rem;">
                             <span>5. Keselarasan Multi-Timeframe 1D (15%):</span>
-                            <strong><?= $analysis['score_matrix']['mtf'] ?>/100</strong>
+                            <strong class="app-num"><?= $analysis['score_matrix']['mtf'] ?>/100</strong>
                         </div>
-                        <div class="progress" style="height: 5px;">
+                        <div class="progress" style="height: 6px;">
                             <div class="progress-bar bg-dark" style="width: <?= $analysis['score_matrix']['mtf'] ?>%;"></div>
                         </div>
                     </div>
 
-                    <div class="small mb-2">
-                        <div class="d-flex justify-content-between mb-1">
+                    <div>
+                        <div class="d-flex justify-content-between mb-1" style="font-size: 0.86rem;">
                             <span>6. Price Action / Next Candle (10%):</span>
-                            <strong><?= $analysis['score_matrix']['price_action'] ?>/100</strong>
+                            <strong class="app-num"><?= $analysis['score_matrix']['price_action'] ?>/100</strong>
                         </div>
-                        <div class="progress" style="height: 5px;">
+                        <div class="progress" style="height: 6px;">
                             <div class="progress-bar bg-secondary" style="width: <?= $analysis['score_matrix']['price_action'] ?>%;"></div>
                         </div>
                     </div>
 
-                    <div class="small">
-                        <div class="d-flex justify-content-between mb-1">
+                    <div>
+                        <div class="d-flex justify-content-between mb-1" style="font-size: 0.86rem;">
                             <span>7. Konteks Volatilitas ATR (5%):</span>
-                            <strong><?= $analysis['score_matrix']['volatility'] ?>/100</strong>
+                            <strong class="app-num"><?= $analysis['score_matrix']['volatility'] ?>/100</strong>
                         </div>
-                        <div class="progress" style="height: 5px;">
+                        <div class="progress" style="height: 6px;">
                             <div class="progress-bar bg-secondary" style="width: <?= $analysis['score_matrix']['volatility'] ?>%;"></div>
                         </div>
                     </div>
 
-                    <div class="mt-3 p-2 bg-light rounded text-center small fw-semibold text-dark">
+                    <div class="p-3 bg-light rounded border text-center fw-semibold text-dark" style="font-size: 0.875rem;">
                         Keputusan: <?= Html::encode($analysis['decision_label'] ?? '') ?>
                     </div>
                 </div>
@@ -711,29 +709,29 @@ $markPoints = [
         <?php endif; ?>
 
         <!-- Panel 3: 6-Point Checklist Konfirmasi Sinyal -->
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white py-3 border-bottom">
-                <h6 class="mb-0 fw-bold text-dark">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header app-card-header">
+                <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.96rem;">
                     <?= \app\helpers\SvgHelper::icon('shield-check', ['class' => 'text-success me-1']) ?> 6-Point Checklist Sinyal
                 </h6>
             </div>
-            <div class="card-body p-3">
-                <ul class="list-group list-group-flush small">
+            <div class="card-body p-3 p-md-4">
+                <ul class="list-group list-group-flush app-checklist">
                     <?php foreach ($analysis['checklist'] as $item): ?>
-                        <li class="list-group-item d-flex justify-content-between align-items-start px-0 py-2 border-bottom">
-                            <div class="me-2">
-                                <div class="fw-bold <?= $item['pass'] ? 'text-dark' : 'text-muted' ?>">
+                        <li class="list-group-item d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="fw-bold mb-1 <?= $item['pass'] ? 'text-dark' : '' ?>" style="font-size: 0.9rem; <?= empty($item['pass']) ? 'color: #475569;' : '' ?>">
                                     <?= Html::encode($item['title']) ?>
                                 </div>
-                                <div class="text-muted" style="font-size: 0.72rem;">
+                                <div class="app-micro-note">
                                     <?= Html::encode($item['desc']) ?>
                                 </div>
                             </div>
-                            <span>
+                            <span class="flex-shrink-0">
                                 <?php if ($item['pass']): ?>
                                     <?= \app\helpers\SvgHelper::icon('check-circle-fill', ['class' => 'text-success fs-5']) ?>
                                 <?php else: ?>
-                                    <?= \app\helpers\SvgHelper::icon('x-circle', ['class' => 'text-muted fs-5']) ?>
+                                    <?= \app\helpers\SvgHelper::icon('x-circle', ['class' => 'text-secondary fs-5']) ?>
                                 <?php endif; ?>
                             </span>
                         </li>
@@ -746,32 +744,32 @@ $markPoints = [
 
 <!-- Kalkulator Ukuran Posisi & Multi-Target TP (TP1 / TP2 / TP3) -->
 <div class="card border-0 shadow-sm mb-4" id="candle-position-calculator">
-    <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
-        <h6 class="mb-0 fw-bold text-dark">
-            <?= \app\helpers\SvgHelper::icon('calculator') ?> Kalkulator Ukuran Posisi &amp; Multi-Target TP (TP1 / TP2 / TP3)
+    <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.98rem;">
+            <?= \app\helpers\SvgHelper::icon('calculator', ['class' => 'text-primary me-1']) ?> Kalkulator Ukuran Posisi &amp; Multi-Target TP (TP1 / TP2 / TP3)
         </h6>
-        <small class="text-muted">Simulasi manajemen risiko otomatis berbasis Modal &amp; Risiko Maksimal per Trade</small>
+        <span class="badge bg-light text-dark border badge-readable">Simulasi Manajemen Risiko Otomatis</span>
     </div>
-    <div class="card-body">
-        <div class="row g-2 mb-3">
-            <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Total Modal Trading</label>
+    <div class="card-body p-3 p-md-4">
+        <div class="row app-grid-wide mb-3">
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2">Total Modal Trading</label>
                 <input type="number" id="candleCalcCapital" class="form-control form-control-sm" value="10000" min="10" step="100">
             </div>
-            <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Risiko / Trade (%)</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2">Risiko / Trade (%)</label>
                 <input type="number" id="candleCalcRiskPct" class="form-control form-control-sm" value="1.5" min="0.1" max="10" step="0.1">
             </div>
-            <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Harga Entry</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2">Harga Entry</label>
                 <input type="number" id="candleCalcEntry" class="form-control form-control-sm" value="<?= round((float) $analysis['entry_price'], 2) ?>" step="0.01">
             </div>
-            <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Stop Loss</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2">Stop Loss</label>
                 <input type="number" id="candleCalcSl" class="form-control form-control-sm" value="<?= round((float) $analysis['stop_loss'], 2) ?>" step="0.01">
             </div>
-            <div class="col-12 col-md-4">
-                <label class="form-label small fw-semibold mb-1">Skema Realisasi Target Profit</label>
+            <div class="col-xl-4 col-md-8 col-12">
+                <label class="form-label mb-2">Skema Realisasi Target Profit</label>
                 <select id="candleCalcTpScheme" class="form-select form-select-sm">
                     <option value="tp1">TP1 Konservatif ($<?= number_format((float) $analysis['target_1'], 2) ?> | +<?= number_format((float) $analysis['target_1_pct'], 1) ?>%)</option>
                     <option value="tp2" selected>TP2 Seimbang ($<?= number_format((float) $analysis['target_2'], 2) ?> | +<?= number_format((float) $analysis['target_2_pct'], 1) ?>%)</option>
@@ -781,30 +779,30 @@ $markPoints = [
             </div>
         </div>
 
-        <div class="row g-2 text-center">
-            <div class="col-6 col-md-3">
-                <div class="bg-light rounded p-2 border">
-                    <div class="small text-muted fw-semibold">MAKS. RISIKO NOMINAL</div>
-                    <div class="fs-5 fw-bold text-danger" id="candleCalcRiskVal">-</div>
+        <div class="row app-grid-wide mt-2 pt-3 border-top">
+            <div class="col-lg-3 col-6">
+                <div class="app-stat-tile text-center">
+                    <div class="app-label mb-2">MAKS. RISIKO NOMINAL</div>
+                    <div class="h4 mb-0 fw-bold text-danger app-num" id="candleCalcRiskVal">-</div>
                 </div>
             </div>
-            <div class="col-6 col-md-3">
-                <div class="bg-light rounded p-2 border">
-                    <div class="small text-muted fw-semibold">UKURAN POSISI DISARANKAN</div>
-                    <div class="fs-5 fw-bold text-primary" id="candleCalcQtyVal">-</div>
-                    <div class="small text-muted" id="candleCalcPosVal">-</div>
+            <div class="col-lg-3 col-6">
+                <div class="app-stat-tile text-center">
+                    <div class="app-label mb-2">UKURAN POSISI DISARANKAN</div>
+                    <div class="h4 mb-1 fw-bold text-primary app-num" id="candleCalcQtyVal">-</div>
+                    <div class="app-micro-note fw-semibold app-num" id="candleCalcPosVal">-</div>
                 </div>
             </div>
-            <div class="col-6 col-md-3">
-                <div class="bg-light rounded p-2 border">
-                    <div class="small text-muted fw-semibold">POTENSI PROFIT</div>
-                    <div class="fs-5 fw-bold text-success" id="candleCalcProfitVal">-</div>
+            <div class="col-lg-3 col-6">
+                <div class="app-stat-tile text-center">
+                    <div class="app-label mb-2">POTENSI PROFIT</div>
+                    <div class="h4 mb-0 fw-bold text-success app-num" id="candleCalcProfitVal">-</div>
                 </div>
             </div>
-            <div class="col-6 col-md-3">
-                <div class="bg-light rounded p-2 border">
-                    <div class="small text-muted fw-semibold">RISK : REWARD SKEMA</div>
-                    <div class="fs-5 fw-bold text-dark" id="candleCalcRrVal">-</div>
+            <div class="col-lg-3 col-6">
+                <div class="app-stat-tile text-center">
+                    <div class="app-label mb-2">RISK : REWARD SKEMA</div>
+                    <div class="h4 mb-0 fw-bold text-dark app-num" id="candleCalcRrVal">-</div>
                 </div>
             </div>
         </div>

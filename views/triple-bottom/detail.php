@@ -61,121 +61,129 @@ $byTpModel = $byTpModel ?? [];
 $crossTfSummary = $crossTfSummary ?? [];
 ?>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-    <div>
-        <h1 class="h3 mb-1 fw-bold text-dark">
-            <?= Html::encode($stock->symbol) ?> <small class="text-muted fs-6 fw-normal"><?= Html::encode($stock->name) ?></small>
-        </h1>
-        <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
-            <span class="badge bg-secondary"><?= Html::encode($stock->sector ?? 'Stock') ?></span>
-            <span class="badge bg-light text-dark border"><?= Html::encode($stock->exchange ?? '-') ?></span>
-            <span class="badge bg-info text-dark">TF: <?= Html::encode($timeframes[$timeframe] ?? "{$timeframe}H") ?></span>
-            <?php if ($pattern !== null): ?>
-                <?php if ($isIhs): ?>
-                    <span class="badge text-white" style="background-color: #6f42c1;"><?= \app\helpers\SvgHelper::icon('person-arms-up') ?> Inverted Head &amp; Shoulders</span>
-                <?php elseif ($isShakeout): ?>
-                    <span class="badge bg-secondary text-white"><?= \app\helpers\SvgHelper::icon('lightning-charge') ?> Triple Bottom (Shakeout Low)</span>
-                <?php else: ?>
-                    <span class="badge bg-primary"><?= \app\helpers\SvgHelper::icon('triangle-half') ?> Triple Bottom</span>
-                <?php endif; ?>
-                <?php if (!empty($pattern['trade_action'])): ?>
-                    <span class="badge bg-<?= !empty($pattern['breakout']) ? 'success' : 'secondary' ?> px-2 py-1">
-                        <?= Html::encode($pattern['trade_action']) ?>
-                    </span>
-                <?php endif; ?>
-            <?php endif; ?>
+<!-- Top Stock Detail Header -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h1 class="h3 mb-2 fw-bold text-dark d-flex flex-wrap align-items-baseline gap-2">
+                    <span><?= Html::encode($stock->symbol) ?></span>
+                    <small class="fs-6 fw-normal" style="color: #475569;"><?= Html::encode($stock->name) ?></small>
+                </h1>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="badge bg-secondary badge-readable"><?= Html::encode($stock->sector ?? 'Stock') ?></span>
+                    <span class="badge bg-light text-dark border badge-readable"><?= Html::encode($stock->exchange ?? '-') ?></span>
+                    <span class="badge bg-info text-dark badge-readable">TF: <?= Html::encode($timeframes[$timeframe] ?? "{$timeframe}H") ?></span>
+                    <?php if ($pattern !== null): ?>
+                        <?php if ($isIhs): ?>
+                            <span class="badge text-white badge-readable" style="background-color: #6f42c1;"><?= \app\helpers\SvgHelper::icon('person-arms-up') ?> Inverted Head &amp; Shoulders</span>
+                        <?php elseif ($isShakeout): ?>
+                            <span class="badge bg-secondary text-white badge-readable"><?= \app\helpers\SvgHelper::icon('lightning-charge') ?> Triple Bottom (Shakeout Low)</span>
+                        <?php else: ?>
+                            <span class="badge bg-primary badge-readable"><?= \app\helpers\SvgHelper::icon('triangle-half') ?> Triple Bottom</span>
+                        <?php endif; ?>
+                        <?php if (!empty($pattern['trade_action'])): ?>
+                            <span class="badge bg-<?= !empty($pattern['breakout']) ? 'success' : 'secondary' ?> badge-readable">
+                                <?= Html::encode($pattern['trade_action']) ?>
+                            </span>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div class="d-flex gap-2 gap-md-3 align-items-center flex-wrap">
+                <div class="btn-group shadow-sm" role="group" aria-label="Timeframe Switcher">
+                    <?php foreach ([TripleBottomService::TIMEFRAME_1D => '1D', TripleBottomService::TIMEFRAME_4H => '4H', TripleBottomService::TIMEFRAME_2H => '2H', TripleBottomService::TIMEFRAME_1H => '1H'] as $tfVal => $tfLabel): ?>
+                        <?= Html::a(
+                            Html::encode($tfLabel),
+                            ['triple-bottom/detail', 'symbol' => $stock->symbol, 'timeframe' => $tfVal],
+                            ['class' => 'btn btn-sm px-3 ' . ((int)$timeframe === $tfVal ? 'btn-primary active fw-bold' : 'btn-outline-secondary bg-white text-dark')]
+                        ) ?>
+                    <?php endforeach; ?>
+                </div>
+                <a href="<?= Url::to(array_merge(['triple-bottom/detail', 'symbol' => $stock->symbol, 'backtest' => 1], $filterParams)) ?>" class="btn btn-sm px-3 <?= $runBacktest ? 'btn-success fw-bold shadow-sm' : 'btn-outline-primary shadow-sm' ?> d-inline-flex align-items-center gap-1">
+                    <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?>
+                    <span><?= $runBacktest ? 'Mode Backtest Aktif' : 'Uji Backtest' ?></span>
+                </a>
+                <?= Html::a(\app\helpers\SvgHelper::icon('arrow-left') . ' Kembali ke Scanner', array_merge(['triple-bottom/index'], $filterParams), ['class' => 'btn btn-sm btn-outline-secondary px-3']) ?>
+                <?= \app\widgets\BlogQuickPostWidget::widget([
+                    'symbol' => $stock->symbol,
+                    'stockName' => $stock->name,
+                    'timeFrame' => ($timeframe === 24 || $timeframe === 0 ? '1D' : "{$timeframe}H"),
+                    'strategyName' => 'triple-bottom',
+                    'category' => 'Triple Bottom',
+                    'analysisDate' => date('Y-m-d'),
+                    'targetElementId' => 'tb-chart',
+                    'metrics' => [
+                        'current_price' => $pattern['current_price'] ?? null,
+                        'neckline' => $pattern['neckline'] ?? null,
+                        'bottom1' => $pattern['low1_price'] ?? null,
+                        'bottom2' => $pattern['low2_price'] ?? null,
+                        'bottom3' => $pattern['low3_price'] ?? null,
+                        'target_1' => $pattern['tp1_price'] ?? null,
+                        'target_2' => $pattern['tp2_price'] ?? ($pattern['target_price'] ?? null),
+                        'stop_loss' => $pattern['stop_loss_tight'] ?? ($pattern['stop_loss'] ?? null),
+                        'pattern_type' => $patternTitle,
+                        'trade_status' => $pattern['trade_status'] ?? null,
+                        'rvol' => $pattern['rvol'] ?? null,
+                    ],
+                    'buttonClass' => 'btn btn-outline-warning text-dark btn-sm shadow-sm fw-bold px-3',
+                ]) ?>
+            </div>
         </div>
-    </div>
-    <div class="d-flex gap-2 align-items-center flex-wrap">
-        <div class="btn-group shadow-sm" role="group" aria-label="Timeframe Switcher">
-            <?php foreach ([TripleBottomService::TIMEFRAME_1D => '1D', TripleBottomService::TIMEFRAME_4H => '4H', TripleBottomService::TIMEFRAME_2H => '2H', TripleBottomService::TIMEFRAME_1H => '1H'] as $tfVal => $tfLabel): ?>
-                <?= Html::a(
-                    Html::encode($tfLabel),
-                    ['triple-bottom/detail', 'symbol' => $stock->symbol, 'timeframe' => $tfVal],
-                    ['class' => 'btn btn-sm ' . ((int)$timeframe === $tfVal ? 'btn-primary active fw-bold' : 'btn-outline-secondary bg-white')]
-                ) ?>
-            <?php endforeach; ?>
-        </div>
-        <a href="<?= Url::to(array_merge(['triple-bottom/detail', 'symbol' => $stock->symbol, 'backtest' => 1], $filterParams)) ?>" class="btn btn-sm <?= $runBacktest ? 'btn-success fw-bold' : 'btn-outline-primary' ?> d-inline-flex align-items-center gap-1 shadow-sm">
-            <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?>
-            <span><?= $runBacktest ? 'Mode Backtest Aktif' : 'Uji Backtest' ?></span>
-        </a>
-        <?= Html::a(\app\helpers\SvgHelper::icon('arrow-left') . ' Kembali ke Scanner', array_merge(['triple-bottom/index'], $filterParams), ['class' => 'btn btn-sm btn-outline-secondary']) ?>
-        <?= \app\widgets\BlogQuickPostWidget::widget([
-            'symbol' => $stock->symbol,
-            'stockName' => $stock->name,
-            'timeFrame' => ($timeframe === 24 || $timeframe === 0 ? '1D' : "{$timeframe}H"),
-            'strategyName' => 'triple-bottom',
-            'category' => 'Triple Bottom',
-            'analysisDate' => date('Y-m-d'),
-            'targetElementId' => 'tb-chart',
-            'metrics' => [
-                'current_price' => $pattern['current_price'] ?? null,
-                'neckline' => $pattern['neckline'] ?? null,
-                'bottom1' => $pattern['low1_price'] ?? null,
-                'bottom2' => $pattern['low2_price'] ?? null,
-                'bottom3' => $pattern['low3_price'] ?? null,
-                'target_1' => $pattern['tp1_price'] ?? null,
-                'target_2' => $pattern['tp2_price'] ?? ($pattern['target_price'] ?? null),
-                'stop_loss' => $pattern['stop_loss_tight'] ?? ($pattern['stop_loss'] ?? null),
-                'pattern_type' => $patternTitle,
-                'trade_status' => $pattern['trade_status'] ?? null,
-                'rvol' => $pattern['rvol'] ?? null,
-            ],
-            'buttonClass' => 'btn btn-outline-warning text-dark btn-sm shadow-sm fw-bold',
-        ]) ?>
     </div>
 </div>
 
 <!-- Form Parameter Deteksi Pola & Pengujian Learning -->
 <div class="card mb-4 shadow-sm border-0" id="backtest-form-box">
-    <div class="card-header bg-light py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="card-header app-card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <strong class="small text-secondary"><?= \app\helpers\SvgHelper::icon('sliders') ?> Parameter Deteksi Pola <?= Html::encode($patternTitle) ?> &amp; Pengujian Historis</strong>
+            <strong class="text-dark" style="font-size: 0.92rem;">
+                <?= \app\helpers\SvgHelper::icon('sliders', ['class' => 'text-primary me-1']) ?> Parameter Deteksi Pola <?= Html::encode($patternTitle) ?> &amp; Pengujian Historis
+            </strong>
             <?php if ($autoAppliedLearned && $bestLearned !== null): ?>
-                <span class="badge bg-success-subtle text-success border border-success">
+                <span class="badge bg-success-subtle text-success border border-success badge-readable">
                     ✨ Setup Optimal Terpelajari Diterapkan: Tol ±<?= number_format((float) $bestLearned->tolerance_pct, 1) ?>% &bull; <?= Html::encode(TripleBottomBacktestService::getTpLabel((string) $bestLearned->tp_model)) ?> &bull; Kepastian <?= number_format((float) $bestLearned->certainty_score, 0) ?>%
                 </span>
                 <?= Html::a(
                     'Reset ke Default (Tol 3.0% • Measured Move)',
                     ['triple-bottom/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'useDefault' => 1],
-                    ['class' => 'small text-decoration-none text-muted']
+                    ['class' => 'fw-semibold text-decoration-underline', 'style' => 'font-size: 0.82rem; color: #334155;']
                 ) ?>
             <?php endif; ?>
         </div>
-        <span class="badge bg-light text-muted border">Saham: <?= Html::encode($stock->symbol) ?></span>
+        <span class="badge bg-light text-dark border badge-readable">Saham: <?= Html::encode($stock->symbol) ?></span>
     </div>
-    <div class="card-body">
-        <?= Html::beginForm(['triple-bottom/detail'], 'get', ['class' => 'row g-2 align-items-end']) ?>
+    <div class="card-body p-3 p-md-4">
+        <?= Html::beginForm(['triple-bottom/detail'], 'get', ['class' => 'row app-grid-wide align-items-end']) ?>
             <?= Html::hiddenInput('symbol', $stock->symbol) ?>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Timeframe</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2">Timeframe</label>
                 <?= Html::dropDownList('timeframe', $timeframe, $timeframes, ['class' => 'form-select form-select-sm']) ?>
             </div>
-            <div class="col-md-3 col-6">
-                <label class="form-label small fw-bold">Tipe Pola Dicari</label>
+            <div class="col-xl-4 col-md-4 col-6">
+                <label class="form-label mb-2">Tipe Pola Dicari</label>
                 <?= Html::dropDownList('patternType', $patternType, $patternTypes, ['class' => 'form-select form-select-sm']) ?>
             </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Lookback (candle)</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2">Lookback (candle)</label>
                 <?= Html::input('number', 'lookback', $lookbackDays, ['class' => 'form-control form-control-sm', 'min' => 15, 'max' => 500]) ?>
             </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Toleransi (%)</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2">Toleransi (%)</label>
                 <?= Html::input('number', 'tolerance', round($tolerancePercent, 1), ['class' => 'form-control form-control-sm', 'min' => 0.1, 'max' => 20, 'step' => 0.1]) ?>
             </div>
-            <div class="col-md-1 col-6">
-                <label class="form-label small fw-bold">Sep. Min</label>
-                <?= Html::input('number', 'minSeparation', $minSeparation, ['class' => 'form-control form-control-sm', 'min' => 2]) ?>
-            </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Neckline Min (%)</label>
-                <?= Html::input('number', 'necklineMinDepth', round($necklineMinDepth * 100, 1), ['class' => 'form-control form-control-sm', 'min' => 0, 'max' => 50, 'step' => 0.1]) ?>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2">Sep. Min / Neckline (%)</label>
+                <div class="input-group input-group-sm">
+                    <?= Html::input('number', 'minSeparation', $minSeparation, ['class' => 'form-control', 'min' => 2, 'title' => 'Separasi minimum']) ?>
+                    <span class="input-group-text">/</span>
+                    <?= Html::input('number', 'necklineMinDepth', round($necklineMinDepth * 100, 1), ['class' => 'form-control', 'min' => 0, 'max' => 50, 'step' => 0.1, 'title' => 'Neckline Min Depth (%)']) ?>
+                </div>
             </div>
 
             <!-- Opsi Backtest & Learning -->
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold text-primary">Histori Backtest</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2 text-primary">Histori Backtest</label>
                 <?= Html::dropDownList('btLookback', $btLookback, [
                     150 => '150 Bar',
                     300 => '300 Bar (Standar)',
@@ -183,78 +191,78 @@ $crossTfSummary = $crossTfSummary ?? [];
                     1000 => '1000 Bar',
                 ], ['class' => 'form-select form-select-sm border-primary']) ?>
             </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold text-primary">Mode Eksekusi</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2 text-primary">Mode Eksekusi</label>
                 <?= Html::dropDownList('btMode', $btMode, [
                     'breakout' => '🚀 Breakout A+',
                     'all'      => '⚡ Semua Setup',
                     'early'    => '🎯 Bottom 3 Bounce',
                 ], ['class' => 'form-select form-select-sm border-primary fw-semibold']) ?>
             </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold text-primary">Target Profit Model</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2 text-primary">Target Profit Model</label>
                 <?= Html::dropDownList('btTpModel', $btTpModel, TripleBottomBacktestService::getTpModels(), ['class' => 'form-select form-select-sm border-primary']) ?>
             </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold">Mode Auto-Learning</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2">Mode Auto-Learning</label>
                 <?= Html::dropDownList('learnMode', $learnMode, [
                     'quick' => 'Cepat (Tol × Mode × 6 TP)',
                     'deep'  => 'Mendalam (Multi-Horizon)',
                 ], ['class' => 'form-select form-select-sm border-warning']) ?>
             </div>
-            <div class="col-md-2 col-6">
-                <label class="form-label small fw-bold text-primary">Fee + Slip (%)</label>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2 text-primary">Fee + Slip (%)</label>
                 <div class="input-group input-group-sm">
                     <?= Html::input('number', 'btFee', $btFee, ['class' => 'form-control', 'step' => 0.05, 'placeholder' => 'Fee']) ?>
                     <span class="input-group-text">+</span>
                     <?= Html::input('number', 'btSlippage', $btSlippage, ['class' => 'form-control', 'step' => 0.05, 'placeholder' => 'Slip']) ?>
                 </div>
             </div>
-            <div class="col-md-1 col-6">
-                <label class="form-label small fw-bold text-primary" title="Minimum Rasio Risk to Reward">Min R:R</label>
-                <?= Html::input('number', 'btMinRr', $btMinRr, ['class' => 'form-control form-control-sm border-primary', 'step' => 0.1, 'min' => 0.5, 'max' => 5.0]) ?>
-            </div>
-            <div class="col-md-1 col-6">
-                <label class="form-label small fw-bold text-primary" title="Maksimal jarak harga beli di atas Neckline">Zone %</label>
-                <?= Html::input('number', 'btMaxZone', $btMaxZone, ['class' => 'form-control form-control-sm border-primary', 'step' => 0.5, 'min' => 1.0, 'max' => 10.0]) ?>
+            <div class="col-xl-2 col-md-4 col-6">
+                <label class="form-label mb-2 text-primary" title="Minimum Rasio Risk to Reward">Min R:R &amp; Zone (%)</label>
+                <div class="input-group input-group-sm">
+                    <?= Html::input('number', 'btMinRr', $btMinRr, ['class' => 'form-control border-primary', 'step' => 0.1, 'min' => 0.5, 'max' => 5.0, 'title' => 'Minimum Rasio Risk to Reward']) ?>
+                    <span class="input-group-text">/</span>
+                    <?= Html::input('number', 'btMaxZone', $btMaxZone, ['class' => 'form-control border-primary', 'step' => 0.5, 'min' => 1.0, 'max' => 10.0, 'title' => 'Maksimal jarak harga beli di atas Neckline (%)']) ?>
+                </div>
             </div>
 
-            <div class="col-md-4 col-12 d-flex flex-wrap gap-3 pt-1">
-                <div class="form-check form-switch">
+            <div class="col-xl-5 col-12 d-flex flex-wrap gap-3 gap-md-4 pt-1 align-items-center">
+                <div class="form-check form-switch mb-0">
                     <?= Html::checkbox('btTrendFilter', $btTrendFilter, [
                         'class' => 'form-check-input', 'id' => 'tbTrendFilterCheck', 'value' => '1', 'uncheck' => '0',
                     ]) ?>
-                    <label class="form-check-label small fw-semibold" for="tbTrendFilterCheck">Bull Trap Guard</label>
+                    <label class="form-check-label" for="tbTrendFilterCheck">Bull Trap Guard</label>
                 </div>
-                <div class="form-check form-switch">
+                <div class="form-check form-switch mb-0">
                     <?= Html::checkbox('btVolumeFilter', $btVolumeFilter, [
                         'class' => 'form-check-input', 'id' => 'tbVolumeFilterCheck', 'value' => '1', 'uncheck' => '0',
                     ]) ?>
-                    <label class="form-check-label small fw-semibold" for="tbVolumeFilterCheck">Volume Guard</label>
+                    <label class="form-check-label" for="tbVolumeFilterCheck">Volume Guard</label>
                 </div>
-                <div class="form-check form-switch">
+                <div class="form-check form-switch mb-0">
                     <?= Html::checkbox('btTrailingSl', $btTrailingSl, [
                         'class' => 'form-check-input', 'id' => 'tbTrailingSlCheck', 'value' => '1', 'uncheck' => '0',
                     ]) ?>
-                    <label class="form-check-label small fw-semibold" for="tbTrailingSlCheck">Trailing BEP</label>
+                    <label class="form-check-label" for="tbTrailingSlCheck">Trailing BEP</label>
                 </div>
             </div>
 
-            <div class="col-md-8 col-12 d-flex flex-wrap justify-content-end gap-2">
-                <button type="button" id="btn-live-sync" class="btn btn-sm btn-outline-success fw-bold d-inline-flex align-items-center gap-1 shadow-sm" data-symbol="<?= Html::encode($stock->symbol) ?>" title="Tarik data harga & volume terbaru dari Yahoo Finance">
+            <div class="col-xl-7 col-12 d-flex flex-wrap justify-content-xl-end gap-2 gap-md-3">
+                <button type="button" id="btn-live-sync" class="btn btn-sm btn-outline-success fw-bold d-inline-flex align-items-center gap-1 shadow-sm px-3" data-symbol="<?= Html::encode($stock->symbol) ?>" title="Tarik data harga & volume terbaru dari Yahoo Finance">
                     <span id="btn-live-sync-icon"><?= \app\helpers\SvgHelper::icon('arrow-repeat') ?></span>
                     <span id="btn-live-sync-text">Get Live Data</span>
                 </button>
-                <?= Html::submitButton(\app\helpers\SvgHelper::icon('arrow-repeat') . ' Analisis', ['class' => 'btn btn-sm btn-primary shadow-sm px-3']) ?>
+                <?= Html::submitButton(\app\helpers\SvgHelper::icon('arrow-repeat') . ' Analisis', ['class' => 'btn btn-sm btn-primary shadow-sm px-4']) ?>
                 <?= Html::submitButton(\app\helpers\SvgHelper::icon('graph-up-arrow') . ' Jalankan Backtest', [
                     'name' => 'backtest',
                     'value' => '1',
-                    'class' => 'btn btn-sm btn-success fw-bold px-3 shadow-sm',
+                    'class' => 'btn btn-sm btn-success fw-bold px-4 shadow-sm',
                 ]) ?>
                 <?= Html::submitButton(\app\helpers\SvgHelper::icon('cpu') . ' Auto Learning Setup Terbaik', [
                     'name' => 'learn',
                     'value' => '1',
-                    'class' => 'btn btn-sm btn-warning text-dark fw-bold shadow-sm',
+                    'class' => 'btn btn-sm btn-warning text-dark fw-bold shadow-sm px-3',
                     'title' => 'Cari otomatis kombinasi Toleransi, Entry Mode, TP Model, dan Filter paling menguntungkan untuk saham & timeframe ini',
                 ]) ?>
             </div>
@@ -288,9 +296,10 @@ $crossTfSummary = $crossTfSummary ?? [];
 <?php endif; ?>
 
 <?php if ($pattern === null): ?>
-    <div class="alert alert-info shadow-sm">
-        <h5><?= \app\helpers\SvgHelper::icon('info-circle-fill') ?> Pola Reversal Tidak Terdeteksi</h5>
-        <p class="mb-0">Tidak ditemukan pola Triple Bottom atau Inverted Head &amp; Shoulders yang memenuhi syarat untuk <?= Html::encode($stock->symbol) ?> dengan parameter saat ini.</p>
+    <div class="alert alert-info shadow-sm py-4 px-4 text-center mb-4">
+        <?= \app\helpers\SvgHelper::icon('info-circle-fill', ['class' => 'display-6 d-block mb-2 text-info mx-auto']) ?>
+        <h5 class="fw-bold text-dark">Pola Reversal Tidak Terdeteksi</h5>
+        <p class="mb-0" style="color: #334155;">Tidak ditemukan pola Triple Bottom atau Inverted Head &amp; Shoulders yang memenuhi syarat untuk <?= Html::encode($stock->symbol) ?> dengan parameter saat ini.</p>
     </div>
 <?php else: ?>
     <?= $this->render('_pattern_details', ['pattern' => $pattern]) ?>
@@ -298,25 +307,25 @@ $crossTfSummary = $crossTfSummary ?? [];
 
 <!-- Chart Candlestick & Volume dengan Mark Points, Neckline & Targets -->
 <div class="card mt-4 shadow-sm border-0">
-    <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-        <h5 class="mb-0 fw-bold"><?= \app\helpers\SvgHelper::icon('graph-up', ['class' => 'text-primary']) ?> Grafik Pola <?= Html::encode($patternTitle) ?> &amp; Volume (<?= Html::encode($stock->symbol) ?>)</h5>
-        <small class="text-muted">Candlestick + Volume Akumulasi Dual-Grid</small>
+    <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="mb-0 fw-bold text-dark"><?= \app\helpers\SvgHelper::icon('graph-up', ['class' => 'text-primary me-1']) ?> Grafik Pola <?= Html::encode($patternTitle) ?> &amp; Volume (<?= Html::encode($stock->symbol) ?>)</h5>
+        <span class="app-micro-note">Candlestick + Volume Akumulasi Dual-Grid</span>
     </div>
-    <div class="card-body">
+    <div class="card-body p-3 p-md-4">
         <?php if (empty($candles)): ?>
-            <p class="text-muted mb-0">Data candle tidak tersedia.</p>
+            <p class="app-micro-note text-center py-4 mb-0">Data candle tidak tersedia.</p>
         <?php else: ?>
             <div id="<?= $chartId ?>" style="height: 540px; width: 100%;"></div>
-            <div class="d-flex flex-wrap gap-3 mt-2 small text-muted border-top pt-2">
+            <div class="d-flex flex-wrap gap-3 gap-md-4 mt-3 pt-3 border-top app-micro-note">
                 <?php if ($isIhs): ?>
-                    <span><span class="badge bg-info text-dark">Bahu Kiri / Kanan</span> Titik Support Bahu</span>
-                    <span><span class="badge text-white" style="background-color: #6f42c1;">Kepala (Head)</span> Lembah Terendah</span>
+                    <span><span class="badge bg-info text-dark badge-readable">Bahu Kiri / Kanan</span> Titik Support Bahu</span>
+                    <span><span class="badge text-white badge-readable" style="background-color: #6f42c1;">Kepala (Head)</span> Lembah Terendah</span>
                 <?php else: ?>
-                    <span><span class="badge bg-info text-dark">L1 / L2 / L3</span> 3 Titik Lembah Support</span>
+                    <span><span class="badge bg-info text-dark badge-readable">L1 / L2 / L3</span> 3 Titik Lembah Support</span>
                 <?php endif; ?>
-                <span><span class="badge bg-primary">Neckline</span> Garis Resistance Konfirmasi</span>
-                <span><span class="badge bg-success">TP1 / TP2 / TP3</span> Target Penjualan <?= !empty($pattern['tp_calibrated']) ? '(Kalibrasi MFE)' : '' ?></span>
-                <span><span class="badge bg-danger">SL</span> Batas Kerugian (Stop Loss)</span>
+                <span><span class="badge bg-primary badge-readable">Neckline</span> Garis Resistance Konfirmasi</span>
+                <span><span class="badge bg-success badge-readable">TP1 / TP2 / TP3</span> Target Penjualan <?= !empty($pattern['tp_calibrated']) ? '(Kalibrasi MFE)' : '' ?></span>
+                <span><span class="badge bg-danger badge-readable">SL</span> Batas Kerugian (Stop Loss)</span>
             </div>
             <?php
             $dates = array_column($candles, 'date');

@@ -19,33 +19,33 @@ $lastDateStr = $isDaily
     : (!empty($info['intraday_datetime']) ? Html::encode($info['intraday_datetime']) : '—');
 ?>
 
-<div class="card border-0 shadow-sm bg-white mb-3" style="border-left: 3px solid var(--brand-primary) !important;">
-    <div class="card-body py-2 px-3">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div class="d-flex align-items-center gap-2">
-                <span class="text-primary fs-5"><?= \app\helpers\SvgHelper::icon('shield-check') ?></span>
+<div class="card border-0 shadow-sm bg-white mb-4" style="border-left: 3px solid var(--brand-primary) !important;">
+    <div class="card-body py-3 px-3 px-md-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="text-primary fs-5 flex-shrink-0"><?= \app\helpers\SvgHelper::icon('shield-check') ?></span>
                 <div>
-                    <span class="small fw-bold text-dark">Status Data Pasar:</span>
+                    <span class="fw-bold text-dark" style="font-size: 0.875rem;">Status Data Pasar:</span>
                     <?php if (!empty($fromCache)): ?>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size: 0.72rem;">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle ms-2 badge-readable">
                             ✓ Cache Cepat Aktif (Data Terkini)
                         </span>
                     <?php else: ?>
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.72rem;">
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-2 badge-readable">
                             ⚡ Analisis Terkini
                         </span>
                     <?php endif; ?>
                 </div>
             </div>
 
-            <div class="d-flex align-items-center gap-3 small text-muted">
+            <div class="d-flex align-items-center gap-3 flex-wrap" style="font-size: 0.84rem; color: #334155;">
                 <div>
                     <?= \app\helpers\SvgHelper::icon('clock-history') ?> Terakhir Diperbarui:
                     <strong class="text-dark"><?= $lastSyncTime ?></strong>
-                    <span class="badge bg-light text-secondary border ms-1"><?= $lastDateStr ?></span>
+                    <span class="badge bg-light text-dark border ms-1 badge-readable"><?= $lastDateStr ?></span>
                 </div>
                 <div class="d-none d-md-block border-start ps-3">
-                    <span class="text-secondary" title="Sistem menggunakan indexing pintar agar respon tabel instan">
+                    <span style="color: #334155;" title="Sistem menggunakan indexing pintar agar respon tabel instan">
                         <?= \app\helpers\SvgHelper::icon('lightning-charge', ['class' => 'text-warning']) ?> Turbo Index
                     </span>
                 </div>

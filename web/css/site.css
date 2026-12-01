@@ -466,18 +466,18 @@ body.sidebar-collapsed #main-content-col {
 }
 
 .app-hero-title {
-    font-size: 1.35rem;
+    font-size: 1.4rem;
     font-weight: 800;
     color: #0f172a;
     letter-spacing: -0.025em;
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.35rem;
 }
 
 .app-hero-desc {
-    color: #64748b;
-    font-size: 0.84rem;
+    color: #334155;
+    font-size: 0.92rem;
     margin-bottom: 0;
-    line-height: 1.45;
+    line-height: 1.6;
 }
 
 /* 2. Standard Timeframe Button Group */
@@ -1120,4 +1120,218 @@ a.btn-tf.active.text-white {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
+}
+
+/* ==========================================================================
+   9. GLOBAL CLEAN READABILITY & WIDE COLUMN SYSTEM (ALL MODULES - RSI PARITY)
+   ========================================================================== */
+#main {
+    color: #1e293b;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+}
+
+#main .text-muted,
+#footer .text-muted {
+    color: #475569 !important;
+}
+
+#main .app-label {
+    color: #334155;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+#main .app-num {
+    font-variant-numeric: tabular-nums;
+}
+
+#main .app-micro-note {
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: #475569;
+}
+
+#main .badge-readable {
+    font-size: 0.76rem !important;
+    padding: 0.34rem 0.62rem !important;
+    line-height: 1.25;
+}
+
+/* Wide responsive grid gutters (Desktop & Mobile) */
+#main .app-grid-wide {
+    --bs-gutter-x: 1.25rem;
+    --bs-gutter-y: 1.15rem;
+}
+
+@media (min-width: 768px) {
+    #main .app-grid-wide {
+        --bs-gutter-x: 1.65rem;
+        --bs-gutter-y: 1.45rem;
+    }
+}
+
+/* Wide Table Column Spacing Globally across Desktop & Mobile */
+#main .table:not(.table-sm),
+#main .table-unified {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+#main .table:not(.table-sm) thead th,
+#main .table-unified thead th {
+    background-color: #f8fafc;
+    color: #334155;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.045em;
+    padding: 0.95rem 1.15rem;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+#main .table:not(.table-sm) tbody td,
+#main .table-unified tbody td {
+    padding: 1rem 1.15rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: #1e293b;
+    border-bottom: 1px solid #eef2f6;
+    vertical-align: middle;
+}
+
+#main .table:not(.table-sm) thead th:first-child,
+#main .table:not(.table-sm) tbody td:first-child,
+#main .table-unified thead th:first-child,
+#main .table-unified tbody td:first-child {
+    padding-left: 1.25rem;
+}
+
+#main .table:not(.table-sm) thead th:last-child,
+#main .table:not(.table-sm) tbody td:last-child,
+#main .table-unified thead th:last-child,
+#main .table-unified tbody td:last-child {
+    padding-right: 1.25rem;
+}
+
+@media (min-width: 992px) {
+    #main .table:not(.table-sm) thead th,
+    #main .table-unified thead th {
+        padding: 1rem 1.38rem;
+        font-size: 0.78rem;
+    }
+
+    #main .table:not(.table-sm) tbody td,
+    #main .table-unified tbody td {
+        padding: 1.08rem 1.38rem;
+        font-size: 0.9rem;
+    }
+
+    #main .table:not(.table-sm) thead th:first-child,
+    #main .table:not(.table-sm) tbody td:first-child,
+    #main .table-unified thead th:first-child,
+    #main .table-unified tbody td:first-child {
+        padding-left: 1.55rem;
+    }
+
+    #main .table:not(.table-sm) thead th:last-child,
+    #main .table:not(.table-sm) tbody td:last-child,
+    #main .table-unified thead th:last-child,
+    #main .table-unified tbody td:last-child {
+        padding-right: 1.55rem;
+    }
+}
+
+/* Comfortable spacing for compact & key-value tables */
+#main .app-kv-table td {
+    padding: 0.85rem 0.95rem;
+    vertical-align: middle;
+    line-height: 1.45;
+}
+
+#main .app-kv-table td:first-child {
+    padding-left: 0.5rem;
+    padding-right: 1.25rem;
+    font-size: 0.875rem;
+    color: #334155;
+    font-weight: 600;
+}
+
+#main .app-kv-table td:last-child {
+    padding-left: 1rem;
+    padding-right: 0.5rem;
+}
+
+/* Clean Stat Tiles & Checklists */
+#main .app-stat-tile {
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    padding: 1rem 1.15rem;
+    height: 100%;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#main .app-stat-tile:hover {
+    border-color: #cbd5e1;
+}
+
+#main .app-stat-tile-active {
+    background-color: #ffffff;
+    border: 2px solid #4f46e5;
+    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.08);
+}
+
+#main .app-checklist .list-group-item {
+    padding: 0.9rem 0;
+    gap: 1.15rem;
+    line-height: 1.5;
+}
+
+#main .app-preset-bar {
+    gap: 0.6rem !important;
+    padding: 0.9rem 1.15rem !important;
+}
+
+@media (min-width: 768px) {
+    #main .app-preset-bar {
+        padding: 1rem 1.4rem !important;
+        gap: 0.65rem !important;
+    }
+}
+
+#main .app-card-header {
+    padding: 1rem 1.25rem;
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+@media (min-width: 768px) {
+    #main .app-card-header {
+        padding: 1.1rem 1.5rem;
+    }
+}
+
+/* Mobile ergonomics & touch readability */
+@media (max-width: 767.98px) {
+    #main .app-hero-title {
+        font-size: 1.32rem;
+    }
+
+    #main .app-hero-desc {
+        font-size: 0.875rem;
+        line-height: 1.55;
+    }
+
+    #main .btn-sm,
+    #main .btn-tf {
+        min-height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
 }

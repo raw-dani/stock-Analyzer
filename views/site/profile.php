@@ -16,21 +16,21 @@ $this->params['breadcrumbs'][] = $this->title;
             <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
                 <div class="card-header bg-primary bg-gradient text-white p-4">
                     <div class="d-flex align-items-center gap-3">
-                        <div class="bg-white text-primary rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 56px; height: 56px; font-size: 1.8rem;">
-                            👤
+                        <div class="bg-white text-primary rounded-circle d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" style="width: 56px; height: 56px; font-size: 1.65rem;">
+                            <i class="bi bi-person-fill"></i>
                         </div>
                         <div>
-                            <h4 class="fw-bold mb-0 text-white"><?= Html::encode($user->username) ?></h4>
-                            <div class="small text-white-50">
-                                Role: <span class="badge bg-light text-dark fw-bold"><?= strtoupper($user->role) ?></span>
-                                <span class="mx-1">•</span>
-                                Terdaftar: <?= date('d M Y', $user->created_at ?: time()) ?>
+                            <h1 class="h4 fw-bold mb-1 text-white"><?= Html::encode($user->username) ?></h1>
+                            <div class="d-flex flex-wrap align-items-center gap-2" style="color: #e0e7ff; font-size: 0.85rem;">
+                                <span>Role: <span class="badge bg-light text-dark badge-readable fw-bold ms-1"><?= strtoupper($user->role) ?></span></span>
+                                <span>&bull;</span>
+                                <span>Terdaftar: <strong class="text-white app-num"><?= date('d M Y', $user->created_at ?: time()) ?></strong></span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="card-body p-4">
+                <div class="card-body p-4 p-md-5">
                     <?php $form = ActiveForm::begin([
                         'id' => 'profile-form',
                     ]); ?>
@@ -39,7 +39,7 @@ $this->params['breadcrumbs'][] = $this->title;
                         <?= \app\helpers\SvgHelper::icon('person-lines-fill', ['class' => 'text-primary me-2']) ?>Informasi Pengguna
                     </h5>
 
-                    <div class="row g-3 mb-4">
+                    <div class="row app-grid-wide mb-4">
                         <div class="col-md-6">
                             <?= $form->field($model, 'username')->textInput([
                                 'maxlength' => true,
@@ -60,7 +60,7 @@ $this->params['breadcrumbs'][] = $this->title;
                     <h5 class="fw-bold text-dark mb-2">
                         <?= \app\helpers\SvgHelper::icon('shield-lock', ['class' => 'text-primary me-2']) ?>Ubah Password
                     </h5>
-                    <p class="text-muted small mb-3">
+                    <p class="app-micro-note mb-3" style="font-size: 0.875rem; line-height: 1.55; color: #475569;">
                         Biarkan kolom password di bawah ini kosong jika Anda tidak ingin mengganti password Anda.
                     </p>
 
@@ -72,7 +72,7 @@ $this->params['breadcrumbs'][] = $this->title;
                         ])->hint('Wajib diisi jika Anda ingin menentukan password baru.') ?>
                     </div>
 
-                    <div class="row g-3 mb-4">
+                    <div class="row app-grid-wide mb-4">
                         <div class="col-md-6">
                             <?= $form->field($model, 'new_password')->passwordInput([
                                 'placeholder' => 'Minimal 6 karakter',
@@ -89,7 +89,7 @@ $this->params['breadcrumbs'][] = $this->title;
                         </div>
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
                         <?= Html::a(\app\helpers\SvgHelper::icon('arrow-left', ['class' => 'me-1']) . ' Kembali ke Dashboard', ['/dashboard/index'], [
                             'class' => 'btn btn-outline-secondary',
                         ]) ?>

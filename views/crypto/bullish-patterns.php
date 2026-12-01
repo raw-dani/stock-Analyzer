@@ -32,29 +32,27 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
     <!-- Header Section -->
     <div class="card border-0 shadow-sm mb-4 app-hero-header">
         <div class="card-body p-3 p-md-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div>
-                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                        <div class="app-hero-icon text-success bg-success bg-opacity-10">
-                            <i class="bi bi-rocket-takeoff"></i>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 gap-lg-4">
+                <div class="d-flex align-items-start align-items-md-center gap-3" style="max-width: 780px;">
+                    <div class="app-hero-icon text-success bg-success bg-opacity-10 flex-shrink-0">
+                        <i class="bi bi-rocket-takeoff"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                            <h1 class="app-hero-title mb-0">Bullish Breakout &amp; Continuation</h1>
+                            <span class="badge bg-dark text-warning border border-warning badge-readable d-inline-flex align-items-center gap-1 rounded-pill">
+                                <span class="live-pulse"></span> CRYPTO 24/7
+                            </span>
+                            <span class="badge bg-success-subtle text-success badge-readable fw-bold rounded-pill">Pattern Engine</span>
                         </div>
-                        <div>
-                            <div class="d-flex align-items-center gap-2 flex-wrap">
-                                <h1 class="app-hero-title mb-0">Bullish Breakout &amp; Continuation</h1>
-                                <span class="badge bg-dark text-warning border border-warning px-2 py-1 d-inline-flex align-items-center gap-1 rounded-pill">
-                                    <span class="live-pulse"></span> CRYPTO 24/7
-                                </span>
-                                <span class="badge bg-success-subtle text-success px-2 py-1 fw-bold rounded-pill">Pattern Engine</span>
-                            </div>
-                            <p class="app-hero-desc mb-0 mt-1">
-                                Deteksi pola klasik: <strong>Cup &amp; Handle</strong>, <strong>Bullish Flag</strong>, <strong>Pennant</strong>, <strong>Ascending Triangle</strong>, &amp; <strong>Darvas Box</strong> dengan konfirmasi volume beli agresif Binance.
-                            </p>
-                        </div>
+                        <p class="app-hero-desc mb-0" style="color: #334155; font-size: 0.92rem; line-height: 1.6;">
+                            Deteksi pola klasik: <strong>Cup &amp; Handle</strong>, <strong>Bullish Flag</strong>, <strong>Pennant</strong>, <strong>Ascending Triangle</strong>, &amp; <strong>Darvas Box</strong> dengan konfirmasi volume beli agresif Binance.
+                        </p>
                     </div>
                 </div>
 
                 <!-- Currency & Timeframe Toolbar -->
-                <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="d-flex align-items-center gap-2 gap-md-3 flex-wrap">
                     <!-- Currency Switcher (IDR vs USDT) -->
                     <div class="btn-group btn-group-sm shadow-sm" role="group" title="Pilih Mata Uang Denominasi">
                         <a href="<?= Url::to(['/crypto/bullish-patterns', 'timeframe' => $timeframe, 'patternType' => $patternType, 'status' => $status, 'minConfidence' => $minConfidence, 'minRr' => $minRr, 'search' => $search, 'sort' => $sort, 'currency' => 'IDR']) ?>"
@@ -68,12 +66,12 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                     </div>
 
                     <!-- Live USDT/IDR Rate Badge -->
-                    <span class="badge bg-light text-dark border shadow-xs d-none d-sm-inline-flex align-items-center gap-1 font-monospace rounded-pill" style="font-size: 0.72rem;" title="Kurs Live USDT/IDR Binance Spot">
+                    <span class="badge bg-light text-dark border shadow-xs d-none d-sm-inline-flex align-items-center gap-1 rounded-pill badge-readable app-num" title="Kurs Live USDT/IDR Binance Spot">
                         <span class="live-pulse" style="width: 6px; height: 6px;"></span>
                         1 USDT = Rp <?= number_format($usdtIdrRate, 0, ',', '.') ?>
                     </span>
 
-                    <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm">
+                    <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm flex-wrap">
                         <?php foreach ($timeframes as $tfKey => $tfName): ?>
                             <a href="<?= Url::to(['/crypto/bullish-patterns', 'timeframe' => $tfKey, 'patternType' => $patternType, 'status' => $status, 'minConfidence' => $minConfidence, 'minRr' => $minRr, 'search' => $search, 'sort' => $sort, 'currency' => $currency]) ?>"
                                class="btn-tf btn btn-sm rounded-pill px-3 <?= $timeframe === $tfKey ? 'active' : '' ?>">
@@ -81,7 +79,7 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                             </a>
                         <?php endforeach; ?>
                     </div>
-                    <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="btn btn-sm btn-outline-secondary shadow-sm rounded-pill">
+                    <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="btn btn-sm btn-outline-secondary shadow-sm rounded-pill px-3">
                         <i class="bi bi-arrow-left"></i> Volume Hub
                     </a>
                 </div>
@@ -95,75 +93,75 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
     ]) ?>
 
     <!-- KPI Summary Cards -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-4 col-lg-2">
+    <div class="row app-grid-wide mb-4">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-indigo">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Total Pola</div>
-                        <div class="kpi-card-value text-indigo-700"><?= $stats['total'] ?></div>
+                        <div class="kpi-label text-uppercase mb-2">Total Pola</div>
+                        <div class="kpi-value text-primary app-num"><?= $stats['total'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">Pola terdeteksi</div>
+                    <div class="kpi-subtext app-micro-note">Pola terdeteksi</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-4 col-lg-2">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-emerald">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Buy Zone</div>
-                        <div class="kpi-card-value text-emerald-700"><?= $stats['buyZoneCount'] ?></div>
+                        <div class="kpi-label text-uppercase text-success mb-2">Buy Zone</div>
+                        <div class="kpi-value text-success app-num"><?= $stats['buyZoneCount'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-emerald-600 mt-2">Breakout segar + vol</div>
+                    <div class="kpi-subtext app-micro-note text-success">Breakout segar + vol</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-4 col-lg-2">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-cyan">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Retest Support</div>
-                        <div class="kpi-card-value text-cyan-700"><?= $stats['retestCount'] ?></div>
+                        <div class="kpi-label text-uppercase text-cyan mb-2">Retest Support</div>
+                        <div class="kpi-value text-cyan app-num"><?= $stats['retestCount'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">Pullback ke resisten</div>
+                    <div class="kpi-subtext app-micro-note">Pullback ke resisten</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-4 col-lg-2">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-amber">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Sedang Membentuk</div>
-                        <div class="kpi-card-value text-amber-700"><?= $stats['formingCount'] ?></div>
+                        <div class="kpi-label text-uppercase text-warning-emphasis mb-2">Sedang Membentuk</div>
+                        <div class="kpi-value text-dark app-num"><?= $stats['formingCount'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">Dekat level breakout</div>
+                    <div class="kpi-subtext app-micro-note">Dekat level breakout</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-4 col-lg-2">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-indigo">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">High Confidence</div>
-                        <div class="kpi-card-value text-indigo-700"><?= $stats['highConfidenceCount'] ?></div>
+                        <div class="kpi-label text-uppercase text-primary mb-2">High Confidence</div>
+                        <div class="kpi-value text-primary app-num"><?= $stats['highConfidenceCount'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">Keyakinan &ge; 75%</div>
+                    <div class="kpi-subtext app-micro-note app-num">Keyakinan &ge; 75%</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-4 col-lg-2">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-emerald">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">High R:R Ratio</div>
-                        <div class="kpi-card-value text-emerald-700"><?= $stats['highRrCount'] ?></div>
+                        <div class="kpi-label text-uppercase text-success mb-2">High R:R Ratio</div>
+                        <div class="kpi-value text-success app-num"><?= $stats['highRrCount'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-emerald-600 mt-2">R:R &ge; 2.0x</div>
+                    <div class="kpi-subtext app-micro-note text-success app-num">R:R &ge; 2.0x</div>
                 </div>
             </div>
         </div>
@@ -171,15 +169,15 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
 
     <!-- Filter & Pattern Toolbar -->
     <div class="card border-0 shadow-sm mb-4 filter-card-unified">
-        <div class="card-body p-3 filter-card-body">
-            <form method="get" action="<?= Url::to(['/crypto/bullish-patterns']) ?>" class="row g-2 align-items-center">
+        <div class="card-body p-3 p-md-4 filter-card-body">
+            <form method="get" action="<?= Url::to(['/crypto/bullish-patterns']) ?>" class="row app-grid-wide align-items-center">
                 <input type="hidden" name="timeframe" value="<?= Html::encode($timeframe) ?>">
                 <input type="hidden" name="currency" value="<?= Html::encode($currency) ?>">
 
-                <div class="col-12 col-md-3">
+                <div class="col-12 col-md-6 col-lg-3">
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0">
-                            <i class="bi bi-search text-muted"></i>
+                            <i class="bi bi-search text-secondary"></i>
                         </span>
                         <input type="text" name="search" class="form-control border-start-0" 
                                placeholder="Cari simbol (BTC, SOL, dll)..." 
@@ -187,7 +185,7 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                     </div>
                 </div>
 
-                <div class="col-6 col-md-3">
+                <div class="col-12 col-md-6 col-lg-3">
                     <select name="patternType" class="form-select form-select-sm" onchange="this.form.submit()">
                         <?php foreach ($patternTypes as $ptKey => $ptLabel): ?>
                             <option value="<?= $ptKey ?>" <?= $patternType === $ptKey ? 'selected' : '' ?>><?= Html::encode($ptLabel) ?></option>
@@ -195,7 +193,7 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                     </select>
                 </div>
 
-                <div class="col-6 col-md-2">
+                <div class="col-6 col-md-4 col-lg-2">
                     <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
                         <?php foreach ($statusOptions as $sKey => $sLabel): ?>
                             <option value="<?= $sKey ?>" <?= $status === $sKey ? 'selected' : '' ?>><?= Html::encode($sLabel) ?></option>
@@ -203,7 +201,7 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                     </select>
                 </div>
 
-                <div class="col-6 col-md-2">
+                <div class="col-6 col-md-4 col-lg-2">
                     <select name="sort" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="confidence_desc" <?= $sort === 'confidence_desc' ? 'selected' : '' ?>>Urutkan: Confidence Tertinggi</option>
                         <option value="rr_desc" <?= $sort === 'rr_desc' ? 'selected' : '' ?>>Urutkan: R:R Tertinggi</option>
@@ -212,12 +210,12 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                     </select>
                 </div>
 
-                <div class="col-6 col-md-2 d-flex gap-2">
+                <div class="col-12 col-md-4 col-lg-2 d-flex gap-2">
                     <button type="submit" class="btn btn-sm btn-primary w-100 shadow-sm">
                         <i class="bi bi-funnel"></i> Filter
                     </button>
                     <?php if ($search !== '' || $patternType !== 'ALL' || $status !== '' || $sort !== 'confidence_desc'): ?>
-                        <a href="<?= Url::to(['/crypto/bullish-patterns', 'timeframe' => $timeframe]) ?>" class="btn btn-sm btn-light border" title="Reset">
+                        <a href="<?= Url::to(['/crypto/bullish-patterns', 'timeframe' => $timeframe]) ?>" class="btn btn-sm btn-outline-secondary" title="Reset">
                             <i class="bi bi-x"></i>
                         </a>
                     <?php endif; ?>
@@ -229,24 +227,24 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
     <!-- Patterns Results Table -->
     <div class="table-card-unified">
         <div class="table-responsive">
-            <table class="table-unified">
-                <thead class="table-light">
+            <table class="table table-unified table-hover align-middle mb-0">
+                <thead>
                     <tr>
-                        <th style="width: 190px;">Asset / Koin</th>
-                        <th>Pola Terdeteksi</th>
-                        <th>Harga & Level Breakout</th>
-                        <th>Status Eksekusi</th>
-                        <th>Volume & Confidence</th>
-                        <th style="min-width: 220px;">Trading Plan (SL, TP1, TP2, R:R)</th>
-                        <th class="text-end">Aksi</th>
+                        <th style="min-width: 215px;">Asset / Koin</th>
+                        <th style="min-width: 235px;">Pola Terdeteksi</th>
+                        <th style="min-width: 205px;">Harga &amp; Level Breakout</th>
+                        <th style="min-width: 175px;">Status Eksekusi</th>
+                        <th style="min-width: 205px;">Volume &amp; Confidence</th>
+                        <th style="min-width: 245px;">Trading Plan (SL, TP1, TP2, R:R)</th>
+                        <th class="text-end" style="min-width: 145px;">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($results)): ?>
                         <tr>
-                            <td colspan="7" class="text-center py-5 text-muted">
+                            <td colspan="7" class="text-center py-5">
                                 <i class="bi bi-rocket-takeoff fs-1 d-block mb-2 text-secondary"></i>
-                                Tidak ada pola bullish yang memenuhi filter pencarian ini.
+                                <span class="app-micro-note">Tidak ada pola bullish yang memenuhi filter pencarian ini.</span>
                             </td>
                         </tr>
                     <?php else: ?>
@@ -322,13 +320,13 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                                              style="width: 34px; height: 34px; object-fit: cover;"
                                              onerror="this.src='https://assets.coincap.io/assets/icons/btc@2x.png';">
                                         <div>
-                                            <div class="fw-bold text-dark d-flex align-items-center gap-1">
-                                                <a href="<?= Url::to(['/crypto/view', 'symbol' => $coin->symbol, 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="text-dark text-decoration-none hover-primary">
+                                            <div class="fw-bold text-dark d-flex align-items-center gap-2 flex-wrap">
+                                                <a href="<?= Url::to(['/crypto/view', 'symbol' => $coin->symbol, 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="text-dark text-decoration-none hover-primary fs-6">
                                                     <?= Html::encode($coin->symbol) ?>
                                                 </a>
-                                                <span class="badge bg-light text-muted border font-monospace" style="font-size: 0.65rem;"><?= $currency === 'IDR' ? 'SPOT IDR' : 'USDT' ?></span>
+                                                <span class="badge bg-light text-dark border badge-readable"><?= $currency === 'IDR' ? 'SPOT IDR' : 'USDT' ?></span>
                                             </div>
-                                            <div class="text-muted small text-truncate" style="font-size: 0.75rem; max-width: 110px;">
+                                            <div class="app-micro-note text-truncate" style="max-width: 145px;">
                                                 <?= Html::encode($coin->name) ?>
                                             </div>
                                         </div>
@@ -336,66 +334,66 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                                 </td>
 
                                 <td>
-                                    <div class="fw-bold text-dark">
+                                    <div class="fw-bold text-dark mb-1">
                                         <span class="me-1"><?= $patternIcon ?></span> <?= Html::encode($r['pattern_name']) ?>
                                     </div>
-                                    <div class="text-muted small text-truncate" style="font-size: 0.75rem; max-width: 220px;" title="<?= Html::encode($r['description']) ?>">
+                                    <div class="app-micro-note text-truncate" style="max-width: 230px;" title="<?= Html::encode($r['description']) ?>">
                                         <?= Html::encode($r['description']) ?>
                                     </div>
                                 </td>
 
-                                <td>
-                                    <div class="font-monospace fw-bold text-dark"><?= $formattedPrice ?></div>
-                                    <div class="small text-muted font-monospace">
-                                        Breakout: <strong><?= $formattedBreakout ?></strong>
+                                <td class="app-num text-nowrap">
+                                    <div class="fw-bold text-dark"><?= $formattedPrice ?></div>
+                                    <div class="app-micro-note">
+                                        Breakout: <strong class="text-dark"><?= $formattedBreakout ?></strong>
                                     </div>
-                                    <div class="text-muted font-monospace" style="font-size: 0.68rem;">
+                                    <div class="app-micro-note">
                                         <?= $fmtDual($price) ?>
                                     </div>
-                                    <div class="small <?= $diff >= 0 ? 'text-success' : 'text-primary' ?> font-monospace">
+                                    <div class="app-micro-note fw-semibold <?= $diff >= 0 ? 'text-success' : 'text-primary' ?>">
                                         <?= ($diff >= 0 ? '+' : '') . number_format($diff, 2) ?>% dari level
                                     </div>
                                 </td>
 
                                 <td>
-                                    <span class="badge <?= $statusBadge ?> px-2 py-1 mb-1 shadow-xs">
+                                    <span class="badge <?= $statusBadge ?> badge-readable mb-1 shadow-xs">
                                         <?= Html::encode($r['trade_status_label']) ?>
                                     </span>
                                     <?php if ($bullTrap): ?>
-                                        <div class="badge bg-danger text-white p-1 mt-1 d-block shadow-xs" style="font-size: 0.68rem;">
+                                        <div class="badge bg-danger text-white badge-readable mt-1 d-block shadow-xs">
                                             <i class="bi bi-exclamation-triangle-fill"></i> Waspada Bull Trap!
                                         </div>
                                     <?php endif; ?>
                                 </td>
 
-                                <td>
+                                <td class="app-num">
                                     <div class="d-flex align-items-center gap-2 mb-1">
                                         <div class="score-circle-sm <?= $conf >= 75 ? 'border-success text-success bg-success-subtle' : 'border-primary text-primary bg-primary-subtle' ?>">
                                             <?= $conf ?>%
                                         </div>
-                                        <span class="small fw-bold <?= $conf >= 75 ? 'text-success' : 'text-dark' ?>">Confidence</span>
+                                        <span class="fw-bold <?= $conf >= 75 ? 'text-success' : 'text-dark' ?>" style="font-size: 0.875rem;">Confidence</span>
                                     </div>
-                                    <div class="small text-muted font-monospace">
-                                        Taker Buy: <strong class="text-success"><?= $r['buy_ratio'] ?>%</strong> &bull; RVOL: <?= $r['rvol'] ?>x
+                                    <div class="app-micro-note">
+                                        Taker Buy: <strong class="text-success"><?= $r['buy_ratio'] ?>%</strong> &bull; RVOL: <strong class="text-dark"><?= $r['rvol'] ?>x</strong>
                                     </div>
                                 </td>
 
-                                <td>
-                                    <div class="small font-monospace">
-                                        <div><span class="text-muted">SL:</span> <strong class="text-danger"><?= $fmtPrice($r['stop_loss']) ?></strong> (-<?= $r['risk_pct'] ?>%)</div>
-                                        <div><span class="text-muted">TP1:</span> <strong class="text-success"><?= $fmtPrice($r['target_tp1']) ?></strong> (+<?= $upside ?>%)</div>
-                                        <div><span class="text-muted">TP2:</span> <strong class="text-primary"><?= $fmtPrice($r['target_tp2']) ?></strong></div>
+                                <td class="app-num text-nowrap">
+                                    <div class="d-flex flex-column gap-1" style="font-size: 0.85rem;">
+                                        <div><span class="app-micro-note">SL:</span> <strong class="text-danger"><?= $fmtPrice($r['stop_loss']) ?></strong> <span class="app-micro-note">(-<?= $r['risk_pct'] ?>%)</span></div>
+                                        <div><span class="app-micro-note">TP1:</span> <strong class="text-success"><?= $fmtPrice($r['target_tp1']) ?></strong> <span class="app-micro-note">(+<?= $upside ?>%)</span></div>
+                                        <div><span class="app-micro-note">TP2:</span> <strong class="text-primary"><?= $fmtPrice($r['target_tp2']) ?></strong></div>
                                         <div class="mt-1">
-                                            <span class="badge <?= $rr >= 2.0 ? 'bg-success' : ($rr >= 1.5 ? 'bg-primary' : 'bg-secondary') ?>">
+                                            <span class="badge badge-readable <?= $rr >= 2.0 ? 'bg-success' : ($rr >= 1.5 ? 'bg-primary' : 'bg-secondary') ?>">
                                                 R:R 1 : <?= $rr ?>
                                             </span>
                                         </div>
                                     </div>
                                 </td>
 
-                                <td class="text-end">
-                                    <div class="d-flex justify-content-end align-items-center gap-1">
-                                        <button class="btn btn-sm btn-success shadow-sm d-inline-flex align-items-center gap-1 btn-detail-toggle"
+                                <td class="text-end text-nowrap">
+                                    <div class="d-flex justify-content-end align-items-center gap-2">
+                                        <button class="btn btn-sm btn-success shadow-sm d-inline-flex align-items-center gap-1 btn-detail-toggle px-3"
                                                 type="button"
                                                 data-bs-toggle="collapse" 
                                                 data-bs-target="#<?= $rowId ?>" 
@@ -419,21 +417,21 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                                     <div class="collapse" id="<?= $rowId ?>">
                                         <div class="p-3 p-md-4 bg-body-tertiary border-top border-bottom shadow-inner">
                                             <!-- Sub-Header Info Bar -->
-                                            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-3 border-bottom gap-2">
+                                            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-3 border-bottom gap-3">
                                                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                                                    <span class="badge bg-dark text-warning border px-2 py-1 font-monospace">
+                                                    <span class="badge bg-dark text-warning border badge-readable app-num">
                                                         BINANCE:<?= Html::encode($coin->symbol) ?>USDT
                                                     </span>
-                                                    <span class="badge bg-secondary-subtle text-secondary px-2 py-1">
+                                                    <span class="badge bg-secondary-subtle text-dark badge-readable">
                                                         Timeframe: <?= strtoupper($timeframe) ?>
                                                     </span>
-                                                    <span class="badge bg-success text-white px-2 py-1 fw-bold">
+                                                    <span class="badge bg-success text-white badge-readable fw-bold">
                                                         <?= $patternIcon ?> <?= Html::encode($r['pattern_name']) ?>
                                                     </span>
-                                                    <span class="badge <?= $statusBadge ?> px-2 py-1">
+                                                    <span class="badge <?= $statusBadge ?> badge-readable">
                                                         <?= Html::encode($r['trade_status_label']) ?>
                                                     </span>
-                                                    <span class="small text-muted font-monospace">
+                                                    <span class="app-micro-note app-num">
                                                         Harga Saat Ini: <strong class="text-dark"><?= $formattedPrice ?></strong>
                                                     </span>
                                                 </div>
@@ -442,67 +440,67 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                                                     <a href="https://indodax.com/market/<?= Html::encode($coin->symbol) ?>IDR" 
                                                        target="_blank" 
                                                        rel="noopener" 
-                                                       class="btn btn-xs btn-outline-success text-dark border-success shadow-xs"
+                                                       class="btn btn-sm btn-outline-success text-dark border-success shadow-xs"
                                                        title="Trading Spot IDR di Indodax">
                                                         <i class="bi bi-box-arrow-up-right me-1"></i>Indodax (IDR)
                                                     </a>
                                                     <a href="https://www.tokocrypto.com/trade/<?= Html::encode($coin->symbol) ?>_BIDR" 
                                                        target="_blank" 
                                                        rel="noopener" 
-                                                       class="btn btn-xs btn-outline-primary text-dark border-primary shadow-xs"
+                                                       class="btn btn-sm btn-outline-primary text-dark border-primary shadow-xs"
                                                        title="Trading Spot BIDR di Tokocrypto">
                                                         <i class="bi bi-box-arrow-up-right me-1"></i>Tokocrypto
                                                     </a>
                                                     <a href="https://www.binance.com/en/trade/<?= Html::encode($coin->symbol) ?>_USDT?type=spot" 
                                                        target="_blank" 
                                                        rel="noopener" 
-                                                       class="btn btn-xs btn-outline-warning text-dark border-warning shadow-xs"
+                                                       class="btn btn-sm btn-outline-warning text-dark border-warning shadow-xs"
                                                        title="Trading Spot 1x Tanpa Leverage di Binance">
                                                         <i class="bi bi-box-arrow-up-right me-1"></i>Binance Spot
                                                     </a>
                                                     <a href="<?= Url::to(['/crypto/view', 'symbol' => $coin->symbol, 'timeframe' => $timeframe, 'currency' => $currency]) ?>" 
-                                                       class="btn btn-xs btn-primary shadow-xs">
+                                                       class="btn btn-sm btn-primary shadow-xs">
                                                         <i class="bi bi-graph-up me-1"></i>Full Screen Chart
                                                     </a>
                                                 </div>
                                             </div>
 
                                             <!-- 4 Quadrants Detailed Analytics Grid -->
-                                            <div class="row g-3">
+                                            <div class="row app-grid-wide">
                                                 <!-- Quadrant 1: Anatomi & Geometri Pola -->
                                                 <div class="col-12 col-lg-6 col-xl-3">
                                                     <div class="card border-0 shadow-sm h-100 bg-white">
-                                                        <div class="card-header bg-white py-2 px-3 border-bottom d-flex align-items-center justify-content-between">
-                                                            <div class="fw-bold small text-dark d-flex align-items-center gap-1">
-                                                                <i class="bi bi-bounding-box text-success"></i> Geometri & Anatomi Pola
+                                                        <div class="card-header app-card-header d-flex align-items-center justify-content-between gap-2">
+                                                            <div class="fw-bold text-dark d-flex align-items-center gap-1" style="font-size: 0.9rem;">
+                                                                <i class="bi bi-bounding-box text-success"></i> Geometri &amp; Anatomi Pola
                                                             </div>
-                                                            <span class="badge bg-light text-dark border" style="font-size: 0.7rem;">
+                                                            <span class="badge bg-light text-dark border badge-readable app-num">
                                                                 Tinggi: <?= $r['pattern_height_pct'] ?>%
                                                             </span>
                                                         </div>
-                                                        <div class="card-body p-3 small">
-                                                            <p class="text-muted mb-3" style="font-size: 0.75rem; line-height: 1.4;">
+                                                        <div class="card-body p-3">
+                                                            <p class="app-micro-note mb-3">
                                                                 <?= Html::encode($r['description']) ?>
                                                             </p>
 
                                                             <div class="table-responsive">
-                                                                <table class="table table-sm table-borderless mb-0 font-monospace" style="font-size: 0.75rem;">
+                                                                <table class="table table-borderless app-kv-table align-middle mb-0 app-num">
                                                                     <tbody>
-                                                                        <tr>
-                                                                            <td class="text-muted ps-0">Level Breakout</td>
-                                                                            <td class="text-end fw-bold text-primary pe-0"><?= $formattedBreakout ?></td>
+                                                                        <tr class="border-bottom">
+                                                                            <td>Level Breakout</td>
+                                                                            <td class="text-end fw-bold text-primary"><?= $formattedBreakout ?></td>
+                                                                        </tr>
+                                                                        <tr class="border-bottom">
+                                                                            <td>Batas Support Pola</td>
+                                                                            <td class="text-end fw-semibold text-dark"><?= $fmtPrice($r['support_level']) ?></td>
+                                                                        </tr>
+                                                                        <tr class="border-bottom">
+                                                                            <td>Tinggi Struktur Pola</td>
+                                                                            <td class="text-end text-dark"><?= $fmtPrice($r['pattern_height']) ?> (+<?= $r['pattern_height_pct'] ?>%)</td>
                                                                         </tr>
                                                                         <tr>
-                                                                            <td class="text-muted ps-0">Batas Support Pola</td>
-                                                                            <td class="text-end fw-semibold pe-0"><?= $fmtPrice($r['support_level']) ?></td>
-                                                                        </tr>
-                                                                        <tr>
-                                                                            <td class="text-muted ps-0">Tinggi Struktur Pola</td>
-                                                                            <td class="text-end pe-0"><?= $fmtPrice($r['pattern_height']) ?> (+<?= $r['pattern_height_pct'] ?>%)</td>
-                                                                        </tr>
-                                                                        <tr class="border-top">
-                                                                            <td class="text-muted ps-0 pt-2">Posisi thd Breakout</td>
-                                                                            <td class="text-end pe-0 pt-2 fw-bold <?= $diff >= 0 ? 'text-success' : 'text-primary' ?>">
+                                                                            <td>Posisi thd Breakout</td>
+                                                                            <td class="text-end fw-bold <?= $diff >= 0 ? 'text-success' : 'text-primary' ?>">
                                                                                 <?= ($diff >= 0 ? '+' : '') . number_format($diff, 2) ?>%
                                                                             </td>
                                                                         </tr>
@@ -516,33 +514,33 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                                                 <!-- Quadrant 2: Validasi Volume & Anti Bull-Trap Radar -->
                                                 <div class="col-12 col-lg-6 col-xl-3">
                                                     <div class="card border-0 shadow-sm h-100 bg-white">
-                                                        <div class="card-header bg-white py-2 px-3 border-bottom d-flex align-items-center justify-content-between">
-                                                            <div class="fw-bold small text-dark d-flex align-items-center gap-1">
-                                                                <i class="bi bi-shield-shaded text-primary"></i> Validasi Volume & Bull Trap
+                                                        <div class="card-header app-card-header d-flex align-items-center justify-content-between gap-2">
+                                                            <div class="fw-bold text-dark d-flex align-items-center gap-1" style="font-size: 0.9rem;">
+                                                                <i class="bi bi-shield-shaded text-primary"></i> Validasi Volume &amp; Bull Trap
                                                             </div>
-                                                            <span class="badge <?= $conf >= 75 ? 'bg-success' : 'bg-primary' ?> text-white" style="font-size: 0.7rem;">
+                                                            <span class="badge <?= $conf >= 75 ? 'bg-success' : 'bg-primary' ?> text-white badge-readable app-num">
                                                                 Confidence <?= $conf ?>%
                                                             </span>
                                                         </div>
-                                                        <div class="card-body p-3 small">
+                                                        <div class="card-body p-3">
                                                             <!-- Bull Trap Diagnosis Alert -->
                                                             <?php if ($bullTrap): ?>
-                                                                <div class="alert alert-danger py-2 px-3 mb-3 small border-0 shadow-xs">
-                                                                    <div class="fw-bold d-flex align-items-center gap-1 mb-1">
+                                                                <div class="alert alert-danger py-2 px-3 mb-3 border-0 shadow-xs">
+                                                                    <div class="fw-bold d-flex align-items-center gap-1 mb-1" style="font-size: 0.875rem;">
                                                                         <i class="bi bi-exclamation-octagon-fill text-danger fs-6"></i>
                                                                         PERINGATAN BULL TRAP (FAKEOUT)!
                                                                     </div>
-                                                                    <div style="font-size: 0.72rem; line-height: 1.35;">
+                                                                    <div class="app-micro-note text-dark">
                                                                         Harga menembus resistensi namun volume taker buy sangat lemah (<?= $r['buy_ratio'] ?>%) dan RVOL rendah (<?= $r['rvol'] ?>x). Berisiko tinggi terjadi pembalikan turun mendadak. Jangan entry terburu-buru!
                                                                     </div>
                                                                 </div>
                                                             <?php else: ?>
-                                                                <div class="alert alert-success-subtle text-success py-2 px-3 mb-3 small border border-success-subtle">
-                                                                    <div class="fw-bold d-flex align-items-center gap-1 mb-1">
+                                                                <div class="alert alert-success-subtle text-success py-2 px-3 mb-3 border border-success-subtle">
+                                                                    <div class="fw-bold d-flex align-items-center gap-1 mb-1" style="font-size: 0.875rem;">
                                                                         <i class="bi bi-check-circle-fill text-success"></i>
                                                                         Breakout Tervalidasi Sehat
                                                                     </div>
-                                                                    <div style="font-size: 0.72rem; line-height: 1.35;">
+                                                                    <div class="app-micro-note text-dark">
                                                                         Akumulasi volume taker buy agresif (<?= $r['buy_ratio'] ?>%) dengan likuiditas Binance yang memadai. Risiko false breakout tergolong minim.
                                                                     </div>
                                                                 </div>
@@ -550,15 +548,15 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
 
                                                             <!-- Taker Orderflow Pressure -->
                                                             <div>
-                                                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                                                    <span class="text-muted">Taker Buying Flow:</span>
-                                                                    <strong class="text-success font-monospace"><?= $r['buy_ratio'] ?>% Taker Buy</strong>
+                                                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                                                    <span class="app-label">Taker Buying Flow:</span>
+                                                                    <strong class="text-success app-num"><?= $r['buy_ratio'] ?>% Taker Buy</strong>
                                                                 </div>
                                                                 <div class="progress" style="height: 7px;">
                                                                     <div class="progress-bar bg-success" style="width: <?= $r['buy_ratio'] ?>%;"></div>
                                                                     <div class="progress-bar bg-danger" style="width: <?= max(0, 100 - $r['buy_ratio']) ?>%;"></div>
                                                                 </div>
-                                                                <div class="d-flex justify-content-between text-muted mt-1 font-monospace" style="font-size: 0.68rem;">
+                                                                <div class="d-flex justify-content-between app-micro-note app-num mt-2">
                                                                     <span>Buyer <?= $r['buy_ratio'] ?>%</span>
                                                                     <span>RVOL: <?= $r['rvol'] ?>x</span>
                                                                     <span>Seller <?= round(100 - $r['buy_ratio'], 1) ?>%</span>
@@ -571,45 +569,45 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                                                 <!-- Quadrant 3: Proyeksi Target & Measured Move Multi-Stage -->
                                                 <div class="col-12 col-lg-6 col-xl-3">
                                                     <div class="card border-0 shadow-sm h-100 bg-white">
-                                                        <div class="card-header bg-white py-2 px-3 border-bottom d-flex align-items-center justify-content-between">
-                                                            <div class="fw-bold small text-dark d-flex align-items-center gap-1">
-                                                                <i class="bi bi-crosshair text-danger"></i> Target & Measured Move
+                                                        <div class="card-header app-card-header d-flex align-items-center justify-content-between gap-2">
+                                                            <div class="fw-bold text-dark d-flex align-items-center gap-1" style="font-size: 0.9rem;">
+                                                                <i class="bi bi-crosshair text-danger"></i> Target &amp; Measured Move
                                                             </div>
-                                                            <span class="badge bg-primary font-monospace" style="font-size: 0.7rem;">
+                                                            <span class="badge bg-primary badge-readable app-num">
                                                                 R:R 1:<?= $rr ?>
                                                             </span>
                                                         </div>
-                                                        <div class="card-body p-3 small font-monospace">
-                                                            <div class="mb-2">
-                                                                <div class="text-muted" style="font-size: 0.7rem;">Rekomendasi Area Entry:</div>
-                                                                <div class="fw-bold text-primary">
+                                                        <div class="card-body p-3 app-num">
+                                                            <div class="mb-3">
+                                                                <div class="app-micro-note mb-1">Rekomendasi Area Entry:</div>
+                                                                <div class="fw-bold text-primary" style="font-size: 0.92rem;">
                                                                     <?= $fmtPrice(max($breakoutPrice * 0.995, $price * 0.995)) ?> - <?= $fmtPrice(max($breakoutPrice * 1.01, $price * 1.01)) ?>
                                                                 </div>
                                                             </div>
 
-                                                            <div class="d-flex justify-content-between mb-2">
+                                                            <div class="d-flex justify-content-between gap-2 mb-3">
                                                                 <div>
-                                                                    <div class="text-muted" style="font-size: 0.7rem;">Stop Loss (-<?= $r['risk_pct'] ?>%):</div>
+                                                                    <div class="app-micro-note">Stop Loss (-<?= $r['risk_pct'] ?>%):</div>
                                                                     <strong class="text-danger"><?= $fmtPrice($r['stop_loss']) ?></strong>
-                                                                    <div class="text-muted" style="font-size: 0.65rem;">Di bawah support pola</div>
+                                                                    <div class="app-micro-note">Di bawah support pola</div>
                                                                 </div>
                                                                 <div class="text-end">
-                                                                    <div class="text-muted" style="font-size: 0.7rem;">TP1 (Measured Move):</div>
+                                                                    <div class="app-micro-note">TP1 (Measured Move):</div>
                                                                     <strong class="text-success"><?= $fmtPrice($r['target_tp1']) ?></strong>
-                                                                    <div class="text-success" style="font-size: 0.65rem;">+<?= $upside ?>% Gain</div>
+                                                                    <div class="app-micro-note text-success fw-semibold">+<?= $upside ?>% Gain</div>
                                                                 </div>
                                                             </div>
 
-                                                            <div class="border-top pt-2">
-                                                                <div class="d-flex justify-content-between align-items-center">
+                                                            <div class="border-top pt-3">
+                                                                <div class="d-flex justify-content-between align-items-center gap-2">
                                                                     <div>
-                                                                        <div class="text-muted" style="font-size: 0.7rem;">TP2 (1.618 Fib Ext):</div>
-                                                                        <strong class="text-info"><?= $fmtPrice($r['target_tp2']) ?></strong>
+                                                                        <div class="app-micro-note">TP2 (1.618 Fib Ext):</div>
+                                                                        <strong class="text-primary"><?= $fmtPrice($r['target_tp2']) ?></strong>
                                                                     </div>
                                                                     <?php 
                                                                         $upside2 = round((($r['target_tp2'] - $price) / $price) * 100, 2);
                                                                     ?>
-                                                                    <span class="badge bg-info-subtle text-info-emphasis font-monospace" style="font-size: 0.7rem;">
+                                                                    <span class="badge bg-info-subtle text-dark border border-info badge-readable app-num">
                                                                         +<?= $upside2 ?>% Runner
                                                                     </span>
                                                                 </div>
@@ -621,15 +619,15 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                                                 <!-- Quadrant 4: Simulasi Money Management & Strategi Realisasi Profit -->
                                                 <div class="col-12 col-lg-6 col-xl-3">
                                                     <div class="card border-0 shadow-sm h-100 bg-white">
-                                                        <div class="card-header bg-white py-2 px-3 border-bottom d-flex align-items-center justify-content-between">
-                                                            <div class="fw-bold small text-dark d-flex align-items-center gap-1">
+                                                        <div class="card-header app-card-header d-flex align-items-center justify-content-between gap-2">
+                                                            <div class="fw-bold text-dark d-flex align-items-center gap-1" style="font-size: 0.9rem;">
                                                                 <i class="bi bi-wallet2 text-success"></i> Manajemen Risiko (Risk 2%)
                                                             </div>
-                                                            <span class="badge bg-light text-muted border" style="font-size: 0.7rem;">
+                                                            <span class="badge bg-light text-dark border badge-readable">
                                                                 Smart Exit
                                                             </span>
                                                         </div>
-                                                        <div class="card-body p-3 small">
+                                                        <div class="card-body p-3">
                                                             <?php
                                                                 $riskPerUnitUsd = max(0.000001, $price - $r['stop_loss']);
                                                                 if ($currency === 'IDR') {
@@ -673,16 +671,16 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                                                                     $rew2Str = '+$' . number_format($rewardTp1_2, 1);
                                                                 }
                                                             ?>
-                                                            <div class="bg-light p-2 rounded small font-monospace mb-2" style="font-size: 0.72rem;">
+                                                            <div class="app-stat-tile p-3 app-micro-note app-num mb-3">
                                                                 <div class="d-flex justify-content-between mb-1">
                                                                     <span><?= $lbl1 ?></span>
                                                                     <strong class="text-dark"><?= $pos1Str ?></strong>
                                                                 </div>
-                                                                <div class="d-flex justify-content-between text-success">
+                                                                <div class="d-flex justify-content-between text-success mb-2">
                                                                     <span>Profit TP1:</span>
                                                                     <strong><?= $rew1Str ?></strong>
                                                                 </div>
-                                                                <hr class="my-1">
+                                                                <hr class="my-2">
                                                                 <div class="d-flex justify-content-between mb-1">
                                                                     <span><?= $lbl2 ?></span>
                                                                     <strong class="text-dark"><?= $pos2Str ?></strong>
@@ -693,11 +691,11 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                                                                 </div>
                                                             </div>
 
-                                                            <div class="border-top pt-2" style="font-size: 0.7rem; line-height: 1.35;">
+                                                            <div class="border-top pt-3 app-micro-note">
                                                                 <div class="fw-bold text-dark mb-1"><i class="bi bi-shield-check text-success me-1"></i>Eksekusi Spot Murni (1x):</div>
-                                                                <div class="text-muted">1. Ambil 50% profit di TP1.</div>
-                                                                <div class="text-muted">2. Pindahkan SL ke BEP (Risk-Free Trade).</div>
-                                                                <div class="text-muted">3. Biarkan 50% sisa posisi mengejar TP2.</div>
+                                                                <div>1. Ambil 50% profit di TP1.</div>
+                                                                <div>2. Pindahkan SL ke BEP (Risk-Free Trade).</div>
+                                                                <div>3. Biarkan 50% sisa posisi mengejar TP2.</div>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -705,33 +703,33 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
                                             </div>
 
                                             <!-- Quality Criteria Checklist -->
-                                            <div class="mt-3 bg-white p-3 rounded shadow-sm border">
-                                                <div class="fw-bold small text-dark mb-2 d-flex align-items-center gap-1">
-                                                    <i class="bi bi-check2-square text-success fs-6"></i> Kriteria Kualitas Pola & Eksekusi:
+                                            <div class="mt-4 bg-white p-3 p-md-4 rounded shadow-sm border">
+                                                <div class="fw-bold text-dark mb-3 d-flex align-items-center gap-2" style="font-size: 0.94rem;">
+                                                    <i class="bi bi-check2-square text-success fs-5"></i> Kriteria Kualitas Pola &amp; Eksekusi:
                                                 </div>
-                                                <div class="row g-2">
+                                                <div class="row app-grid-wide">
                                                     <div class="col-12 col-md-6 col-lg-3">
-                                                        <div class="d-flex align-items-center gap-2 p-2 rounded bg-light border-start border-success border-3">
-                                                            <i class="bi bi-check-circle-fill text-success"></i>
-                                                            <span class="small text-dark fw-medium">Struktur Pola: <?= Html::encode($r['pattern_name']) ?></span>
+                                                        <div class="app-stat-tile d-flex align-items-center gap-2">
+                                                            <i class="bi bi-check-circle-fill text-success flex-shrink-0"></i>
+                                                            <span class="text-dark fw-semibold" style="font-size: 0.875rem;">Struktur Pola: <?= Html::encode($r['pattern_name']) ?></span>
                                                         </div>
                                                     </div>
                                                     <div class="col-12 col-md-6 col-lg-3">
-                                                        <div class="d-flex align-items-center gap-2 p-2 rounded bg-light border-start <?= $diff >= 0 ? 'border-success' : 'border-primary' ?> border-3">
-                                                            <i class="bi <?= $diff >= 0 ? 'bi-check-circle-fill text-success' : 'bi-arrow-right-circle-fill text-primary' ?>"></i>
-                                                            <span class="small text-dark fw-medium">Jarak Breakout: <?= ($diff >= 0 ? '+' : '') . number_format($diff, 2) ?>%</span>
+                                                        <div class="app-stat-tile d-flex align-items-center gap-2">
+                                                            <i class="bi <?= $diff >= 0 ? 'bi-check-circle-fill text-success' : 'bi-arrow-right-circle-fill text-primary' ?> flex-shrink-0"></i>
+                                                            <span class="text-dark fw-semibold app-num" style="font-size: 0.875rem;">Jarak Breakout: <?= ($diff >= 0 ? '+' : '') . number_format($diff, 2) ?>%</span>
                                                         </div>
                                                     </div>
                                                     <div class="col-12 col-md-6 col-lg-3">
-                                                        <div class="d-flex align-items-center gap-2 p-2 rounded bg-light border-start <?= !$bullTrap ? 'border-success' : 'border-danger' ?> border-3">
-                                                            <i class="bi <?= !$bullTrap ? 'bi-check-circle-fill text-success' : 'bi-exclamation-triangle-fill text-danger' ?>"></i>
-                                                            <span class="small text-dark fw-medium">Anti Fakeout: <?= !$bullTrap ? 'Aman (Tervalidasi)' : 'Waspada Trap' ?></span>
+                                                        <div class="app-stat-tile d-flex align-items-center gap-2">
+                                                            <i class="bi <?= !$bullTrap ? 'bi-check-circle-fill text-success' : 'bi-exclamation-triangle-fill text-danger' ?> flex-shrink-0"></i>
+                                                            <span class="text-dark fw-semibold" style="font-size: 0.875rem;">Anti Fakeout: <?= !$bullTrap ? 'Aman (Tervalidasi)' : 'Waspada Trap' ?></span>
                                                         </div>
                                                     </div>
                                                     <div class="col-12 col-md-6 col-lg-3">
-                                                        <div class="d-flex align-items-center gap-2 p-2 rounded bg-light border-start <?= $rr >= 1.5 ? 'border-success' : 'border-secondary' ?> border-3">
-                                                            <i class="bi bi-check-circle-fill <?= $rr >= 1.5 ? 'text-success' : 'text-secondary' ?>"></i>
-                                                            <span class="small text-dark fw-medium">Risk-to-Reward: 1 : <?= $rr ?></span>
+                                                        <div class="app-stat-tile d-flex align-items-center gap-2">
+                                                            <i class="bi bi-check-circle-fill flex-shrink-0 <?= $rr >= 1.5 ? 'text-success' : 'text-secondary' ?>"></i>
+                                                            <span class="text-dark fw-semibold app-num" style="font-size: 0.875rem;">Risk-to-Reward: 1 : <?= $rr ?></span>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -771,15 +769,16 @@ $this->params['breadcrumbs'][] = 'Bullish Patterns';
     100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
 }
 .score-circle-sm {
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     border: 2px solid;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.68rem;
+    font-size: 0.78rem;
     font-weight: 700;
+    flex-shrink: 0;
 }
 .hover-primary:hover {
     color: #0d6efd !important;

@@ -84,57 +84,65 @@ $btParams   = $isSingleMode ? ($singleStockResult['params'] ?? []) : ($singleRes
 $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($singleResult['sampleTrades'] ?? []);
 ?>
 
-<!-- Page Header Banner -->
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 p-3 bg-white border rounded shadow-sm gap-2">
-    <div>
-        <h1 class="h3 mb-1 fw-bold text-dark">
-            <?= \app\helpers\SvgHelper::icon('graph-up-arrow', ['class' => 'text-primary me-1']) ?>
-            <?php if ($stock !== null): ?>
-                Backtest &amp; Adaptive Learning Akumulasi: <span class="text-primary"><?= Html::encode($stock->symbol) ?></span>
-                <span class="badge bg-secondary ms-1"><?= Html::encode($activeTf) ?></span>
-            <?php else: ?>
-                Backtest Strategi Akumulasi &amp; Adaptive Learning
-            <?php endif; ?>
-        </h1>
-        <p class="text-muted small mb-0">
-            Validasi <strong>Walk-Forward (In-Sample Train / Out-of-Sample Test)</strong> dengan mesin exit menunggu hingga TP1 / Trailing BEP / Stop Loss (tanpa pemotongan paksa 20 bar) &amp; kalibrasi target profit empiris MFE.
-        </p>
-    </div>
-    <div class="d-flex flex-wrap align-items-center gap-2">
-        <?php if ($stock !== null): ?>
-            <div class="btn-group btn-group-sm shadow-sm" role="group" aria-label="Pilih Timeframe">
-                <?php foreach ([1 => '1H', 2 => '2H', 4 => '4H', 24 => '1D'] as $tfVal => $tfName): ?>
-                    <?= Html::a(
-                        $tfName,
-                        ['/scanner/backtest', 'symbol' => $stock->symbol, 'timeframe' => $tfVal],
-                        ['class' => 'btn ' . ($timeframe === $tfVal ? 'btn-primary fw-bold' : 'btn-outline-secondary')]
-                    ) ?>
-                <?php endforeach; ?>
+<!-- Hero Header -->
+<div class="card border-0 shadow-sm mb-4 app-hero-header">
+    <div class="card-body p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 gap-lg-4">
+            <div class="d-flex align-items-start align-items-md-center gap-3" style="max-width: 780px;">
+                <div class="app-hero-icon text-primary bg-primary bg-opacity-10 flex-shrink-0">
+                    <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?>
+                </div>
+                <div>
+                    <h1 class="app-hero-title mb-2 d-flex flex-wrap align-items-center gap-2">
+                        <?php if ($stock !== null): ?>
+                            <span>Backtest &amp; Adaptive Learning Akumulasi: <span class="text-primary"><?= Html::encode($stock->symbol) ?></span></span>
+                            <span class="badge bg-secondary badge-readable"><?= Html::encode($activeTf) ?></span>
+                        <?php else: ?>
+                            <span>Backtest Strategi Akumulasi &amp; Adaptive Learning</span>
+                        <?php endif; ?>
+                    </h1>
+                    <p class="app-hero-desc mb-0" style="color: #334155; font-size: 0.92rem; line-height: 1.6;">
+                        Validasi <strong>Walk-Forward (In-Sample Train / Out-of-Sample Test)</strong> dengan mesin exit menunggu hingga TP1 / Trailing BEP / Stop Loss (tanpa pemotongan paksa 20 bar) &amp; kalibrasi target profit empiris MFE.
+                    </p>
+                </div>
             </div>
-            <?= Html::a(
-                \app\helpers\SvgHelper::icon('lightning-charge-fill') . ' Quick Learning',
-                ['/scanner/backtest', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'btLookback' => $btLookback, 'learn' => 1, 'learnMode' => 'quick'],
-                ['class' => 'btn btn-sm btn-warning text-dark fw-bold shadow-sm']
-            ) ?>
-        <?php endif; ?>
-        <a href="<?= Url::to(['/scanner/index']) ?>" class="btn btn-outline-secondary btn-sm shadow-sm">
-            <?= \app\helpers\SvgHelper::icon('arrow-left') ?> Kembali ke Scanner
-        </a>
+            <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
+                <?php if ($stock !== null): ?>
+                    <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm flex-wrap" role="group" aria-label="Pilih Timeframe">
+                        <?php foreach ([1 => '1H', 2 => '2H', 4 => '4H', 24 => '1D'] as $tfVal => $tfName): ?>
+                            <?= Html::a(
+                                $tfName,
+                                ['/scanner/backtest', 'symbol' => $stock->symbol, 'timeframe' => $tfVal],
+                                ['class' => 'btn-tf btn btn-sm rounded-pill px-3 ' . ($timeframe === $tfVal ? 'active' : '')]
+                            ) ?>
+                        <?php endforeach; ?>
+                    </div>
+                    <?= Html::a(
+                        \app\helpers\SvgHelper::icon('lightning-charge-fill') . ' Quick Learning',
+                        ['/scanner/backtest', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'btLookback' => $btLookback, 'learn' => 1, 'learnMode' => 'quick'],
+                        ['class' => 'btn btn-sm btn-warning text-dark fw-bold shadow-sm px-3']
+                    ) ?>
+                <?php endif; ?>
+                <a href="<?= Url::to(['/scanner/index']) ?>" class="btn btn-outline-secondary btn-sm shadow-sm px-3">
+                    <?= \app\helpers\SvgHelper::icon('arrow-left') ?> Kembali ke Scanner
+                </a>
+            </div>
+        </div>
     </div>
 </div>
 
 <?php if ($stock === null): ?>
     <!-- Quick Stock Picker untuk Masuk ke Mode Single-Stock Learning & Kalibrasi TP -->
-    <div class="alert alert-light border border-primary border-start border-4 shadow-sm mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="small">
+    <div class="alert alert-light border border-primary border-start border-4 shadow-sm p-3 p-md-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div style="font-size: 0.9rem; color: #1e293b; line-height: 1.55;">
             <strong>💡 Mode Portofolio Saat Ini Aktif.</strong> Pilih kode saham spesifik untuk membuka <strong>Live Calibrated Trading Plan (TP1/TP2/TP3)</strong>, <strong>6-Point Checklist</strong>, <strong>Position Calculator</strong>, &amp; <strong>Adaptive Learning Lintas Timeframe</strong>:
         </div>
-        <div class="d-flex flex-wrap gap-1">
+        <div class="d-flex flex-wrap gap-2">
             <?php foreach (['NVDA', 'AAPL', 'MSFT', 'AMD', 'META', 'TSLA'] as $qSym): ?>
                 <?= Html::a(
                     $qSym,
                     ['/scanner/backtest', 'symbol' => $qSym, 'timeframe' => 24],
-                    ['class' => 'btn btn-xs btn-outline-primary fw-semibold']
+                    ['class' => 'btn btn-sm btn-outline-primary fw-semibold px-3']
                 ) ?>
             <?php endforeach; ?>
         </div>
@@ -142,116 +150,131 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
 <?php endif; ?>
 
 <?php if ($stock !== null && $autoAppliedLearned && $bestLearned !== null): ?>
-    <div class="alert alert-success border-success bg-success bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
+    <div class="alert alert-success border-success bg-success bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-3 p-3 p-md-4 mb-4">
+        <div class="d-flex flex-wrap align-items-center gap-2" style="color: #1e293b;">
             <strong>✨ Setup Optimal Terpelajari Diterapkan Otomatis:</strong>
-            <span class="badge bg-primary ms-1"><?= Html::encode($bestLearned->getSetupLabel()) ?></span>
-            &bull; Model TP: <span class="badge bg-info text-dark"><?= Html::encode(BacktestMetricsHelper::getTpLabel((string) $bestLearned->tp_model)) ?></span>
-            &bull; Trend MA50: <span class="badge bg-<?= $bestLearned->trend_filter ? 'success' : 'secondary' ?>"><?= $bestLearned->trend_filter ? 'ON' : 'OFF' ?></span>
-            &bull; Kepastian: <strong><?= number_format((float) $bestLearned->certainty_score, 1) ?>%</strong>
-            (diuji <?= (int) $bestLearned->backtest_count ?>x)
+            <span class="badge bg-primary badge-readable"><?= Html::encode($bestLearned->getSetupLabel()) ?></span>
+            <span>&bull; Model TP:</span>
+            <span class="badge bg-info text-dark badge-readable"><?= Html::encode(BacktestMetricsHelper::getTpLabel((string) $bestLearned->tp_model)) ?></span>
+            <span>&bull; Trend MA50:</span>
+            <span class="badge badge-readable bg-<?= $bestLearned->trend_filter ? 'success' : 'secondary' ?>"><?= $bestLearned->trend_filter ? 'ON' : 'OFF' ?></span>
+            <span class="app-num">&bull; Kepastian: <strong><?= number_format((float) $bestLearned->certainty_score, 1) ?>%</strong> (diuji <?= (int) $bestLearned->backtest_count ?>x)</span>
         </div>
         <?= Html::a(
             'Reset ke Default',
             ['/scanner/backtest', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'useDefault' => 1],
-            ['class' => 'btn btn-sm btn-outline-dark']
+            ['class' => 'btn btn-sm btn-outline-dark px-3']
         ) ?>
     </div>
 <?php endif; ?>
 
 <?php if ($livePlan !== null): ?>
     <!-- Konteks Indikator & Quick Rebound Pill -->
-    <div class="d-flex flex-wrap gap-2 mb-3 small">
-        <span class="badge bg-<?= !empty($livePlan['is_above_ema20']) ? 'success' : 'secondary' ?>">
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <span class="badge badge-readable app-num bg-<?= !empty($livePlan['is_above_ema20']) ? 'success' : 'secondary' ?>">
             EMA20: <?= !empty($livePlan['ema20']) ? '$' . number_format((float) $livePlan['ema20'], 2) : '-' ?>
         </span>
-        <span class="badge bg-<?= !empty($livePlan['is_above_ma50']) ? 'success' : 'secondary' ?>">
+        <span class="badge badge-readable app-num bg-<?= !empty($livePlan['is_above_ma50']) ? 'success' : 'secondary' ?>">
             MA50: <?= !empty($livePlan['ma50']) ? '$' . number_format((float) $livePlan['ma50'], 2) : '-' ?>
         </span>
-        <span class="badge bg-light text-dark border">
+        <span class="badge badge-readable app-num bg-light text-dark border">
             ATR: $<?= number_format((float) ($livePlan['atr'] ?? 0), 2) ?> (<?= number_format((float) ($livePlan['atr_pct'] ?? 0), 2) ?>%)
         </span>
-        <span class="badge bg-light text-dark border">
+        <span class="badge badge-readable app-num bg-light text-dark border">
             RVOL: <strong><?= number_format((float) $livePlan['rvol'], 2) ?>x</strong>
             &bull; CMF: <strong><?= ($livePlan['cmf'] >= 0 ? '+' : '') . number_format((float) $livePlan['cmf'], 2) ?></strong>
             &bull; Buy Ratio: <strong><?= number_format((float) $livePlan['buy_ratio_pct'], 1) ?>%</strong>
         </span>
         <?php if (!empty($livePlan['is_quick_rebound'])): ?>
-            <span class="badge bg-primary">⚡ Quick Rebound +3% (Score <?= (int) ($livePlan['quick_rebound_score'] ?? 0) ?>)</span>
+            <span class="badge badge-readable bg-primary app-num">⚡ Quick Rebound +3% (Score <?= (int) ($livePlan['quick_rebound_score'] ?? 0) ?>)</span>
         <?php endif; ?>
         <?php if (!empty($livePlan['is_fallback_tf'])): ?>
-            <span class="badge bg-warning text-dark">Fallback 1D (Data Intraday Terbatas)</span>
+            <span class="badge badge-readable bg-warning text-dark">Fallback 1D (Data Intraday Terbatas)</span>
         <?php endif; ?>
-        <span class="badge bg-info-subtle text-dark border">
+        <span class="badge badge-readable bg-info-subtle text-dark border">
             <?= Html::encode((string) ($livePlan['tp_source'] ?? 'Accumulation ATR/Risk')) ?>
         </span>
     </div>
 
     <!-- 6-Card Live Trading Plan (Entry, SL, TP1, TP2, TP3, R:R) -->
-    <div class="row g-2 mb-4">
-        <div class="col-6 col-lg-2">
-            <div class="card border-0 shadow-sm bg-primary bg-opacity-10 h-100 border-start border-primary border-4">
-                <div class="card-body p-2 p-md-3">
-                    <div class="text-primary small fw-semibold text-uppercase">Harga Entry</div>
-                    <div class="h4 mb-0 fw-bold text-primary">$<?= number_format((float) $livePlan['entry_price'], 2) ?></div>
-                    <div class="small text-muted mt-1" style="font-size: 0.72rem;">
+    <div class="row app-grid-wide mb-4">
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-indigo">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                        <div class="kpi-label text-primary text-uppercase mb-2">Harga Entry</div>
+                        <div class="h4 mb-0 fw-bold text-primary app-num">$<?= number_format((float) $livePlan['entry_price'], 2) ?></div>
+                    </div>
+                    <div class="app-micro-note app-num">
                         Close <?= Html::encode($livePlan['last_date']) ?> (<?= ($livePlan['change_pct'] >= 0 ? '+' : '') . number_format((float) $livePlan['change_pct'], 2) ?>%)
                     </div>
                 </div>
             </div>
         </div>
-        <div class="col-6 col-lg-2">
-            <div class="card border-0 shadow-sm bg-danger bg-opacity-10 h-100 border-start border-danger border-4">
-                <div class="card-body p-2 p-md-3">
-                    <div class="text-danger small fw-semibold text-uppercase">Stop Loss (SL)</div>
-                    <div class="h4 mb-0 fw-bold text-danger">$<?= number_format((float) $livePlan['stop_loss'], 2) ?></div>
-                    <div class="small text-danger mt-1" style="font-size: 0.72rem;">
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-rose">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                        <div class="kpi-label text-danger text-uppercase mb-2">Stop Loss (SL)</div>
+                        <div class="h4 mb-0 fw-bold text-danger app-num">$<?= number_format((float) $livePlan['stop_loss'], 2) ?></div>
+                    </div>
+                    <div class="app-micro-note text-danger app-num">
                         Risiko Maks: <strong>-<?= number_format((float) $livePlan['stop_loss_pct'], 2) ?>%</strong>
                     </div>
                 </div>
             </div>
         </div>
-        <div class="col-6 col-lg-2">
-            <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100 border-start border-success border-4">
-                <div class="card-body p-2 p-md-3">
-                    <div class="text-success small fw-semibold text-uppercase">TP1 Konservatif</div>
-                    <div class="h4 mb-0 fw-bold text-success">$<?= number_format((float) $livePlan['target_1'], 2) ?></div>
-                    <div class="small text-success mt-1" style="font-size: 0.72rem;">
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-emerald">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                        <div class="kpi-label text-success text-uppercase mb-2">TP1 Konservatif</div>
+                        <div class="h4 mb-0 fw-bold text-success app-num">$<?= number_format((float) $livePlan['target_1'], 2) ?></div>
+                    </div>
+                    <div class="app-micro-note text-success app-num">
                         Gain: <strong>+<?= number_format((float) $livePlan['target_1_pct'], 2) ?>%</strong> (50% Partial + BEP)
                     </div>
                 </div>
             </div>
         </div>
-        <div class="col-6 col-lg-2">
-            <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100 border-start border-success border-4">
-                <div class="card-body p-2 p-md-3">
-                    <div class="text-success small fw-semibold text-uppercase">TP2 Seimbang</div>
-                    <div class="h4 mb-0 fw-bold text-success">$<?= number_format((float) $livePlan['target_2'], 2) ?></div>
-                    <div class="small text-success mt-1" style="font-size: 0.72rem;">
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-emerald">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                        <div class="kpi-label text-success text-uppercase mb-2">TP2 Seimbang</div>
+                        <div class="h4 mb-0 fw-bold text-success app-num">$<?= number_format((float) $livePlan['target_2'], 2) ?></div>
+                    </div>
+                    <div class="app-micro-note text-success app-num">
                         Gain: <strong>+<?= number_format((float) $livePlan['target_2_pct'], 2) ?>%</strong> (Core Exit)
                     </div>
                 </div>
             </div>
         </div>
-        <div class="col-6 col-lg-2">
-            <div class="card border-0 shadow-sm bg-info bg-opacity-10 h-100 border-start border-info border-4">
-                <div class="card-body p-2 p-md-3">
-                    <div class="text-dark small fw-semibold text-uppercase">TP3 Runner</div>
-                    <div class="h4 mb-0 fw-bold text-primary">$<?= number_format((float) $livePlan['target_3'], 2) ?></div>
-                    <div class="small text-muted mt-1" style="font-size: 0.72rem;">
-                        Gain: <strong class="text-success">+<?= number_format((float) $livePlan['target_3_pct'], 2) ?>%</strong>
-                        <?= !empty($livePlan['tp_calibrated']) ? '&bull; <span class="badge bg-success" style="font-size:0.6rem;">MFE Calibrated</span>' : '' ?>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-cyan">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                        <div class="kpi-label text-cyan text-uppercase mb-2">TP3 Runner</div>
+                        <div class="h4 mb-0 fw-bold text-primary app-num">$<?= number_format((float) $livePlan['target_3'], 2) ?></div>
+                    </div>
+                    <div class="app-micro-note app-num d-flex flex-wrap align-items-center gap-1">
+                        <span>Gain: <strong class="text-success">+<?= number_format((float) $livePlan['target_3_pct'], 2) ?>%</strong></span>
+                        <?php if (!empty($livePlan['tp_calibrated'])): ?>
+                            <span class="badge bg-success badge-readable">MFE Calibrated</span>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
         </div>
-        <div class="col-6 col-lg-2">
-            <div class="card border-0 shadow-sm bg-light h-100 border-start border-warning border-4">
-                <div class="card-body p-2 p-md-3">
-                    <div class="text-muted small fw-semibold text-uppercase">Risk : Reward</div>
-                    <div class="h4 mb-0 fw-bold text-dark">1 : <?= number_format((float) $livePlan['rr_ratio'], 2) ?></div>
-                    <div class="small text-muted mt-1" style="font-size: 0.72rem;">
-                        Model TP: <strong><?= Html::encode(ucfirst($btTpModel)) ?></strong>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-amber">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                        <div class="kpi-label text-warning-emphasis text-uppercase mb-2">Risk : Reward</div>
+                        <div class="h4 mb-0 fw-bold text-dark app-num">1 : <?= number_format((float) $livePlan['rr_ratio'], 2) ?></div>
+                    </div>
+                    <div class="app-micro-note">
+                        Model TP: <strong class="text-dark"><?= Html::encode(ucfirst($btTpModel)) ?></strong>
                     </div>
                 </div>
             </div>
@@ -259,27 +282,27 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
     </div>
 
     <!-- Checklist 6-Poin & Position Sizing Calculator -->
-    <div class="row g-3 mb-4">
+    <div class="row app-grid-wide mb-4">
         <div class="col-lg-5 col-12">
             <div class="card border-0 shadow-sm h-100">
-                <div class="card-header bg-white py-2 px-3 border-bottom">
+                <div class="card-header app-card-header">
                     <h6 class="mb-0 fw-bold text-dark">
                         <?= \app\helpers\SvgHelper::icon('shield-check', ['class' => 'text-success me-1']) ?> 6-Point Accumulation Checklist
                     </h6>
                 </div>
-                <div class="card-body p-3">
-                    <ul class="list-group list-group-flush small">
+                <div class="card-body p-3 p-md-4">
+                    <ul class="list-group list-group-flush app-checklist">
                         <?php foreach ($livePlan['checklist'] as $item): ?>
-                            <li class="list-group-item d-flex justify-content-between align-items-start px-0 py-2 border-bottom">
-                                <div class="me-2">
-                                    <div class="fw-bold <?= $item['pass'] ? 'text-dark' : 'text-muted' ?>"><?= Html::encode($item['title']) ?></div>
-                                    <div class="text-muted" style="font-size: 0.72rem;"><?= Html::encode($item['desc']) ?></div>
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="fw-bold mb-1 <?= $item['pass'] ? 'text-dark' : 'text-secondary' ?>" style="font-size: 0.9rem;"><?= Html::encode($item['title']) ?></div>
+                                    <div class="app-micro-note"><?= Html::encode($item['desc']) ?></div>
                                 </div>
-                                <span>
+                                <span class="flex-shrink-0">
                                     <?php if ($item['pass']): ?>
                                         <?= \app\helpers\SvgHelper::icon('check-circle-fill', ['class' => 'text-success fs-5']) ?>
                                     <?php else: ?>
-                                        <?= \app\helpers\SvgHelper::icon('x-circle', ['class' => 'text-muted fs-5']) ?>
+                                        <?= \app\helpers\SvgHelper::icon('x-circle', ['class' => 'text-secondary fs-5']) ?>
                                     <?php endif; ?>
                                 </span>
                             </li>
@@ -291,32 +314,32 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
 
         <div class="col-lg-7 col-12">
             <div class="card border-0 shadow-sm h-100" id="acc-position-calculator">
-                <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
+                <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h6 class="mb-0 fw-bold text-dark">
-                        <?= \app\helpers\SvgHelper::icon('calculator') ?> Kalkulator Ukuran Posisi &amp; Multi-Target TP (TP1 / TP2 / TP3)
+                        <?= \app\helpers\SvgHelper::icon('calculator', ['class' => 'text-primary me-1']) ?> Kalkulator Ukuran Posisi &amp; Multi-Target TP (TP1 / TP2 / TP3)
                     </h6>
-                    <small class="text-muted">Manajemen risiko berbasis Modal &amp; SL</small>
+                    <span class="badge bg-light text-dark border badge-readable">Manajemen risiko berbasis Modal &amp; SL</span>
                 </div>
-                <div class="card-body">
-                    <div class="row g-2 mb-3">
-                        <div class="col-6 col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Total Modal</label>
+                <div class="card-body p-3 p-md-4">
+                    <div class="row app-grid-wide mb-3">
+                        <div class="col-sm-6 col-md-3 col-12">
+                            <label class="form-label mb-2">Total Modal</label>
                             <input type="number" id="accCalcCapital" class="form-control form-control-sm" value="10000" min="10" step="100">
                         </div>
-                        <div class="col-6 col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Risiko / Trade (%)</label>
+                        <div class="col-sm-6 col-md-3 col-12">
+                            <label class="form-label mb-2">Risiko / Trade (%)</label>
                             <input type="number" id="accCalcRiskPct" class="form-control form-control-sm" value="1.5" min="0.1" max="10" step="0.1">
                         </div>
-                        <div class="col-6 col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Harga Entry</label>
+                        <div class="col-sm-6 col-md-3 col-12">
+                            <label class="form-label mb-2">Harga Entry</label>
                             <input type="number" id="accCalcEntry" class="form-control form-control-sm" value="<?= round((float) $livePlan['entry_price'], 2) ?>" step="0.01">
                         </div>
-                        <div class="col-6 col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Stop Loss</label>
+                        <div class="col-sm-6 col-md-3 col-12">
+                            <label class="form-label mb-2">Stop Loss</label>
                             <input type="number" id="accCalcSl" class="form-control form-control-sm" value="<?= round((float) $livePlan['stop_loss'], 2) ?>" step="0.01">
                         </div>
                         <div class="col-12">
-                            <label class="form-label small fw-semibold mb-1">Skema Realisasi Target Profit</label>
+                            <label class="form-label mb-2">Skema Realisasi Target Profit</label>
                             <select id="accCalcTpScheme" class="form-select form-select-sm">
                                 <option value="tp1">TP1 Konservatif ($<?= number_format((float) $livePlan['target_1'], 2) ?> | +<?= number_format((float) $livePlan['target_1_pct'], 1) ?>%)</option>
                                 <option value="tp2" selected>TP2 Seimbang ($<?= number_format((float) $livePlan['target_2'], 2) ?> | +<?= number_format((float) $livePlan['target_2_pct'], 1) ?>%)</option>
@@ -326,30 +349,30 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
                         </div>
                     </div>
 
-                    <div class="row g-2 text-center mt-2">
-                        <div class="col-6 col-md-3">
-                            <div class="bg-light rounded p-2 border">
-                                <div class="small text-muted fw-semibold">MAKS. RISIKO</div>
-                                <div class="fs-5 fw-bold text-danger" id="accCalcRiskVal">-</div>
+                    <div class="row app-grid-wide mt-2 pt-3 border-top">
+                        <div class="col-lg-3 col-6">
+                            <div class="app-stat-tile text-center">
+                                <div class="app-label mb-2">MAKS. RISIKO</div>
+                                <div class="h4 mb-0 fw-bold text-danger app-num" id="accCalcRiskVal">-</div>
                             </div>
                         </div>
-                        <div class="col-6 col-md-3">
-                            <div class="bg-light rounded p-2 border">
-                                <div class="small text-muted fw-semibold">UKURAN POSISI</div>
-                                <div class="fs-5 fw-bold text-primary" id="accCalcQtyVal">-</div>
-                                <div class="small text-muted" id="accCalcPosVal">-</div>
+                        <div class="col-lg-3 col-6">
+                            <div class="app-stat-tile text-center">
+                                <div class="app-label mb-2">UKURAN POSISI</div>
+                                <div class="h4 mb-1 fw-bold text-primary app-num" id="accCalcQtyVal">-</div>
+                                <div class="app-micro-note fw-semibold app-num" id="accCalcPosVal">-</div>
                             </div>
                         </div>
-                        <div class="col-6 col-md-3">
-                            <div class="bg-light rounded p-2 border">
-                                <div class="small text-muted fw-semibold">ESTIMASI PROFIT</div>
-                                <div class="fs-5 fw-bold text-success" id="accCalcProfitVal">-</div>
+                        <div class="col-lg-3 col-6">
+                            <div class="app-stat-tile text-center">
+                                <div class="app-label mb-2">ESTIMASI PROFIT</div>
+                                <div class="h4 mb-0 fw-bold text-success app-num" id="accCalcProfitVal">-</div>
                             </div>
                         </div>
-                        <div class="col-6 col-md-3">
-                            <div class="bg-light rounded p-2 border">
-                                <div class="small text-muted fw-semibold">R:R SKEMA</div>
-                                <div class="fs-5 fw-bold text-dark" id="accCalcRrVal">-</div>
+                        <div class="col-lg-3 col-6">
+                            <div class="app-stat-tile text-center">
+                                <div class="app-label mb-2">R:R SKEMA</div>
+                                <div class="h4 mb-0 fw-bold text-dark app-num" id="accCalcRrVal">-</div>
                             </div>
                         </div>
                     </div>
@@ -406,76 +429,76 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
 
 <!-- Custom Configuration & Adaptive Learning Form -->
 <div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
+    <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h6 class="mb-0 fw-bold text-dark">
-            <?= \app\helpers\SvgHelper::icon('sliders') ?> Konfigurasi Parameter Backtest, TP Engine &amp; Adaptive Learning
+            <?= \app\helpers\SvgHelper::icon('sliders', ['class' => 'text-primary me-1']) ?> Konfigurasi Parameter Backtest, TP Engine &amp; Adaptive Learning
         </h6>
-        <span class="badge bg-info bg-opacity-10 text-info border border-info px-2 py-1">
+        <span class="badge bg-info-subtle text-dark border border-info badge-readable app-num">
             Walk-Forward: <?= number_format((float) $params['splitRatio'] * 100, 0) ?>% Train / <?= number_format((1 - (float) $params['splitRatio']) * 100, 0) ?>% Out-of-Sample Test
         </span>
     </div>
-    <div class="card-body p-3">
+    <div class="card-body p-3 p-md-4">
         <?= Html::beginForm(['/scanner/backtest'], 'get', ['id' => 'backtest-form']) ?>
-            <div class="row g-2 mb-2">
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Simbol Saham</label>
+            <div class="row app-grid-wide mb-3">
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Simbol Saham</label>
                     <input type="text" name="symbol" class="form-control form-control-sm text-uppercase" value="<?= Html::encode($params['symbol']) ?>" placeholder="NVDA / Kosong=Portofolio">
                 </div>
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Timeframe</label>
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Timeframe</label>
                     <select name="timeframe" class="form-select form-select-sm">
                         <?php foreach ($timeframes as $tfKey => $tfLabel): ?>
                             <option value="<?= (int) $tfKey ?>" <?= (int) $tfKey === $timeframe ? 'selected' : '' ?>><?= Html::encode($tfLabel) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Horizon Uji</label>
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Horizon Uji</label>
                     <select name="btLookback" class="form-select form-select-sm">
                         <?php foreach ([180 => '180 Bar', 300 => '300 Bar (Standar)', 450 => '450 Bar', 600 => '600 Bar (Dalam)'] as $lbK => $lbLabel): ?>
                             <option value="<?= $lbK ?>" <?= $btLookback === $lbK ? 'selected' : '' ?>><?= $lbLabel ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Min RVOL</label>
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Min RVOL</label>
                     <input type="number" step="0.1" name="rvol" class="form-control form-control-sm" value="<?= Html::encode((string) $params['rvol']) ?>">
                 </div>
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Min CMF</label>
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Min CMF</label>
                     <input type="number" step="0.01" name="cmf" class="form-control form-control-sm" value="<?= Html::encode((string) $params['cmf']) ?>">
                 </div>
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Min Persisten (Bar)</label>
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Min Persisten (Bar)</label>
                     <input type="number" name="persistence" class="form-control form-control-sm" value="<?= (int) $params['persistence'] ?>">
                 </div>
             </div>
 
-            <div class="row g-2 mb-3">
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Model Target Profit</label>
+            <div class="row app-grid-wide mb-4">
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Model Target Profit</label>
                     <select name="btTpModel" class="form-select form-select-sm">
                         <?php foreach (BacktestMetricsHelper::getTpModels() as $tpKey => $tpLabel): ?>
                             <option value="<?= Html::encode($tpKey) ?>" <?= $btTpModel === $tpKey ? 'selected' : '' ?>><?= Html::encode($tpLabel) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Trend Filter (MA50)</label>
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Trend Filter (MA50)</label>
                     <select name="btTrendFilter" class="form-select form-select-sm">
                         <option value="1" <?= $btTrendFilter ? 'selected' : '' ?>>ON (Harga >= MA50)</option>
                         <option value="0" <?= !$btTrendFilter ? 'selected' : '' ?>>OFF (Semua Kondisi)</option>
                     </select>
                 </div>
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Mode Auto-Learning</label>
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Mode Auto-Learning</label>
                     <select name="learnMode" class="form-select form-select-sm">
                         <option value="<?= AccLearningService::MODE_QUICK ?>" <?= $learnMode === AccLearningService::MODE_QUICK ? 'selected' : '' ?>>Quick Grid + Multi-Horizon</option>
                         <option value="<?= AccLearningService::MODE_DEEP ?>" <?= $learnMode === AccLearningService::MODE_DEEP ? 'selected' : '' ?>>Deep Exhaustive Search</option>
                     </select>
                 </div>
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Exchange (Portofolio)</label>
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Exchange (Portofolio)</label>
                     <select name="exchange" class="form-select form-select-sm">
                         <option value="">Semua Bursa</option>
                         <option value="NASDAQ" <?= $params['exchange'] === 'NASDAQ' ? 'selected' : '' ?>>NASDAQ</option>
@@ -483,15 +506,15 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
                         <option value="IDX" <?= $params['exchange'] === 'IDX' ? 'selected' : '' ?>>IDX (BEI)</option>
                     </select>
                 </div>
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Fee + Slippage (%)</label>
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Fee + Slippage (%)</label>
                     <div class="input-group input-group-sm">
                         <input type="number" step="0.05" name="feePct" class="form-control" value="<?= Html::encode((string) $params['feePct']) ?>" title="Fee %">
                         <input type="number" step="0.05" name="slippagePct" class="form-control" value="<?= Html::encode((string) $params['slippagePct']) ?>" title="Slippage %">
                     </div>
                 </div>
-                <div class="col-md-2 col-6">
-                    <label class="form-label small fw-semibold mb-1">Split Train / Max Stock</label>
+                <div class="col-xl-2 col-md-4 col-sm-6 col-12">
+                    <label class="form-label mb-2">Split Train / Max Stock</label>
                     <div class="input-group input-group-sm">
                         <select name="splitRatio" class="form-select">
                             <option value="0.7" <?= (float) $params['splitRatio'] == 0.7 ? 'selected' : '' ?>>70/30</option>
@@ -506,9 +529,9 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
                 <input type="hidden" name="accWindow" value="<?= (int) $params['accWindow'] ?>">
             </div>
 
-            <div class="d-flex flex-wrap justify-content-end gap-2">
-                <a href="<?= Url::to(['/scanner/backtest']) ?>" class="btn btn-outline-secondary btn-sm">Reset Default</a>
-                <button type="submit" name="learn" value="1" class="btn btn-warning text-dark btn-sm px-3 fw-bold shadow-sm">
+            <div class="d-flex flex-wrap justify-content-end gap-2 gap-md-3 pt-3 border-top">
+                <a href="<?= Url::to(['/scanner/backtest']) ?>" class="btn btn-outline-secondary btn-sm px-3">Reset Default</a>
+                <button type="submit" name="learn" value="1" class="btn btn-warning text-dark btn-sm px-4 fw-bold shadow-sm">
                     <?= \app\helpers\SvgHelper::icon('cpu') ?> Auto-Learning Setup Terbaik
                 </button>
                 <button type="submit" name="backtest" value="1" class="btn btn-primary btn-sm px-4 fw-bold shadow-sm">
@@ -520,26 +543,26 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
 </div>
 
 <!-- Out-of-Sample & In-Sample Performance Scorecards -->
-<div class="row g-3 mb-4">
+<div class="row app-grid-wide mb-4">
     <!-- Out-of-Sample Test (MAIN REALISTIC SCORECARD) -->
     <div class="col-lg-6">
         <div class="card border-0 shadow-sm h-100 border-top border-primary border-4">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <div class="card-header app-card-header d-flex justify-content-between align-items-center gap-2">
                 <div>
-                    <span class="badge bg-primary mb-1">OUT-OF-SAMPLE (VALIDASI NYATA)</span>
+                    <span class="badge bg-primary badge-readable mb-2">OUT-OF-SAMPLE (VALIDASI NYATA)</span>
                     <h5 class="mb-0 fw-bold text-dark">Performa Prediksi Tuntas &amp; TP Engine</h5>
                 </div>
                 <div class="text-end">
-                    <span class="h4 mb-0 fw-bold text-dark"><?= (int) ($testStats['total_signals'] ?? $testStats['totalSignals'] ?? 0) ?></span>
-                    <div class="small text-muted">
+                    <span class="h4 mb-0 fw-bold text-dark app-num"><?= (int) ($testStats['total_signals'] ?? $testStats['totalSignals'] ?? 0) ?></span>
+                    <div class="app-micro-note">
                         Trade Tuntas
                         <?php if (!empty($testStats['open_signals'])): ?>
-                            <span class="text-warning">(+<?= (int) $testStats['open_signals'] ?> open)</span>
+                            <span class="text-warning-emphasis fw-semibold">(+<?= (int) $testStats['open_signals'] ?> open)</span>
                         <?php endif; ?>
                     </div>
                 </div>
             </div>
-            <div class="card-body">
+            <div class="card-body p-3 p-md-4">
                 <?php if ((int) ($testStats['total_signals'] ?? $testStats['totalSignals'] ?? 0) > 0): ?>
                     <?php
                     $tWinRate   = (float) ($testStats['win_rate'] ?? $testStats['winRate10d'] ?? 0);
@@ -552,50 +575,50 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
                     $tAvgMae    = (float) ($testStats['avg_mae'] ?? $testStats['avgMae'] ?? 0);
                     $tAvgMfe    = (float) ($testStats['avg_mfe'] ?? $testStats['avgMfe'] ?? 0);
                     ?>
-                    <div class="row text-center g-2 mb-3">
-                        <div class="col-4">
-                            <div class="p-2 bg-light rounded border">
-                                <div class="small text-muted">Win Rate (Tuntas)</div>
-                                <div class="fs-5 fw-bold <?= $tWinRate >= 55 ? 'text-success' : 'text-dark' ?>">
+                    <div class="row app-grid-wide text-center mb-3">
+                        <div class="col-sm-4 col-12">
+                            <div class="app-stat-tile">
+                                <div class="app-label mb-1">Win Rate (Tuntas)</div>
+                                <div class="fs-5 fw-bold app-num <?= $tWinRate >= 55 ? 'text-success' : 'text-dark' ?>">
                                     <?= number_format($tWinRate, 1) ?>%
                                 </div>
-                                <div class="text-muted" style="font-size: 0.72rem;">TP1 Hit: <?= number_format($tTp1Hit, 1) ?>%</div>
+                                <div class="app-micro-note app-num mt-1">TP1 Hit: <?= number_format($tTp1Hit, 1) ?>%</div>
                             </div>
                         </div>
-                        <div class="col-4">
-                            <div class="p-2 bg-light rounded border">
-                                <div class="small text-muted">Avg Net Return</div>
-                                <div class="fs-5 fw-bold <?= $tAvgNet > 0 ? 'text-success' : 'text-danger' ?>">
+                        <div class="col-sm-4 col-12">
+                            <div class="app-stat-tile">
+                                <div class="app-label mb-1">Avg Net Return</div>
+                                <div class="fs-5 fw-bold app-num <?= $tAvgNet > 0 ? 'text-success' : 'text-danger' ?>">
                                     <?= $tAvgNet > 0 ? '+' : '' ?><?= number_format($tAvgNet, 2) ?>%
                                 </div>
-                                <div class="text-muted" style="font-size: 0.72rem;">Avg Hold: <?= number_format((float) ($testStats['avg_holding_bars'] ?? 0), 1) ?> bar</div>
+                                <div class="app-micro-note app-num mt-1">Avg Hold: <?= number_format((float) ($testStats['avg_holding_bars'] ?? 0), 1) ?> bar</div>
                             </div>
                         </div>
-                        <div class="col-4">
-                            <div class="p-2 bg-light rounded border">
-                                <div class="small text-muted">Profit Factor</div>
-                                <div class="fs-5 fw-bold <?= $tPf >= 1.5 ? 'text-success' : ($tPf >= 1.0 ? 'text-primary' : 'text-danger') ?>">
+                        <div class="col-sm-4 col-12">
+                            <div class="app-stat-tile">
+                                <div class="app-label mb-1">Profit Factor</div>
+                                <div class="fs-5 fw-bold app-num <?= $tPf >= 1.5 ? 'text-success' : ($tPf >= 1.0 ? 'text-primary' : 'text-danger') ?>">
                                     <?= number_format($tPf, 2) ?>
                                 </div>
-                                <div class="text-muted" style="font-size: 0.72rem;">Empiris MFE P60: +<?= number_format($tMfeP60, 1) ?>%</div>
+                                <div class="app-micro-note app-num mt-1">Empiris MFE P60: +<?= number_format($tMfeP60, 1) ?>%</div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center p-2 bg-success bg-opacity-10 border border-success rounded mb-2 small">
-                        <span><strong>Kuantil MFE (Kalibrasi TP):</strong></span>
-                        <span class="font-monospace fw-bold text-success">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 bg-success bg-opacity-10 border border-success rounded mb-2" style="font-size: 0.875rem;">
+                        <span class="text-dark"><strong>Kuantil MFE (Kalibrasi TP):</strong></span>
+                        <span class="app-num fw-bold text-success">
                             P35: +<?= number_format($tMfeP35, 1) ?>% | P60: +<?= number_format($tMfeP60, 1) ?>% | P80: +<?= number_format($tMfeP80, 1) ?>%
                         </span>
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center p-2 bg-light rounded border small">
-                        <span><strong>Avg Max Drawdown (MAE):</strong> <span class="text-danger fw-bold"><?= number_format($tAvgMae, 2) ?>%</span></span>
-                        <span><strong>Avg Peak Gain (MFE):</strong> <span class="text-success fw-bold">+<?= number_format($tAvgMfe, 2) ?>%</span></span>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 bg-light rounded border" style="font-size: 0.875rem; color: #1e293b;">
+                        <span><strong>Avg Max Drawdown (MAE):</strong> <span class="text-danger fw-bold app-num"><?= number_format($tAvgMae, 2) ?>%</span></span>
+                        <span><strong>Avg Peak Gain (MFE):</strong> <span class="text-success fw-bold app-num">+<?= number_format($tAvgMfe, 2) ?>%</span></span>
                     </div>
                 <?php else: ?>
-                    <div class="text-center py-4 text-muted">
-                        <p class="mb-0">Tidak ada sinyal Out-of-Sample yang ditemukan untuk parameter ini. Coba turunkan Min RVOL/CMF atau nonaktifkan Trend Filter.</p>
+                    <div class="text-center py-4">
+                        <p class="app-micro-note mb-0">Tidak ada sinyal Out-of-Sample yang ditemukan untuk parameter ini. Coba turunkan Min RVOL/CMF atau nonaktifkan Trend Filter.</p>
                     </div>
                 <?php endif; ?>
             </div>
@@ -605,17 +628,17 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
     <!-- In-Sample Train Scorecard -->
     <div class="col-lg-6">
         <div class="card border-0 shadow-sm h-100 border-top border-secondary border-4">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <div class="card-header app-card-header d-flex justify-content-between align-items-center gap-2">
                 <div>
-                    <span class="badge bg-secondary mb-1">IN-SAMPLE TRAIN (SEJARAH)</span>
+                    <span class="badge bg-secondary badge-readable mb-2">IN-SAMPLE TRAIN (SEJARAH)</span>
                     <h5 class="mb-0 fw-bold text-dark">Baseline Kalibrasi Historis</h5>
                 </div>
                 <div class="text-end">
-                    <span class="h4 mb-0 fw-bold text-dark"><?= (int) ($trainStats['total_signals'] ?? $trainStats['totalSignals'] ?? 0) ?></span>
-                    <div class="small text-muted">Trade Tuntas</div>
+                    <span class="h4 mb-0 fw-bold text-dark app-num"><?= (int) ($trainStats['total_signals'] ?? $trainStats['totalSignals'] ?? 0) ?></span>
+                    <div class="app-micro-note">Trade Tuntas</div>
                 </div>
             </div>
-            <div class="card-body">
+            <div class="card-body p-3 p-md-4">
                 <?php if ((int) ($trainStats['total_signals'] ?? $trainStats['totalSignals'] ?? 0) > 0): ?>
                     <?php
                     $trWinRate = (float) ($trainStats['win_rate'] ?? $trainStats['winRate10d'] ?? 0);
@@ -625,46 +648,46 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
                     $trAvgMae  = (float) ($trainStats['avg_mae'] ?? $trainStats['avgMae'] ?? 0);
                     $trAvgMfe  = (float) ($trainStats['avg_mfe'] ?? $trainStats['avgMfe'] ?? 0);
                     ?>
-                    <div class="row text-center g-2 mb-3">
-                        <div class="col-4">
-                            <div class="p-2 bg-light rounded border">
-                                <div class="small text-muted">Win Rate (Tuntas)</div>
-                                <div class="fs-5 fw-bold text-dark"><?= number_format($trWinRate, 1) ?>%</div>
-                                <div class="text-muted" style="font-size: 0.72rem;">TP1 Hit: <?= number_format($trTp1Hit, 1) ?>%</div>
+                    <div class="row app-grid-wide text-center mb-3">
+                        <div class="col-sm-4 col-12">
+                            <div class="app-stat-tile">
+                                <div class="app-label mb-1">Win Rate (Tuntas)</div>
+                                <div class="fs-5 fw-bold text-dark app-num"><?= number_format($trWinRate, 1) ?>%</div>
+                                <div class="app-micro-note app-num mt-1">TP1 Hit: <?= number_format($trTp1Hit, 1) ?>%</div>
                             </div>
                         </div>
-                        <div class="col-4">
-                            <div class="p-2 bg-light rounded border">
-                                <div class="small text-muted">Avg Net Return</div>
-                                <div class="fs-5 fw-bold <?= $trAvgNet > 0 ? 'text-success' : 'text-danger' ?>">
+                        <div class="col-sm-4 col-12">
+                            <div class="app-stat-tile">
+                                <div class="app-label mb-1">Avg Net Return</div>
+                                <div class="fs-5 fw-bold app-num <?= $trAvgNet > 0 ? 'text-success' : 'text-danger' ?>">
                                     <?= $trAvgNet > 0 ? '+' : '' ?><?= number_format($trAvgNet, 2) ?>%
                                 </div>
-                                <div class="text-muted" style="font-size: 0.72rem;">After Cost</div>
+                                <div class="app-micro-note mt-1">After Cost</div>
                             </div>
                         </div>
-                        <div class="col-4">
-                            <div class="p-2 bg-light rounded border">
-                                <div class="small text-muted">Profit Factor</div>
-                                <div class="fs-5 fw-bold text-primary"><?= number_format($trPf, 2) ?></div>
-                                <div class="text-muted" style="font-size: 0.72rem;">Empiris P60: +<?= number_format((float) ($trainStats['mfe_p60'] ?? 0), 1) ?>%</div>
+                        <div class="col-sm-4 col-12">
+                            <div class="app-stat-tile">
+                                <div class="app-label mb-1">Profit Factor</div>
+                                <div class="fs-5 fw-bold text-primary app-num"><?= number_format($trPf, 2) ?></div>
+                                <div class="app-micro-note app-num mt-1">Empiris P60: +<?= number_format((float) ($trainStats['mfe_p60'] ?? 0), 1) ?>%</div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="p-2 bg-light rounded border small mb-2">
+                    <div class="p-3 bg-light rounded border mb-2" style="font-size: 0.875rem; color: #1e293b;">
                         <strong>Setup Teruji:</strong>
                         <code>Acc(R&gt;=<?= number_format((float) $params['rvol'], 1) ?>x, CMF&gt;=<?= number_format((float) $params['cmf'], 2) ?>, <?= (int) $params['persistence'] ?>d)</code>
                         &bull; TP: <strong><?= Html::encode(BacktestMetricsHelper::getTpLabel($btTpModel)) ?></strong>
-                        &bull; Biaya: <strong><?= number_format((float) ($btParams['totalCostPct'] ?? 0.4), 2) ?>%</strong>
+                        &bull; Biaya: <strong class="app-num"><?= number_format((float) ($btParams['totalCostPct'] ?? 0.4), 2) ?>%</strong>
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center p-2 bg-light rounded border small">
-                        <span><strong>Avg MAE:</strong> <span class="text-danger fw-bold"><?= number_format($trAvgMae, 2) ?>%</span></span>
-                        <span><strong>Avg MFE:</strong> <span class="text-success fw-bold">+<?= number_format($trAvgMfe, 2) ?>%</span></span>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 bg-light rounded border" style="font-size: 0.875rem; color: #1e293b;">
+                        <span><strong>Avg MAE:</strong> <span class="text-danger fw-bold app-num"><?= number_format($trAvgMae, 2) ?>%</span></span>
+                        <span><strong>Avg MFE:</strong> <span class="text-success fw-bold app-num">+<?= number_format($trAvgMfe, 2) ?>%</span></span>
                     </div>
                 <?php else: ?>
-                    <div class="text-center py-4 text-muted">
-                        <p class="mb-0">Data In-Sample tidak cukup atau tidak ada sinyal yang lolos.</p>
+                    <div class="text-center py-4">
+                        <p class="app-micro-note mb-0">Data In-Sample tidak cukup atau tidak ada sinyal yang lolos.</p>
                     </div>
                 <?php endif; ?>
             </div>
@@ -675,13 +698,13 @@ $recentRows = $isSingleMode ? ($singleStockResult['recentTrades'] ?? []) : ($sin
 <?php if ($isSingleMode && !empty($singleStockResult['equityCurve']) && count($singleStockResult['equityCurve']) >= 2): ?>
     <!-- Equity Curve Walk-Forward -->
     <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+        <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h6 class="mb-0 fw-bold text-dark">
                 <?= \app\helpers\SvgHelper::icon('graph-up', ['class' => 'text-success me-1']) ?> Kurva Ekuitas Simulasi Walk-Forward (<?= Html::encode($stock->symbol) ?> - Base $100)
             </h6>
-            <small class="text-muted">Ekuitas majemuk berdasarkan trade tuntas (setelah fee &amp; slippage)</small>
+            <span class="app-micro-note">Ekuitas majemuk berdasarkan trade tuntas (setelah fee &amp; slippage)</span>
         </div>
-        <div class="card-body p-2">
+        <div class="card-body p-3 p-md-4">
             <div id="acc-equity-chart" style="height: 230px; width: 100%;"></div>
             <?php
             $eqDates = array_map(fn ($p) => (string) $p['date'], $singleStockResult['equityCurve']);
@@ -734,26 +757,28 @@ JS
 <?php endif; ?>
 
 <!-- Multi-Preset Parameter Comparison Matrix -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-3 border-bottom">
-        <h5 class="mb-0 fw-bold text-dark">
-            <?= \app\helpers\SvgHelper::icon('bar-chart-steps', ['class' => 'text-primary me-1']) ?> Perbandingan Benchmark Multi-Preset Akumulasi (Out-of-Sample)
-        </h5>
-        <p class="small text-muted mb-0">Membandingkan 5 varian filter akumulasi secara objektif termasuk TP1 Hit Rate &amp; Empiris MFE P60.</p>
+<div class="table-card-unified mb-4">
+    <div class="table-card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-1 fw-bold text-dark">
+                <?= \app\helpers\SvgHelper::icon('bar-chart-steps', ['class' => 'text-primary me-1']) ?> Perbandingan Benchmark Multi-Preset Akumulasi (Out-of-Sample)
+            </h5>
+            <p class="app-micro-note mb-0">Membandingkan 5 varian filter akumulasi secara objektif termasuk TP1 Hit Rate &amp; Empiris MFE P60.</p>
+        </div>
     </div>
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 small">
-            <thead class="table-light text-muted text-uppercase">
+        <table class="table table-unified table-hover align-middle mb-0">
+            <thead>
                 <tr>
-                    <th class="ps-3">Preset Konfigurasi</th>
-                    <th>Parameter Filter</th>
-                    <th class="text-center">Sinyal (Train / Test)</th>
-                    <th class="text-center">OOS WR (5d / 10d)</th>
-                    <th class="text-center">TP1 Hit %</th>
-                    <th class="text-center">MFE P60</th>
-                    <th class="text-end">Avg Net 10d</th>
-                    <th class="text-center">Profit Factor</th>
-                    <th class="text-center">MAE / MFE</th>
+                    <th style="min-width: 195px;">Preset Konfigurasi</th>
+                    <th style="min-width: 225px;">Parameter Filter</th>
+                    <th class="text-center" style="min-width: 155px;">Sinyal (Train / Test)</th>
+                    <th class="text-center" style="min-width: 155px;">OOS WR (5d / 10d)</th>
+                    <th class="text-center" style="min-width: 115px;">TP1 Hit %</th>
+                    <th class="text-center" style="min-width: 115px;">MFE P60</th>
+                    <th class="text-end" style="min-width: 125px;">Avg Net 10d</th>
+                    <th class="text-center" style="min-width: 125px;">Profit Factor</th>
+                    <th class="text-center" style="min-width: 165px;">MAE / MFE</th>
                 </tr>
             </thead>
             <tbody>
@@ -767,38 +792,38 @@ JS
                     $rrStr = $maeAbs > 0 ? number_format($mfeVal / $maeAbs, 2) : '0.00';
                     ?>
                     <tr>
-                        <td class="ps-3 fw-bold text-dark"><?= Html::encode($comp['name']) ?></td>
-                        <td class="text-muted">
+                        <td class="fw-bold text-dark"><?= Html::encode($comp['name']) ?></td>
+                        <td class="app-micro-note app-num fw-semibold">
                             RVOL &ge; <?= $c['rvol'] ?>x, CMF &ge; <?= $c['cmf'] ?>, <?= $c['pers'] ?> hari
                         </td>
-                        <td class="text-center">
-                            <span class="badge bg-light text-dark border"><?= (int) $comp['trainCount'] ?></span>
-                            /
-                            <span class="badge bg-primary"><?= (int) $comp['testCount'] ?></span>
+                        <td class="text-center app-num">
+                            <span class="badge bg-light text-dark border badge-readable"><?= (int) $comp['trainCount'] ?></span>
+                            <span class="mx-1">/</span>
+                            <span class="badge bg-primary badge-readable"><?= (int) $comp['testCount'] ?></span>
                         </td>
-                        <td class="text-center">
+                        <td class="text-center app-num">
                             <span class="fw-bold <?= $comp['winRate10d'] >= 55 ? 'text-success' : 'text-dark' ?>">
                                 <?= number_format((float) $comp['winRate5d'], 1) ?>% / <?= number_format((float) $comp['winRate10d'], 1) ?>%
                             </span>
                         </td>
-                        <td class="text-center fw-bold text-primary">
+                        <td class="text-center fw-bold text-primary app-num">
                             <?= number_format((float) ($comp['tp1HitRate'] ?? 0), 1) ?>%
                         </td>
-                        <td class="text-center text-success fw-semibold">
+                        <td class="text-center text-success fw-semibold app-num">
                             +<?= number_format((float) ($comp['mfeP60'] ?? 0), 1) ?>%
                         </td>
-                        <td class="text-end fw-bold <?= $net10 > 0 ? 'text-success' : 'text-danger' ?>">
+                        <td class="text-end fw-bold app-num <?= $net10 > 0 ? 'text-success' : 'text-danger' ?>">
                             <?= $net10 > 0 ? '+' : '' ?><?= number_format($net10, 2) ?>%
                         </td>
-                        <td class="text-center">
-                            <span class="badge <?= $pf >= 1.5 ? 'bg-success' : ($pf >= 1.0 ? 'bg-primary' : 'bg-danger') ?>">
+                        <td class="text-center app-num">
+                            <span class="badge badge-readable <?= $pf >= 1.5 ? 'bg-success' : ($pf >= 1.0 ? 'bg-primary' : 'bg-danger') ?>">
                                 <?= number_format($pf, 2) ?>
                             </span>
                         </td>
-                        <td class="text-center font-monospace">
-                            <span class="text-danger"><?= number_format((float) $comp['avgMae'], 1) ?>%</span> /
-                            <span class="text-success">+<?= number_format($mfeVal, 1) ?>%</span>
-                            <small class="text-muted d-block">(R:R 1:<?= $rrStr ?>)</small>
+                        <td class="text-center app-num">
+                            <span class="text-danger fw-semibold"><?= number_format((float) $comp['avgMae'], 1) ?>%</span> /
+                            <span class="text-success fw-semibold">+<?= number_format($mfeVal, 1) ?>%</span>
+                            <div class="app-micro-note">(R:R 1:<?= $rrStr ?>)</div>
                         </td>
                     </tr>
                 <?php endforeach; ?>
@@ -809,26 +834,26 @@ JS
 
 <!-- Sample Recent Signals Inspection -->
 <?php if (!empty($recentRows)): ?>
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
+    <div class="table-card-unified mb-4">
+        <div class="table-card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h5 class="mb-0 fw-bold text-dark">
                 <?= \app\helpers\SvgHelper::icon('list-check', ['class' => 'text-success me-1']) ?> Sampel Riwayat Trade &amp; Eksekusi TP Engine (Terbaru)
             </h5>
-            <small class="text-muted">Menunjukkan alasan exit (TP1 Trailing BEP / TP2 / Stop Loss) tanpa time-exit paksa 20 bar</small>
+            <span class="app-micro-note">Menunjukkan alasan exit (TP1 Trailing BEP / TP2 / Stop Loss) tanpa time-exit paksa 20 bar</span>
         </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 small">
-                <thead class="table-light text-muted text-uppercase">
+            <table class="table table-unified table-hover align-middle mb-0">
+                <thead>
                     <tr>
-                        <th class="ps-3">Tanggal</th>
-                        <th>Simbol</th>
-                        <th>Split</th>
-                        <th class="text-end">Entry / SL</th>
-                        <th class="text-end">TP1 / TP2</th>
-                        <th class="text-center">Hold</th>
-                        <th class="text-center">Exit Reason</th>
-                        <th class="text-end">Net Return</th>
-                        <th class="pe-3 text-end">MAE / MFE</th>
+                        <th style="min-width: 130px;">Tanggal</th>
+                        <th style="min-width: 110px;">Simbol</th>
+                        <th style="min-width: 100px;">Split</th>
+                        <th class="text-end" style="min-width: 135px;">Entry / SL</th>
+                        <th class="text-end" style="min-width: 135px;">TP1 / TP2</th>
+                        <th class="text-center" style="min-width: 100px;">Hold</th>
+                        <th class="text-center" style="min-width: 175px;">Exit Reason</th>
+                        <th class="text-end" style="min-width: 120px;">Net Return</th>
+                        <th class="text-end" style="min-width: 155px;">MAE / MFE</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -844,37 +869,37 @@ JS
                         };
                         ?>
                         <tr>
-                            <td class="ps-3 text-nowrap"><?= Html::encode((string) ($sig['date'] ?? '')) ?></td>
+                            <td class="text-nowrap app-num fw-semibold"><?= Html::encode((string) ($sig['date'] ?? '')) ?></td>
                             <td>
-                                <span class="badge bg-primary bg-opacity-10 text-primary fw-bold">
+                                <span class="badge bg-primary-subtle text-primary border border-primary badge-readable fw-bold">
                                     <?= Html::encode((string) ($sig['symbol'] ?? '')) ?>
                                 </span>
                             </td>
                             <td>
-                                <span class="badge <?= (($sig['split_type'] ?? 'test') === 'test') ? 'bg-primary' : 'bg-secondary' ?>" style="font-size: 0.65rem;">
+                                <span class="badge badge-readable <?= (($sig['split_type'] ?? 'test') === 'test') ? 'bg-primary' : 'bg-secondary' ?>">
                                     <?= strtoupper((string) ($sig['split_type'] ?? 'TEST')) ?>
                                 </span>
                             </td>
-                            <td class="text-end font-monospace">
-                                $<?= number_format((float) ($sig['entry_price'] ?? $sig['entryPrice'] ?? 0), 2) ?>
-                                <small class="d-block text-danger">SL $<?= number_format((float) ($sig['stop_loss'] ?? 0), 2) ?></small>
+                            <td class="text-end app-num text-nowrap">
+                                <span class="fw-bold text-dark">$<?= number_format((float) ($sig['entry_price'] ?? $sig['entryPrice'] ?? 0), 2) ?></span>
+                                <div class="app-micro-note text-danger fw-semibold">SL $<?= number_format((float) ($sig['stop_loss'] ?? 0), 2) ?></div>
                             </td>
-                            <td class="text-end font-monospace text-success">
-                                $<?= number_format((float) ($sig['target_tp1'] ?? 0), 2) ?>
-                                <small class="d-block text-muted">TP2 $<?= number_format((float) ($sig['target_tp2'] ?? 0), 2) ?></small>
+                            <td class="text-end app-num text-nowrap">
+                                <span class="fw-bold text-success">$<?= number_format((float) ($sig['target_tp1'] ?? 0), 2) ?></span>
+                                <div class="app-micro-note">TP2 $<?= number_format((float) ($sig['target_tp2'] ?? 0), 2) ?></div>
                             </td>
-                            <td class="text-center"><?= (int) ($sig['holding_bars'] ?? 0) ?> bar</td>
+                            <td class="text-center app-num"><?= (int) ($sig['holding_bars'] ?? 0) ?> bar</td>
                             <td class="text-center">
-                                <span class="badge <?= $reasonBadge ?>" style="font-size: 0.68rem;">
+                                <span class="badge <?= $reasonBadge ?> badge-readable">
                                     <?= Html::encode($reason) ?>
                                 </span>
                             </td>
-                            <td class="text-end fw-bold <?= $netRet >= 0 ? 'text-success' : 'text-danger' ?>">
+                            <td class="text-end fw-bold app-num <?= $netRet >= 0 ? 'text-success' : 'text-danger' ?>">
                                 <?= ($netRet >= 0 ? '+' : '') . number_format($netRet, 2) ?>%
                             </td>
-                            <td class="pe-3 text-end font-monospace">
-                                <span class="text-danger"><?= number_format((float) ($sig['mae_pct'] ?? $sig['mae'] ?? 0), 1) ?>%</span> /
-                                <span class="text-success">+<?= number_format((float) ($sig['mfe_pct'] ?? $sig['mfe'] ?? 0), 1) ?>%</span>
+                            <td class="text-end app-num text-nowrap">
+                                <span class="text-danger fw-semibold"><?= number_format((float) ($sig['mae_pct'] ?? $sig['mae'] ?? 0), 1) ?>%</span> /
+                                <span class="text-success fw-semibold">+<?= number_format((float) ($sig['mfe_pct'] ?? $sig['mfe'] ?? 0), 1) ?>%</span>
                             </td>
                         </tr>
                     <?php endforeach; ?>

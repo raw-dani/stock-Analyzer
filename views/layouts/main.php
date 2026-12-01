@@ -76,14 +76,14 @@ if (!empty($systemItems)) {
     <?php $this->head() ?>
     <style>
         body { padding-top: 60px; }
-        .sidebar { height: calc(100vh - 60px); position: sticky; top: 60px; overflow-y: auto; border-right: 1px solid #dee2e6; background-color: #f8f9fa; }
-        .sidebar .nav-link { color: #495057; border-radius: .375rem; font-weight: 500; padding: .5rem .75rem; display: flex; align-items: center; }
+        .sidebar { height: calc(100vh - 60px); position: sticky; top: 60px; overflow-y: auto; border-right: 1px solid #e2e8f0; background-color: #fcfdfe; }
+        .sidebar .nav-link { color: #334155; border-radius: .5rem; font-weight: 600; padding: .55rem .85rem; display: flex; align-items: center; line-height: 1.35; }
         .sidebar .nav-link svg { flex-shrink: 0; }
-        .sidebar .nav-link:hover { background: #e9ecef; color: #0d6efd; }
+        .sidebar .nav-link:hover { background: #f1f5f9; color: #0d6efd; }
         .sidebar .nav-link.active { background: #0d6efd; color: #fff; }
-        .sidebar-heading { font-size: .72rem; font-weight: 800; text-transform: uppercase; color: #334155; letter-spacing: .05rem; padding: .6rem .75rem .25rem; }
-        .kpi { font-size: 1.6rem; font-weight: 700; }
-        .badge-core { background: #e0e7ff; color: #1e1b4b; border: 1px solid #a5b4fc; font-size: 0.65rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; }
+        .sidebar-heading { font-size: .74rem; font-weight: 800; text-transform: uppercase; color: #334155; letter-spacing: .05rem; padding: .85rem .85rem .3rem; }
+        .kpi { font-size: 1.65rem; font-weight: 800; }
+        .badge-core { background: #e0e7ff; color: #1e1b4b; border: 1px solid #a5b4fc; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; }
         .sidebar .nav-link.active .badge-core { background: #ffffff !important; color: #0d6efd !important; border-color: #ffffff !important; font-weight: 800 !important; }
 
         /* Clean Modern Light Navbar */
@@ -346,12 +346,12 @@ if (!empty($systemItems)) {
         $hideSidebar = $isGuest || $isAuthPage;
         ?>
         <?php if ($hideSidebar): ?>
-            <div class="py-2">
+            <div class="py-3 py-md-4 px-2 px-md-3">
                 <?= Alert::widget() ?>
                 <?= $content ?>
             </div>
         <?php else: ?>
-            <div class="row g-3">
+            <div class="row g-3 g-md-4">
                 <aside id="sidebar-wrapper" class="col-md-3 col-lg-2 d-none d-md-block pt-3 sidebar">
                     <div class="d-flex align-items-center justify-content-between px-2 mb-2 pb-2 border-bottom">
                         <span class="small fw-bold text-muted text-uppercase tracking-wider">Navigasi Fitur</span>
@@ -383,7 +383,7 @@ if (!empty($systemItems)) {
                         </div>
                     <?php endif ?>
                 </aside>
-                <div id="main-content-col" class="col-md-9 col-lg-10 py-3">
+                <div id="main-content-col" class="col-md-9 col-lg-10 py-3 py-md-4 px-3 px-md-4">
                     <div class="d-flex align-items-center gap-2 mb-2">
                         <button type="button" 
                                 id="btn-sidebar-expand" 

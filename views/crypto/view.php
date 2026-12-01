@@ -53,64 +53,70 @@ $signalClass = match ($signal) {
 
 <div class="crypto-view pb-5">
     <!-- Header Koin & Aksi Cepat -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
-        <div class="d-flex align-items-center gap-3">
-            <img src="<?= Html::encode($asset->getIconUrl()) ?>" 
-                 alt="<?= Html::encode($asset->symbol) ?>" 
-                 class="rounded-circle border p-1 bg-white shadow-sm"
-                 style="width: 52px; height: 52px; object-fit: cover;"
-                 onerror="this.src='https://assets.coincap.io/assets/icons/btc@2x.png';">
-            <div>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <h1 class="h3 mb-0 fw-bold text-dark"><?= Html::encode($asset->symbol) ?></h1>
-                    <span class="badge bg-warning text-dark border border-warning">Spot Trading (Tanpa Leverage)</span>
-                    <span class="badge bg-dark text-warning d-inline-flex align-items-center gap-1">
-                        <span class="live-pulse"></span> 24/7 LIVE
-                    </span>
-                    <span class="badge <?= $signalClass ?> px-2 py-1 fs-7">
-                        <?= Html::encode($signal) ?> (Score: <?= $score ?>/100)
-                    </span>
+    <div class="card border-0 shadow-sm mb-4 app-hero-header">
+        <div class="card-body p-3 p-md-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 gap-lg-4">
+                <div class="d-flex align-items-start align-items-md-center gap-3" style="max-width: 760px;">
+                    <img src="<?= Html::encode($asset->getIconUrl()) ?>" 
+                         alt="<?= Html::encode($asset->symbol) ?>" 
+                         class="rounded-circle border p-1 bg-white shadow-sm flex-shrink-0"
+                         style="width: 52px; height: 52px; object-fit: cover;"
+                         onerror="this.src='https://assets.coincap.io/assets/icons/btc@2x.png';">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                            <h1 class="app-hero-title mb-0"><?= Html::encode($asset->symbol) ?></h1>
+                            <span class="badge bg-warning text-dark border border-warning badge-readable">Spot Trading (Tanpa Leverage)</span>
+                            <span class="badge bg-dark text-warning d-inline-flex align-items-center gap-1 badge-readable">
+                                <span class="live-pulse"></span> 24/7 LIVE
+                            </span>
+                            <span class="badge <?= $signalClass ?> badge-readable app-num">
+                                <?= Html::encode($signal) ?> (Score: <?= $score ?>/100)
+                            </span>
+                        </div>
+                        <p class="app-hero-desc mb-0" style="color: #334155; font-size: 0.92rem; line-height: 1.6;">
+                            <?= Html::encode($asset->name) ?> &bull; Base Asset: <strong><?= Html::encode($asset->base_asset) ?></strong> &bull; Kurs: <strong class="app-num">1 USDT = Rp <?= number_format($usdtIdrRate, 0, ',', '.') ?></strong>
+                        </p>
+                    </div>
                 </div>
-                <p class="text-muted small mb-0 mt-1">
-                    <?= Html::encode($asset->name) ?> &bull; Base Asset: <strong><?= Html::encode($asset->base_asset) ?></strong> &bull; Kurs: <strong>1 USDT = Rp <?= number_format($usdtIdrRate, 0, ',', '.') ?></strong>
-                </p>
-            </div>
-        </div>
 
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <a href="https://indodax.com/market/<?= Html::encode($asset->symbol) ?>IDR" 
-               target="_blank" 
-               rel="noopener" 
-               class="btn btn-outline-success btn-sm shadow-sm"
-               title="Trading Spot IDR di Indodax">
-                <i class="bi bi-box-arrow-up-right me-1"></i>Indodax (IDR)
-            </a>
-            <a href="https://www.tokocrypto.com/trade/<?= Html::encode($asset->symbol) ?>_BIDR" 
-               target="_blank" 
-               rel="noopener" 
-               class="btn btn-outline-primary btn-sm shadow-sm"
-               title="Trading Spot BIDR di Tokocrypto">
-                <i class="bi bi-box-arrow-up-right me-1"></i>Tokocrypto
-            </a>
-            <button type="button" class="btn btn-outline-warning text-dark border-warning btn-sm shadow-sm d-inline-flex align-items-center gap-1" id="btn-live-sync" onclick="triggerLiveSync()">
-                <i class="bi bi-arrow-repeat" id="icon-sync-spin"></i>
-                <span id="label-live-sync">Update Candle</span>
-            </button>
-            <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="btn btn-outline-secondary btn-sm shadow-sm">
-                <i class="bi bi-arrow-left"></i> Kembali ke Scanner
-            </a>
+                <div class="d-flex align-items-center gap-2 gap-md-3 flex-wrap">
+                    <a href="https://indodax.com/market/<?= Html::encode($asset->symbol) ?>IDR" 
+                       target="_blank" 
+                       rel="noopener" 
+                       class="btn btn-outline-success btn-sm shadow-sm px-3"
+                       title="Trading Spot IDR di Indodax">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Indodax (IDR)
+                    </a>
+                    <a href="https://www.tokocrypto.com/trade/<?= Html::encode($asset->symbol) ?>_BIDR" 
+                       target="_blank" 
+                       rel="noopener" 
+                       class="btn btn-outline-primary btn-sm shadow-sm px-3"
+                       title="Trading Spot BIDR di Tokocrypto">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Tokocrypto
+                    </a>
+                    <button type="button" class="btn btn-outline-warning text-dark border-warning btn-sm shadow-sm d-inline-flex align-items-center gap-1 px-3" id="btn-live-sync" onclick="triggerLiveSync()">
+                        <i class="bi bi-arrow-repeat" id="icon-sync-spin"></i>
+                        <span id="label-live-sync">Update Candle</span>
+                    </button>
+                    <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="btn btn-outline-secondary btn-sm shadow-sm px-3">
+                        <i class="bi bi-arrow-left"></i> Kembali ke Scanner
+                    </a>
+                </div>
+            </div>
         </div>
     </div>
 
     <!-- Metrik Ringkas Koin -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm bg-body-tertiary h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted small fw-semibold text-uppercase">Harga Terkini</div>
-                    <div class="h4 mb-0 fw-bold text-dark font-monospace" id="metric-price"><?= $formattedPrice ?></div>
-                    <div class="text-muted font-monospace" style="font-size: 0.72rem;"><?= $subPrice ?></div>
-                    <div class="small <?= $isUp ? 'text-success' : 'text-danger' ?> mt-1 fw-bold" id="metric-change">
+    <div class="row app-grid-wide mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-indigo">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                        <div class="kpi-label text-uppercase mb-2">Harga Terkini</div>
+                        <div class="kpi-value text-dark app-num" id="metric-price"><?= $formattedPrice ?></div>
+                        <div class="app-micro-note app-num"><?= $subPrice ?></div>
+                    </div>
+                    <div class="kpi-subtext app-micro-note app-num fw-bold <?= $isUp ? 'text-success' : 'text-danger' ?>" id="metric-change">
                         <i class="bi bi-<?= $isUp ? 'arrow-up' : 'arrow-down' ?>"></i>
                         <?= ($isUp ? '+' : '') . number_format($change, 2) ?>% (24H)
                     </div>
@@ -118,43 +124,50 @@ $signalClass = match ($signal) {
             </div>
         </div>
 
-        <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm bg-body-tertiary h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted small fw-semibold text-uppercase">Taker Buy Pressure (TF: <?= strtoupper($timeframe) ?>)</div>
-                    <div class="h3 mb-0 fw-bold <?= $buyRatio >= 50 ? 'text-success' : 'text-danger' ?>" id="metric-buy-ratio">
-                        <?= number_format($buyRatio, 1) ?>%
+        <div class="col-6 col-lg-3">
+            <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-emerald">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                        <div class="kpi-label text-uppercase mb-2">Taker Buy Pressure (TF: <?= strtoupper($timeframe) ?>)</div>
+                        <div class="kpi-value app-num <?= $buyRatio >= 50 ? 'text-success' : 'text-danger' ?>" id="metric-buy-ratio">
+                            <?= number_format($buyRatio, 1) ?>%
+                        </div>
+                        <div class="progress mt-2" style="height: 6px;">
+                            <div class="progress-bar bg-success" id="bar-buy" style="width: <?= $buyRatio ?>%"></div>
+                            <div class="progress-bar bg-danger" id="bar-sell" style="width: <?= $sellRatio ?>%"></div>
+                        </div>
                     </div>
-                    <div class="progress mt-2" style="height: 6px;">
-                        <div class="progress-bar bg-success" id="bar-buy" style="width: <?= $buyRatio ?>%"></div>
-                        <div class="progress-bar bg-danger" id="bar-sell" style="width: <?= $sellRatio ?>%"></div>
-                    </div>
+                    <div class="kpi-subtext app-micro-note">Aggressor Taker Flow</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm bg-body-tertiary h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted small fw-semibold text-uppercase">Relative Volume (RVOL)</div>
-                    <div class="h3 mb-0 fw-bold text-dark font-monospace" id="metric-rvol">
-                        <?= number_format($rvol, 2) ?>x
+        <div class="col-6 col-lg-3">
+            <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-cyan">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                        <div class="kpi-label text-uppercase mb-2">Relative Volume (RVOL)</div>
+                        <div class="kpi-value text-dark app-num" id="metric-rvol">
+                            <?= number_format($rvol, 2) ?>x
+                        </div>
                     </div>
-                    <div class="small text-muted mt-1" id="metric-rvol-desc">
+                    <div class="kpi-subtext app-micro-note" id="metric-rvol-desc">
                         <?= $rvol >= 1.5 ? '<span class="text-danger fw-bold"><i class="bi bi-fire"></i> Volume Spike Terdeteksi</span>' : 'Volume Relatif Normal' ?>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm bg-body-tertiary h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted small fw-semibold text-uppercase">RSI (14) Momentum</div>
-                    <div class="h3 mb-0 fw-bold font-monospace <?= $rsi !== null && $rsi <= 35 ? 'text-success' : ($rsi !== null && $rsi >= 70 ? 'text-danger' : 'text-dark') ?>" id="metric-rsi">
-                        <?= $rsi !== null ? number_format($rsi, 1) : '-' ?>
+        <div class="col-6 col-lg-3">
+            <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-amber">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                        <div class="kpi-label text-uppercase mb-2">RSI (14) Momentum</div>
+                        <div class="kpi-value app-num <?= $rsi !== null && $rsi <= 35 ? 'text-success' : ($rsi !== null && $rsi >= 70 ? 'text-danger' : 'text-dark') ?>" id="metric-rsi">
+                            <?= $rsi !== null ? number_format($rsi, 1) : '-' ?>
+                        </div>
                     </div>
-                    <div class="small text-muted mt-1" id="metric-rsi-desc">
+                    <div class="kpi-subtext app-micro-note" id="metric-rsi-desc">
                         <?php if ($rsi !== null): ?>
                             <?= $rsi <= 32 ? '<span class="text-success fw-bold">Oversold (Potensi Reversal)</span>' : ($rsi >= 70 ? '<span class="text-danger fw-bold">Overbought (Area Jenuh)</span>' : 'Momentum Netral') ?>
                         <?php else: ?>
@@ -168,18 +181,18 @@ $signalClass = match ($signal) {
 
     <!-- Chart Container Card with Interactive Timeframe Switcher -->
     <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div class="d-flex align-items-center gap-2">
+        <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
                 <i class="bi bi-bar-chart-line-fill text-primary"></i>
-                <span class="fw-bold text-dark">Grafik Candlestick & Taker Volume Breakdown</span>
-                <span class="badge bg-light text-secondary border" id="active-tf-badge">Timeframe: <?= strtoupper($timeframe) ?></span>
+                <span class="fw-bold text-dark">Grafik Candlestick &amp; Taker Volume Breakdown</span>
+                <span class="badge bg-light text-dark border badge-readable" id="active-tf-badge">Timeframe: <?= strtoupper($timeframe) ?></span>
             </div>
 
             <!-- AJAX Timeframe Switcher (Tanpa reload halaman) -->
-            <div class="btn-group btn-group-sm shadow-none" role="group">
+            <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm flex-wrap" role="group">
                 <?php foreach ($tfLabels as $tfKey => $tfName): ?>
                     <button type="button" 
-                            class="btn tf-btn <?= $timeframe === $tfKey ? 'btn-primary active fw-bold' : 'btn-outline-secondary' ?>"
+                            class="btn-tf btn btn-sm rounded-pill px-3 tf-btn <?= $timeframe === $tfKey ? 'active' : '' ?>"
                             data-tf="<?= $tfKey ?>"
                             onclick="switchTimeframe('<?= $tfKey ?>')">
                         <?= strtoupper($tfKey) ?>
@@ -188,16 +201,16 @@ $signalClass = match ($signal) {
             </div>
         </div>
 
-        <div class="card-body p-3">
+        <div class="card-body p-3 p-md-4">
             <div id="cryptoChart" style="width: 100%; height: 580px;"></div>
         </div>
-        <div class="card-footer bg-light border-top py-2 px-3 d-flex justify-content-between align-items-center small text-muted">
-            <div>
-                <span class="me-3"><span class="badge bg-warning text-dark">&bull;</span> MA20 (Kuning)</span>
-                <span class="me-3"><span class="badge bg-info text-white">&bull;</span> MA50 (Biru)</span>
-                <span class="me-3"><span class="badge bg-success">&bull;</span> Taker Buy Volume (Hijau)</span>
-                <span class="me-3"><span class="badge bg-danger">&bull;</span> Taker Sell Volume (Merah)</span>
-                <span><span class="badge text-white" style="background:#7b1fa2;">&bull;</span> RSI 14 (Ungu)</span>
+        <div class="card-footer bg-light border-top py-3 px-3 px-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2 app-micro-note">
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <span><span class="badge bg-warning text-dark badge-readable">&bull;</span> MA20 (Kuning)</span>
+                <span><span class="badge bg-info text-dark badge-readable">&bull;</span> MA50 (Biru)</span>
+                <span><span class="badge bg-success badge-readable">&bull;</span> Taker Buy Volume (Hijau)</span>
+                <span><span class="badge bg-danger badge-readable">&bull;</span> Taker Sell Volume (Merah)</span>
+                <span><span class="badge text-white badge-readable" style="background:#7b1fa2;">&bull;</span> RSI 14 (Ungu)</span>
             </div>
             <div>
                 <i class="bi bi-mouse me-1"></i> Gunakan scroll mouse untuk Zoom In/Out
@@ -439,9 +452,9 @@ function switchTimeframe(tf) {
     // Update active button state
     document.querySelectorAll('.tf-btn').forEach(btn => {
         if (btn.getAttribute('data-tf') === tf) {
-            btn.className = 'btn tf-btn btn-primary active fw-bold';
+            btn.className = 'btn-tf btn btn-sm rounded-pill px-3 tf-btn active';
         } else {
-            btn.className = 'btn tf-btn btn-outline-secondary';
+            btn.className = 'btn-tf btn btn-sm rounded-pill px-3 tf-btn';
         }
     });
 
@@ -483,7 +496,7 @@ function updateMetricCards(analysis) {
     }
     if (buyRatioElem) {
         buyRatioElem.innerText = analysis.buy_ratio.toFixed(1) + '%';
-        buyRatioElem.className = 'h3 mb-0 fw-bold ' + (analysis.buy_ratio >= 50 ? 'text-success' : 'text-danger');
+        buyRatioElem.className = 'kpi-value app-num ' + (analysis.buy_ratio >= 50 ? 'text-success' : 'text-danger');
     }
     if (barBuy && barSell) {
         barBuy.style.width = analysis.buy_ratio + '%';
@@ -494,7 +507,7 @@ function updateMetricCards(analysis) {
     }
     if (rsiElem) {
         rsiElem.innerText = analysis.rsi.toFixed(1);
-        rsiElem.className = 'h3 mb-0 fw-bold font-monospace ' + (analysis.rsi <= 35 ? 'text-success' : (analysis.rsi >= 70 ? 'text-danger' : 'text-dark'));
+        rsiElem.className = 'kpi-value app-num ' + (analysis.rsi <= 35 ? 'text-success' : (analysis.rsi >= 70 ? 'text-danger' : 'text-dark'));
     }
 }
 

@@ -24,29 +24,27 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
     <!-- Header Section with Live Status -->
     <div class="card border-0 shadow-sm mb-4 app-hero-header">
         <div class="card-body p-3 p-md-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div>
-                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                        <div class="app-hero-icon text-warning bg-warning bg-opacity-10">
-                            <i class="bi bi-currency-bitcoin"></i>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 gap-lg-4">
+                <div class="d-flex align-items-start align-items-md-center gap-3" style="max-width: 760px;">
+                    <div class="app-hero-icon text-warning bg-warning bg-opacity-10 flex-shrink-0">
+                        <i class="bi bi-currency-bitcoin"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                            <h1 class="app-hero-title mb-0">Crypto Volume Analyzer</h1>
+                            <span class="badge bg-dark text-warning border border-warning badge-readable d-inline-flex align-items-center gap-1 rounded-pill">
+                                <span class="live-pulse"></span> MARKET 24/7 LIVE
+                            </span>
+                            <span class="badge bg-light text-dark border badge-readable rounded-pill">Binance Spot</span>
                         </div>
-                        <div>
-                            <div class="d-flex align-items-center gap-2 flex-wrap">
-                                <h1 class="app-hero-title mb-0">Crypto Volume Analyzer</h1>
-                                <span class="badge bg-dark text-warning border border-warning px-2 py-1 d-inline-flex align-items-center gap-1 rounded-pill">
-                                    <span class="live-pulse"></span> MARKET 24/7 LIVE
-                                </span>
-                                <span class="badge bg-light text-secondary border px-2 py-1 rounded-pill">Binance Spot</span>
-                            </div>
-                            <p class="app-hero-desc mb-0 mt-1">
-                                Deteksi <strong>Real Buying Pressure</strong> koin crypto berdasarkan data asli <em>Taker Buy Volume</em> Binance (aggressor orderflow).
-                            </p>
-                        </div>
+                        <p class="app-hero-desc mb-0" style="color: #334155; font-size: 0.92rem; line-height: 1.6;">
+                            Deteksi <strong>Real Buying Pressure</strong> koin crypto berdasarkan data asli <em>Taker Buy Volume</em> Binance (aggressor orderflow).
+                        </p>
                     </div>
                 </div>
 
                 <!-- Currency & Timeframe Toolbar -->
-                <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="d-flex align-items-center gap-2 gap-md-3 flex-wrap">
                     <!-- Currency Switcher -->
                     <div class="btn-group btn-group-sm shadow-sm" role="group" title="Pilih Mata Uang Denominasi">
                         <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe, 'signal' => $signalFilter, 'search' => $search, 'sort' => $sort, 'currency' => 'IDR']) ?>"
@@ -60,12 +58,12 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
                     </div>
 
                     <!-- Live Kurs Badge -->
-                    <span class="badge bg-light text-dark border shadow-xs d-none d-sm-inline-flex align-items-center gap-1 font-monospace rounded-pill" style="font-size: 0.72rem;" title="Kurs Live USDT/IDR Binance Spot">
+                    <span class="badge bg-light text-dark border shadow-xs d-none d-sm-inline-flex align-items-center gap-1 rounded-pill badge-readable app-num" title="Kurs Live USDT/IDR Binance Spot">
                         <span class="live-pulse" style="width: 6px; height: 6px;"></span>
                         1 USDT = Rp <?= number_format($usdtIdrRate, 0, ',', '.') ?>
                     </span>
 
-                    <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm">
+                    <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm flex-wrap">
                         <?php foreach ($tfLabels as $tfKey => $tfName): ?>
                             <a href="<?= Url::to(['/crypto/index', 'timeframe' => $tfKey, 'signal' => $signalFilter, 'search' => $search, 'sort' => $sort, 'currency' => $currency]) ?>"
                                class="btn-tf btn btn-sm rounded-pill px-3 <?= $timeframe === $tfKey ? 'active' : '' ?>">
@@ -73,7 +71,7 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
                             </a>
                         <?php endforeach; ?>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-success shadow-sm d-inline-flex align-items-center gap-1 rounded-pill" id="btn-sync-all" onclick="syncAllCrypto()">
+                    <button type="button" class="btn btn-sm btn-outline-success shadow-sm d-inline-flex align-items-center gap-1 rounded-pill px-3" id="btn-sync-all" onclick="syncAllCrypto()">
                         <i class="bi bi-arrow-repeat" id="icon-sync-spin"></i>
                         <span id="text-sync-btn">Refresh Data</span>
                     </button>
@@ -88,30 +86,30 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
     ]) ?>
 
     <!-- KPI Summary Cards -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-3">
+    <div class="row app-grid-wide mb-4">
+        <div class="col-6 col-lg-3">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-indigo">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Total Dipantau</div>
-                        <div class="kpi-card-value text-indigo-700"><?= $stats['filtered'] ?> <span class="fs-6 fw-normal text-muted">/ <?= $stats['total'] ?> Koin</span></div>
+                        <div class="kpi-label text-uppercase mb-2">Total Dipantau</div>
+                        <div class="kpi-value text-primary app-num"><?= $stats['filtered'] ?> <span class="fs-6 fw-normal app-micro-note">/ <?= $stats['total'] ?> Koin</span></div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">Top likuiditas USDT</div>
+                    <div class="kpi-subtext app-micro-note">Top likuiditas USDT</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-lg-3">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-emerald">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Akumulasi Kuat</div>
-                        <div class="kpi-card-value text-emerald-700"><?= $stats['strongBuy'] ?> <span class="fs-6 fw-normal text-muted">Koin</span></div>
+                        <div class="kpi-label text-uppercase text-success mb-2">Akumulasi Kuat</div>
+                        <div class="kpi-value text-success app-num"><?= $stats['strongBuy'] ?> <span class="fs-6 fw-normal app-micro-note">Koin</span></div>
                     </div>
-                    <div class="kpi-card-sub mt-2 d-flex flex-wrap align-items-center gap-1">
-                        <span class="text-emerald-600"><span class="fw-bold"><?= $stats['heavyAccum'] ?></span> Buy &ge;65%</span>
+                    <div class="kpi-subtext app-micro-note d-flex flex-wrap align-items-center gap-2">
+                        <span class="text-success fw-semibold"><span class="fw-bold app-num"><?= $stats['heavyAccum'] ?></span> Buy &ge;65%</span>
                         <?php if (($stats['shakeoutCount'] ?? 0) > 0): ?>
-                            <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe, 'signal' => 'shakeout_low', 'currency' => $currency]) ?>" class="badge bg-warning text-dark text-decoration-none border border-warning" title="Lihat koin yang mengalami Shakeout Low / Liquidity Sweep">
+                            <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe, 'signal' => 'shakeout_low', 'currency' => $currency]) ?>" class="badge bg-warning text-dark text-decoration-none border border-warning badge-readable" title="Lihat koin yang mengalami Shakeout Low / Liquidity Sweep">
                                 ⚡ <?= $stats['shakeoutCount'] ?> Shakeout
                             </a>
                         <?php endif; ?>
@@ -120,12 +118,12 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
             </div>
         </div>
 
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-lg-3">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-cyan">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Rata-rata Buy Pressure</div>
-                        <div class="kpi-card-value <?= $stats['avgBuyRatio'] >= 50 ? 'text-cyan-700' : 'text-rose-700' ?>">
+                        <div class="kpi-label text-uppercase text-cyan mb-2">Rata-rata Buy Pressure</div>
+                        <div class="kpi-value app-num <?= $stats['avgBuyRatio'] >= 50 ? 'text-cyan' : 'text-danger' ?>">
                             <?= number_format($stats['avgBuyRatio'], 1) ?>%
                         </div>
                         <div class="progress mt-2" style="height: 6px;">
@@ -133,32 +131,32 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
                             <div class="progress-bar bg-danger" style="width: <?= 100 - $stats['avgBuyRatio'] ?>%"></div>
                         </div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">
+                    <div class="kpi-subtext app-micro-note">
                         Tekanan beli agregat
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-lg-3">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-amber">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Top Mover 24H</div>
+                        <div class="kpi-label text-uppercase text-warning-emphasis mb-2">Top Mover 24H</div>
                         <?php if ($stats['topGainer']): ?>
-                            <div class="fw-bold text-success mb-0 d-flex align-items-center justify-content-between">
+                            <div class="fw-bold text-success app-num mb-1 d-flex align-items-center justify-content-between" style="font-size: 1rem;">
                                 <span><?= Html::encode($stats['topGainer']['symbol']) ?></span>
                                 <span>+<?= number_format($stats['topGainer']['change'], 2) ?>%</span>
                             </div>
                         <?php endif; ?>
                         <?php if ($stats['topLoser']): ?>
-                            <div class="small text-danger d-flex align-items-center justify-content-between mt-1">
+                            <div class="fw-semibold text-danger app-num d-flex align-items-center justify-content-between" style="font-size: 0.88rem;">
                                 <span><?= Html::encode($stats['topLoser']['symbol']) ?></span>
                                 <span><?= number_format($stats['topLoser']['change'], 2) ?>%</span>
                             </div>
                         <?php endif; ?>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">
+                    <div class="kpi-subtext app-micro-note">
                         Pergerakan harga 24 jam
                     </div>
                 </div>
@@ -168,14 +166,14 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
 
     <!-- Filter & Search Toolbar -->
     <div class="card border-0 shadow-sm mb-4 filter-card-unified">
-        <div class="card-body p-3 filter-card-body">
-            <form method="get" action="<?= Url::to(['/crypto/index']) ?>" class="row g-2 align-items-center">
+        <div class="card-body p-3 p-md-4 filter-card-body">
+            <form method="get" action="<?= Url::to(['/crypto/index']) ?>" class="row app-grid-wide align-items-center">
                 <input type="hidden" name="timeframe" value="<?= Html::encode($timeframe) ?>">
 
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-lg-4 col-md-6">
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0">
-                            <i class="bi bi-search text-muted"></i>
+                            <i class="bi bi-search text-secondary"></i>
                         </span>
                         <input type="text" name="search" class="form-control border-start-0" 
                                placeholder="Cari simbol atau nama koin (mis. SOL, BTC)..." 
@@ -183,7 +181,7 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
                     </div>
                 </div>
 
-                <div class="col-6 col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <select name="signal" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="">Semua Sinyal</option>
                         <option value="shakeout_low" <?= $signalFilter === 'shakeout_low' ? 'selected' : '' ?>>⚡ Shakeout Low (Liquidity Sweep)</option>
@@ -194,7 +192,7 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
                     </select>
                 </div>
 
-                <div class="col-6 col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <select name="sort" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="score_desc" <?= $sort === 'score_desc' ? 'selected' : '' ?>>Urutkan: Skor Tertinggi</option>
                         <option value="buy_ratio_desc" <?= $sort === 'buy_ratio_desc' ? 'selected' : '' ?>>Urutkan: Buy Pressure Tertinggi</option>
@@ -205,12 +203,12 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
                     </select>
                 </div>
 
-                <div class="col-12 col-md-2 d-flex gap-2">
+                <div class="col-12 col-lg-2 d-flex gap-2">
                     <button type="submit" class="btn btn-sm btn-primary w-100 shadow-sm">
                         <i class="bi bi-funnel"></i> Filter
                     </button>
                     <?php if ($search !== '' || $signalFilter !== '' || $sort !== 'score_desc'): ?>
-                        <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe]) ?>" class="btn btn-sm btn-light border" title="Reset Filter">
+                        <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe]) ?>" class="btn btn-sm btn-outline-secondary" title="Reset Filter">
                             <i class="bi bi-x"></i>
                         </a>
                     <?php endif; ?>
@@ -222,29 +220,29 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
     <!-- Scanner Table Card -->
     <div class="table-card-unified">
         <div class="table-responsive">
-            <table class="table-unified">
-                <thead class="table-light">
+            <table class="table table-unified table-hover align-middle mb-0">
+                <thead>
                     <tr>
-                        <th style="width: 220px;">Asset / Koin</th>
-                        <th>Harga Terkini</th>
-                        <th>24h Change</th>
-                        <th style="min-width: 170px;">
+                        <th style="min-width: 215px;">Asset / Koin</th>
+                        <th style="min-width: 155px;">Harga Terkini</th>
+                        <th style="min-width: 125px;">24h Change</th>
+                        <th style="min-width: 210px;">
                             Buy Pressure Ratio (Taker)
-                            <i class="bi bi-info-circle ms-1 text-muted" title="Rasio volume pembeli agresif (hijau) vs penjual agresif (merah) dari data Taker Buy Binance"></i>
+                            <i class="bi bi-info-circle ms-1 text-secondary" title="Rasio volume pembeli agresif (hijau) vs penjual agresif (merah) dari data Taker Buy Binance"></i>
                         </th>
-                        <th>RVOL</th>
-                        <th>RSI (14)</th>
-                        <th>Trend MA</th>
-                        <th>Score & Sinyal</th>
-                        <th class="text-end">Aksi</th>
+                        <th style="min-width: 110px;">RVOL</th>
+                        <th style="min-width: 105px;">RSI (14)</th>
+                        <th style="min-width: 150px;">Trend MA</th>
+                        <th style="min-width: 185px;">Score &amp; Sinyal</th>
+                        <th class="text-end" style="min-width: 115px;">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($rows)): ?>
                         <tr>
-                            <td colspan="9" class="text-center py-5 text-muted">
-                                <i class="bi bi-search fs-1 d-block mb-2"></i>
-                                Tidak ada koin yang sesuai dengan filter pencarian.
+                            <td colspan="9" class="text-center py-5">
+                                <i class="bi bi-search fs-1 d-block mb-2 text-secondary"></i>
+                                <span class="app-micro-note">Tidak ada koin yang sesuai dengan filter pencarian.</span>
                             </td>
                         </tr>
                     <?php else: ?>
@@ -305,31 +303,31 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
                                              onerror="this.src='https://assets.coincap.io/assets/icons/btc@2x.png';">
                                         <div>
                                             <div class="fw-bold text-dark d-flex align-items-center gap-1">
-                                                <a href="<?= Url::to(['/crypto/view', 'symbol' => $coin->symbol, 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="text-dark text-decoration-none hover-primary">
+                                                <a href="<?= Url::to(['/crypto/view', 'symbol' => $coin->symbol, 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="text-dark text-decoration-none hover-primary fs-6">
                                                     <?= Html::encode($coin->symbol) ?>
                                                 </a>
                                             </div>
-                                            <div class="text-muted small" style="font-size: 0.75rem;">
+                                            <div class="app-micro-note">
                                                 <?= Html::encode($coin->name) ?>
                                             </div>
                                         </div>
                                     </div>
                                 </td>
 
-                                <td>
-                                    <div class="fw-bold font-monospace text-dark"><?= $formattedPrice ?></div>
-                                    <div class="text-muted font-monospace" style="font-size: 0.68rem;"><?= $dualPrice ?></div>
+                                <td class="app-num text-nowrap">
+                                    <div class="fw-bold text-dark"><?= $formattedPrice ?></div>
+                                    <div class="app-micro-note"><?= $dualPrice ?></div>
                                 </td>
 
-                                <td>
-                                    <span class="badge <?= $isUp ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?> font-monospace px-2 py-1">
+                                <td class="app-num">
+                                    <span class="badge <?= $isUp ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?> badge-readable app-num">
                                         <i class="bi bi-<?= $isUp ? 'arrow-up' : 'arrow-down' ?>"></i>
                                         <?= ($isUp ? '+' : '') . number_format($change, 2) ?>%
                                     </span>
                                 </td>
 
                                 <td>
-                                    <div class="d-flex justify-content-between small mb-1 font-monospace">
+                                    <div class="d-flex justify-content-between mb-1 app-micro-note app-num">
                                         <span class="text-success fw-bold"><?= number_format($buyRatio, 1) ?>% Buy</span>
                                         <span class="text-danger fw-bold"><?= number_format($sellRatio, 1) ?>% Sell</span>
                                     </div>
@@ -339,50 +337,50 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
                                     </div>
                                 </td>
 
-                                <td>
+                                <td class="app-num">
                                     <?php if ($rvol >= 2.0): ?>
-                                        <span class="badge bg-danger text-white font-monospace px-2" title="Volume Spike Sangat Kuat!">
+                                        <span class="badge bg-danger text-white badge-readable" title="Volume Spike Sangat Kuat!">
                                             <i class="bi bi-fire"></i> <?= number_format($rvol, 2) ?>x
                                         </span>
                                     <?php elseif ($rvol >= 1.3): ?>
-                                        <span class="badge bg-warning text-dark font-monospace px-2" title="Volume di atas rata-rata">
+                                        <span class="badge bg-warning text-dark badge-readable" title="Volume di atas rata-rata">
                                             <i class="bi bi-lightning-charge"></i> <?= number_format($rvol, 2) ?>x
                                         </span>
                                     <?php else: ?>
-                                        <span class="text-muted font-monospace small"><?= number_format($rvol, 2) ?>x</span>
+                                        <span class="app-micro-note fw-semibold"><?= number_format($rvol, 2) ?>x</span>
                                     <?php endif; ?>
                                 </td>
 
-                                <td>
+                                <td class="app-num">
                                     <?php if ($rsi !== null): ?>
                                         <?php if ($rsi <= 32): ?>
-                                            <span class="badge bg-success-subtle text-success font-monospace px-2" title="Oversold (Potensi Rebound)">
+                                            <span class="badge bg-success-subtle text-success badge-readable" title="Oversold (Potensi Rebound)">
                                                 <?= number_format($rsi, 1) ?>
                                             </span>
                                         <?php elseif ($rsi >= 70): ?>
-                                            <span class="badge bg-danger-subtle text-danger font-monospace px-2" title="Overbought (Rawan Koreksi)">
+                                            <span class="badge bg-danger-subtle text-danger badge-readable" title="Overbought (Rawan Koreksi)">
                                                 <?= number_format($rsi, 1) ?>
                                             </span>
                                         <?php else: ?>
-                                            <span class="text-secondary font-monospace"><?= number_format($rsi, 1) ?></span>
+                                            <span class="fw-semibold" style="color: #334155;"><?= number_format($rsi, 1) ?></span>
                                         <?php endif; ?>
                                     <?php else: ?>
-                                        <span class="text-muted">-</span>
+                                        <span class="app-micro-note">-</span>
                                     <?php endif; ?>
                                 </td>
 
                                 <td>
                                     <?php if ($row['ma20'] !== null): ?>
                                         <?php $aboveMa = $row['currentPrice'] >= $row['ma20']; ?>
-                                        <span class="badge <?= $aboveMa ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?> small">
+                                        <span class="badge <?= $aboveMa ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?> badge-readable">
                                             <?= $aboveMa ? 'Above MA20' : 'Below MA20' ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="text-muted">-</span>
+                                        <span class="app-micro-note">-</span>
                                     <?php endif; ?>
                                     <?php if (!empty($row['isShakeoutLow'])): ?>
-                                        <div class="mt-1">
-                                            <span class="badge bg-warning text-dark border border-warning" style="font-size: 0.65rem;" title="Liquidity Sweep / Bear Trap Rebound (Undercut: <?= $row['shakeoutUndercutPct'] ?>%)">
+                                        <div class="mt-2">
+                                            <span class="badge bg-warning text-dark border border-warning badge-readable app-num" title="Liquidity Sweep / Bear Trap Rebound (Undercut: <?= $row['shakeoutUndercutPct'] ?>%)">
                                                 ⚡ Sweep <?= $row['shakeoutUndercutPct'] ?>%
                                             </span>
                                         </div>
@@ -391,15 +389,15 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
 
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
-                                        <div class="score-circle-sm <?= $score >= 75 ? 'border-success text-success' : ($score <= 35 ? 'border-danger text-danger' : 'border-secondary text-secondary') ?>">
+                                        <div class="score-circle-sm app-num <?= $score >= 75 ? 'border-success text-success' : ($score <= 35 ? 'border-danger text-danger' : 'border-secondary text-secondary') ?>">
                                             <?= $score ?>
                                         </div>
                                         <div>
-                                            <span class="badge <?= $badgeClass ?> px-2 py-1" style="font-size: 0.7rem;">
+                                            <span class="badge <?= $badgeClass ?> badge-readable">
                                                 <?= Html::encode($signal) ?>
                                             </span>
                                             <?php if (!empty($row['isShakeoutLow'])): ?>
-                                                <div class="text-warning fw-bold small" style="font-size: 0.65rem;">
+                                                <div class="text-warning-emphasis fw-bold app-micro-note mt-1">
                                                     <i class="bi bi-lightning-charge-fill"></i> Shakeout
                                                 </div>
                                             <?php endif; ?>
@@ -407,9 +405,9 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
                                     </div>
                                 </td>
 
-                                <td class="text-end">
+                                <td class="text-end text-nowrap">
                                     <a href="<?= Url::to(['/crypto/view', 'symbol' => $coin->symbol, 'timeframe' => $timeframe]) ?>" 
-                                       class="btn btn-sm btn-outline-primary shadow-sm d-inline-flex align-items-center gap-1">
+                                       class="btn btn-sm btn-outline-primary shadow-sm d-inline-flex align-items-center gap-1 px-3">
                                         <i class="bi bi-graph-up"></i> Chart
                                     </a>
                                 </td>
@@ -452,15 +450,16 @@ $tfLabels = CryptoPrice::SUPPORTED_TIMEFRAMES;
     box-shadow: 0 0.5rem 1rem rgba(0,0,0,0.08) !important;
 }
 .score-circle-sm {
-    width: 28px;
-    height: 28px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     border: 2px solid;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 700;
+    flex-shrink: 0;
 }
 .hover-primary:hover {
     color: #0d6efd !important;

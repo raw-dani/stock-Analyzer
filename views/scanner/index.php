@@ -33,11 +33,12 @@ $currentGet = Yii::$app->request->get();
 $filterWith = fn(array $overrides) => Url::to(array_merge(['/scanner/index'], $currentGet, $overrides));
 
 $weeklyColumns = [
-    ['class' => \yii\grid\SerialColumn::class, 'header' => '#', 'headerOptions' => ['style' => 'width: 40px']],
+    ['class' => \yii\grid\SerialColumn::class, 'header' => '#', 'headerOptions' => ['style' => 'min-width: 56px']],
     [
         'attribute' => 'week_start',
         'label' => 'Tanggal',
-        'headerOptions' => ['style' => 'width: 95px'],
+        'headerOptions' => ['style' => 'min-width: 120px'],
+        'contentOptions' => ['class' => 'app-num text-nowrap'],
         'value' => function ($m) {
             return Yii::$app->formatter->asDate($m->week_start, 'd MMM y');
         },
@@ -45,12 +46,12 @@ $weeklyColumns = [
     [
         'attribute' => 'symbol',
         'label' => 'Simbol',
-        'headerOptions' => ['style' => 'width: 105px'],
+        'headerOptions' => ['style' => 'min-width: 165px'],
         'value' => function ($m) {
             $sym = Html::encode($m->stock->symbol);
             $exchange = Html::encode($m->stock->exchange ?? '');
-            $exchBadge = $exchange ? ' <span class="badge bg-light text-secondary border py-0 px-1" style="font-size:0.65rem;">' . $exchange . '</span>' : '';
-            return '<div class="d-flex align-items-center gap-1">'
+            $exchBadge = $exchange ? ' <span class="badge bg-light text-dark border badge-readable">' . $exchange . '</span>' : '';
+            return '<div class="d-flex align-items-center gap-2 flex-wrap">'
                 . Html::a($sym, ['/stock/view', 'symbol' => $m->stock->symbol], ['class' => 'fw-bold text-primary text-decoration-none fs-6'])
                 . $exchBadge
                 . '</div>';
@@ -60,17 +61,18 @@ $weeklyColumns = [
     [
         'attribute' => 'sector',
         'label' => 'Sektor / Industri',
+        'headerOptions' => ['style' => 'min-width: 210px'],
         'value' => function ($m) {
-            return '<div class="small fw-semibold text-dark text-truncate" style="max-width: 220px;" title="' . Html::encode($m->stock->name ?? '') . '">' . Html::encode($m->stock->name ?? $m->stock->symbol) . '</div>'
-                . '<div class="small text-muted" style="font-size: 0.75rem;">' . Html::encode($m->stock->sector ?? 'Unassigned') . '</div>';
+            return '<div class="fw-semibold text-dark text-truncate" style="max-width: 220px;" title="' . Html::encode($m->stock->name ?? '') . '">' . Html::encode($m->stock->name ?? $m->stock->symbol) . '</div>'
+                . '<div class="app-micro-note">' . Html::encode($m->stock->sector ?? 'Unassigned') . '</div>';
         },
         'format' => 'raw',
     ],
     [
         'attribute' => 'price',
         'label' => 'Harga',
-        'headerOptions' => ['class' => 'text-end'],
-        'contentOptions' => ['class' => 'text-end fw-bold text-dark'],
+        'headerOptions' => ['class' => 'text-end', 'style' => 'min-width: 115px'],
+        'contentOptions' => ['class' => 'text-end fw-bold text-dark app-num text-nowrap'],
         'value' => function ($m) {
             return Yii::$app->formatter->asCurrency($m->close_price);
         },
@@ -79,8 +81,8 @@ $weeklyColumns = [
     [
         'attribute' => 'market_cap',
         'label' => 'Mkt Cap',
-        'headerOptions' => ['class' => 'text-end'],
-        'contentOptions' => ['class' => 'text-end small text-muted'],
+        'headerOptions' => ['class' => 'text-end', 'style' => 'min-width: 115px'],
+        'contentOptions' => ['class' => 'text-end app-micro-note fw-semibold app-num text-nowrap'],
         'value' => function ($m) {
             return $m->stock->market_cap !== null ? Yii::$app->formatter->asVolume($m->stock->market_cap) : '-';
         },
@@ -88,7 +90,7 @@ $weeklyColumns = [
     [
         'attribute' => 'buy_ratio',
         'label' => 'Akumulasi (Buy Ratio)',
-        'headerOptions' => ['class' => 'text-center', 'style' => 'width: 140px'],
+        'headerOptions' => ['class' => 'text-center', 'style' => 'min-width: 170px'],
         'contentOptions' => ['class' => 'text-center'],
         'value' => function ($m) {
             if ($m->buy_ratio === null) return '-';
@@ -96,41 +98,41 @@ $weeklyColumns = [
             $sellPct = round(100 - $pct, 1);
             $color = $pct >= 70 ? 'text-success' : ($pct >= 50 ? 'text-warning-emphasis' : 'text-danger');
             
-            return '<div class="progress" style="height: 6px; width: 100%;" title="Buy: ' . $pct . '% | Sell: ' . $sellPct . '%">'
+            return '<div class="progress" style="height: 7px; width: 100%;" title="Buy: ' . $pct . '% | Sell: ' . $sellPct . '%">'
                 . '<div class="progress-bar bg-success" style="width: ' . $pct . '%"></div>'
                 . '<div class="progress-bar bg-danger" style="width: ' . $sellPct . '%"></div>'
                 . '</div>'
-                . '<div class="small fw-bold ' . $color . ' mt-1" style="font-size: 0.78rem;">' . $pct . '% Buy</div>';
+                . '<div class="app-micro-note fw-bold app-num ' . $color . ' mt-1">' . $pct . '% Buy</div>';
         },
         'format' => 'raw',
     ],
     [
         'attribute' => 'rvol',
         'label' => 'RVOL',
-        'headerOptions' => ['class' => 'text-center', 'style' => 'width: 95px'],
-        'contentOptions' => ['class' => 'text-center'],
+        'headerOptions' => ['class' => 'text-center', 'style' => 'min-width: 115px'],
+        'contentOptions' => ['class' => 'text-center app-num'],
         'value' => function ($m) {
             if ($m->rvol === null) return '-';
             $val = round((float) $m->rvol, 1);
             if ($val >= 2.0) {
-                return '<span class="badge bg-danger text-white px-2 py-1 shadow-sm" title="Lonjakan Volume Kuat ≥2.0x">' . \app\helpers\SvgHelper::icon('fire') . ' ' . $val . 'x</span>';
+                return '<span class="badge bg-danger text-white badge-readable shadow-sm" title="Lonjakan Volume Kuat ≥2.0x">' . \app\helpers\SvgHelper::icon('fire') . ' ' . $val . 'x</span>';
             } elseif ($val >= 1.5) {
-                return '<span class="badge bg-warning text-dark px-2 py-1 shadow-sm" title="Volume Meningkat ≥1.5x">' . \app\helpers\SvgHelper::icon('lightning-fill') . ' ' . $val . 'x</span>';
+                return '<span class="badge bg-warning text-dark badge-readable shadow-sm" title="Volume Meningkat ≥1.5x">' . \app\helpers\SvgHelper::icon('lightning-fill') . ' ' . $val . 'x</span>';
             } elseif ($val >= 1.0) {
-                return '<span class="badge bg-primary px-2 py-1">' . $val . 'x</span>';
+                return '<span class="badge bg-primary badge-readable">' . $val . 'x</span>';
             }
-            return '<span class="badge bg-light text-muted border">' . $val . 'x</span>';
+            return '<span class="badge bg-light text-dark border badge-readable">' . $val . 'x</span>';
         },
         'format' => 'raw',
     ],
     [
         'attribute' => 'volume_growth',
         'label' => 'Vol Growth',
-        'headerOptions' => ['class' => 'text-end', 'style' => 'width: 95px'],
-        'contentOptions' => ['class' => 'text-end small'],
+        'headerOptions' => ['class' => 'text-end', 'style' => 'min-width: 120px'],
+        'contentOptions' => ['class' => 'text-end app-num text-nowrap'],
         'value' => function ($m) {
             if ($m->volume_growth === null) return '-';
-            $color = $m->volume_growth >= 0.5 ? 'text-success fw-bold' : ($m->volume_growth >= 0 ? 'text-warning-emphasis' : 'text-danger');
+            $color = $m->volume_growth >= 0.5 ? 'text-success fw-bold' : ($m->volume_growth >= 0 ? 'text-warning-emphasis fw-semibold' : 'text-danger fw-semibold');
             $prefix = $m->volume_growth > 0 ? '+' : '';
             return Html::tag('span', $prefix . Yii::$app->formatter->asPercent($m->volume_growth), ['class' => $color]);
         },
@@ -139,19 +141,19 @@ $weeklyColumns = [
     [
         'attribute' => 'score',
         'label' => 'Skor',
-        'headerOptions' => ['class' => 'text-center', 'style' => 'width: 70px'],
-        'contentOptions' => ['class' => 'text-center'],
+        'headerOptions' => ['class' => 'text-center', 'style' => 'min-width: 95px'],
+        'contentOptions' => ['class' => 'text-center app-num'],
         'value' => function ($m) {
             if ($m->score === null) return '-';
             $sc = (int) $m->score;
             $color = $sc >= 70 ? 'success' : ($sc >= 50 ? 'warning text-dark' : 'secondary');
-            return '<span class="badge bg-' . $color . ' px-2 py-1" title="Skor Komposit: ' . $sc . '/100">' . $sc . '</span>';
+            return '<span class="badge bg-' . $color . ' badge-readable" title="Skor Komposit: ' . $sc . '/100">' . $sc . '</span>';
         },
         'format' => 'raw',
     ],
     [
         'label' => 'Pola Akumulasi',
-        'headerOptions' => ['class' => 'text-center', 'style' => 'width: 140px'],
+        'headerOptions' => ['class' => 'text-center', 'style' => 'min-width: 170px'],
         'contentOptions' => ['class' => 'text-center'],
         'value' => function ($m) {
             static $patternService = null;
@@ -161,13 +163,13 @@ $weeklyColumns = [
             $res = $patternService->analyze($m->stock, 20);
             $badge = $res['badge'];
             if (!$badge) {
-                return '<span class="text-muted small">-</span>';
+                return '<span class="app-micro-note">-</span>';
             }
             $title = Html::encode($badge['desc'] . ' | CMF: ' . $res['cmf'] . ' | CVD: ' . $res['cvdTrend']);
-            $html = '<span class="badge ' . $badge['class'] . ' px-2 py-1 shadow-sm" title="' . $title . '">' . Html::encode($badge['label']) . '</span>';
+            $html = '<span class="badge ' . $badge['class'] . ' badge-readable shadow-sm" title="' . $title . '">' . Html::encode($badge['label']) . '</span>';
             if (!empty($res['warnings'])) {
                 $warnTip = Html::encode(implode('; ', $res['warnings']));
-                $html .= ' <span class="badge bg-warning text-dark border p-1" title="' . $warnTip . '"><i class="bi bi-exclamation-triangle"></i> !</span>';
+                $html .= ' <span class="badge bg-warning text-dark border badge-readable" title="' . $warnTip . '"><i class="bi bi-exclamation-triangle"></i> !</span>';
             }
             return $html;
         },
@@ -176,7 +178,7 @@ $weeklyColumns = [
     [
         'attribute' => 'signal',
         'label' => 'Sinyal',
-        'headerOptions' => ['class' => 'text-center', 'style' => 'width: 110px'],
+        'headerOptions' => ['class' => 'text-center', 'style' => 'min-width: 140px'],
         'contentOptions' => ['class' => 'text-center'],
         'value' => function ($m) {
             return SignalBadge::widget(['signal' => $m->signal]);
@@ -185,18 +187,18 @@ $weeklyColumns = [
     ],
     [
         'label' => 'Aksi Pola',
-        'headerOptions' => ['class' => 'text-center', 'style' => 'width: 215px'],
-        'contentOptions' => ['class' => 'text-center'],
+        'headerOptions' => ['class' => 'text-center', 'style' => 'min-width: 245px'],
+        'contentOptions' => ['class' => 'text-center text-nowrap'],
         'value' => function ($m) {
             $sym = $m->stock->symbol;
             return '<div class="btn-group btn-group-sm" role="group">'
-                . Html::a('BT', ['/scanner/backtest', 'symbol' => $sym], ['class' => 'btn btn-success py-0 px-2 fw-bold shadow-xs', 'title' => 'Uji Backtesting Validasi Akumulasi: ' . $sym])
-                . Html::a('CF', ['/strategy-confluence/index', 'symbol' => $sym], ['class' => 'btn btn-primary py-0 px-2 fw-bold', 'title' => 'Cek Confluence Multi-Strategi'])
-                . Html::a('DB', ['/double-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-primary py-0 px-2', 'title' => 'Cek Pola Double Bottom'])
-                . Html::a('TB', ['/triple-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-success py-0 px-2', 'title' => 'Cek Pola Triple Bottom'])
-                . Html::a('RSI', ['/rsi-double-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-info py-0 px-2', 'title' => 'Cek Pola RSI Double Bottom'])
-                . Html::a('MA', ['/moving-average/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-warning text-dark py-0 px-2', 'title' => 'Cek Moving Average'])
-                . Html::a(\app\helpers\SvgHelper::icon('box-arrow-up-right'), ['/stock/view', 'symbol' => $sym], ['class' => 'btn btn-outline-secondary py-0 px-1', 'title' => 'Detail Saham'])
+                . Html::a('BT', ['/scanner/backtest', 'symbol' => $sym], ['class' => 'btn btn-success py-1 px-2 fw-bold shadow-xs', 'title' => 'Uji Backtesting Validasi Akumulasi: ' . $sym])
+                . Html::a('CF', ['/strategy-confluence/index', 'symbol' => $sym], ['class' => 'btn btn-primary py-1 px-2 fw-bold', 'title' => 'Cek Confluence Multi-Strategi'])
+                . Html::a('DB', ['/double-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-primary py-1 px-2', 'title' => 'Cek Pola Double Bottom'])
+                . Html::a('TB', ['/triple-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-success py-1 px-2', 'title' => 'Cek Pola Triple Bottom'])
+                . Html::a('RSI', ['/rsi-double-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-info py-1 px-2', 'title' => 'Cek Pola RSI Double Bottom'])
+                . Html::a('MA', ['/moving-average/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-warning text-dark py-1 px-2', 'title' => 'Cek Moving Average'])
+                . Html::a(\app\helpers\SvgHelper::icon('box-arrow-up-right'), ['/stock/view', 'symbol' => $sym], ['class' => 'btn btn-outline-secondary py-1 px-2', 'title' => 'Detail Saham'])
                 . '</div>';
         },
         'format' => 'raw',
@@ -204,11 +206,12 @@ $weeklyColumns = [
 ];
 
 $dailyColumns = [
-    ['class' => \yii\grid\SerialColumn::class, 'header' => '#', 'headerOptions' => ['style' => 'width: 40px']],
+    ['class' => \yii\grid\SerialColumn::class, 'header' => '#', 'headerOptions' => ['style' => 'min-width: 56px']],
     [
         'attribute' => 'date',
         'label' => 'Tanggal',
-        'headerOptions' => ['style' => 'width: 95px'],
+        'headerOptions' => ['style' => 'min-width: 120px'],
+        'contentOptions' => ['class' => 'app-num text-nowrap'],
         'value' => function ($m) {
             return Yii::$app->formatter->asDate($m->date, 'd MMM y');
         },
@@ -216,12 +219,12 @@ $dailyColumns = [
     [
         'attribute' => 'symbol',
         'label' => 'Simbol',
-        'headerOptions' => ['style' => 'width: 105px'],
+        'headerOptions' => ['style' => 'min-width: 165px'],
         'value' => function ($m) {
             $sym = Html::encode($m->stock->symbol);
             $exchange = Html::encode($m->stock->exchange ?? '');
-            $exchBadge = $exchange ? ' <span class="badge bg-light text-secondary border py-0 px-1" style="font-size:0.65rem;">' . $exchange . '</span>' : '';
-            return '<div class="d-flex align-items-center gap-1">'
+            $exchBadge = $exchange ? ' <span class="badge bg-light text-dark border badge-readable">' . $exchange . '</span>' : '';
+            return '<div class="d-flex align-items-center gap-2 flex-wrap">'
                 . Html::a($sym, ['/stock/view', 'symbol' => $m->stock->symbol], ['class' => 'fw-bold text-primary text-decoration-none fs-6'])
                 . $exchBadge
                 . '</div>';
@@ -231,17 +234,18 @@ $dailyColumns = [
     [
         'attribute' => 'sector',
         'label' => 'Sektor / Industri',
+        'headerOptions' => ['style' => 'min-width: 210px'],
         'value' => function ($m) {
-            return '<div class="small fw-semibold text-dark text-truncate" style="max-width: 220px;" title="' . Html::encode($m->stock->name ?? '') . '">' . Html::encode($m->stock->name ?? $m->stock->symbol) . '</div>'
-                . '<div class="small text-muted" style="font-size: 0.75rem;">' . Html::encode($m->stock->sector ?? 'Unassigned') . '</div>';
+            return '<div class="fw-semibold text-dark text-truncate" style="max-width: 220px;" title="' . Html::encode($m->stock->name ?? '') . '">' . Html::encode($m->stock->name ?? $m->stock->symbol) . '</div>'
+                . '<div class="app-micro-note">' . Html::encode($m->stock->sector ?? 'Unassigned') . '</div>';
         },
         'format' => 'raw',
     ],
     [
         'attribute' => 'close',
         'label' => 'Harga Close',
-        'headerOptions' => ['class' => 'text-end'],
-        'contentOptions' => ['class' => 'text-end fw-bold text-dark'],
+        'headerOptions' => ['class' => 'text-end', 'style' => 'min-width: 125px'],
+        'contentOptions' => ['class' => 'text-end fw-bold text-dark app-num text-nowrap'],
         'value' => function ($m) {
             return Yii::$app->formatter->asCurrency($m->close);
         },
@@ -249,13 +253,13 @@ $dailyColumns = [
     ],
     [
         'label' => 'Perubahan Hari Ini',
-        'headerOptions' => ['class' => 'text-end', 'style' => 'width: 120px'],
-        'contentOptions' => ['class' => 'text-end'],
+        'headerOptions' => ['class' => 'text-end', 'style' => 'min-width: 155px'],
+        'contentOptions' => ['class' => 'text-end app-num text-nowrap'],
         'value' => function ($m) {
             if (empty($m->open) || $m->open <= 0) return '-';
             $diff = (float) $m->close - (float) $m->open;
             $pct = round(($diff / (float) $m->open) * 100, 2);
-            $badgeClass = $pct > 0 ? 'text-success fw-bold' : ($pct < 0 ? 'text-danger fw-bold' : 'text-muted');
+            $badgeClass = $pct > 0 ? 'text-success fw-bold' : ($pct < 0 ? 'text-danger fw-bold' : 'app-micro-note');
             $icon = $pct > 0 ? \app\helpers\SvgHelper::icon('caret-up-fill') . ' +' : ($pct < 0 ? \app\helpers\SvgHelper::icon('caret-down-fill') . ' ' : '');
             return '<span class="' . $badgeClass . '">' . $icon . $pct . '%</span>';
         },
@@ -264,15 +268,15 @@ $dailyColumns = [
     [
         'attribute' => 'volume',
         'label' => 'Volume Total',
-        'headerOptions' => ['class' => 'text-end'],
-        'contentOptions' => ['class' => 'text-end small'],
+        'headerOptions' => ['class' => 'text-end', 'style' => 'min-width: 135px'],
+        'contentOptions' => ['class' => 'text-end app-num text-nowrap'],
         'value' => function ($m) {
             return $m->volume !== null ? Yii::$app->formatter->asInteger($m->volume) : '-';
         },
     ],
     [
         'label' => 'Buy Pressure (Harian)',
-        'headerOptions' => ['class' => 'text-center', 'style' => 'width: 140px'],
+        'headerOptions' => ['class' => 'text-center', 'style' => 'min-width: 175px'],
         'contentOptions' => ['class' => 'text-center'],
         'value' => function ($m) {
             $total = (int) $m->buy_volume + (int) $m->sell_volume;
@@ -282,17 +286,17 @@ $dailyColumns = [
             $sellPct = round(100 - $pct, 1);
             $color = $ratio >= 0.7 ? 'text-success' : ($ratio >= 0.5 ? 'text-warning-emphasis' : 'text-danger');
 
-            return '<div class="progress" style="height: 6px; width: 100%;" title="Buy: ' . $pct . '% | Sell: ' . $sellPct . '%">'
+            return '<div class="progress" style="height: 7px; width: 100%;" title="Buy: ' . $pct . '% | Sell: ' . $sellPct . '%">'
                 . '<div class="progress-bar bg-success" style="width: ' . $pct . '%"></div>'
                 . '<div class="progress-bar bg-danger" style="width: ' . $sellPct . '%"></div>'
                 . '</div>'
-                . '<div class="small fw-bold ' . $color . ' mt-1" style="font-size: 0.78rem;">' . $pct . '% Buy</div>';
+                . '<div class="app-micro-note fw-bold app-num ' . $color . ' mt-1">' . $pct . '% Buy</div>';
         },
         'format' => 'raw',
     ],
     [
         'label' => 'Pola Akumulasi',
-        'headerOptions' => ['class' => 'text-center', 'style' => 'width: 140px'],
+        'headerOptions' => ['class' => 'text-center', 'style' => 'min-width: 170px'],
         'contentOptions' => ['class' => 'text-center'],
         'value' => function ($m) {
             static $patternService = null;
@@ -302,13 +306,13 @@ $dailyColumns = [
             $res = $patternService->analyze($m->stock, 20);
             $badge = $res['badge'];
             if (!$badge) {
-                return '<span class="text-muted small">-</span>';
+                return '<span class="app-micro-note">-</span>';
             }
             $title = Html::encode($badge['desc'] . ' | CMF: ' . $res['cmf'] . ' | CVD: ' . $res['cvdTrend']);
-            $html = '<span class="badge ' . $badge['class'] . ' px-2 py-1 shadow-sm" title="' . $title . '">' . Html::encode($badge['label']) . '</span>';
+            $html = '<span class="badge ' . $badge['class'] . ' badge-readable shadow-sm" title="' . $title . '">' . Html::encode($badge['label']) . '</span>';
             if (!empty($res['warnings'])) {
                 $warnTip = Html::encode(implode('; ', $res['warnings']));
-                $html .= ' <span class="badge bg-warning text-dark border p-1" title="' . $warnTip . '"><i class="bi bi-exclamation-triangle"></i> !</span>';
+                $html .= ' <span class="badge bg-warning text-dark border badge-readable" title="' . $warnTip . '"><i class="bi bi-exclamation-triangle"></i> !</span>';
             }
             return $html;
         },
@@ -316,7 +320,7 @@ $dailyColumns = [
     ],
     [
         'label' => 'Kategori Day Trade',
-        'headerOptions' => ['class' => 'text-center', 'style' => 'width: 125px'],
+        'headerOptions' => ['class' => 'text-center', 'style' => 'min-width: 155px'],
         'contentOptions' => ['class' => 'text-center'],
         'value' => function ($m) {
             $total = (int) $m->buy_volume + (int) $m->sell_volume;
@@ -324,40 +328,40 @@ $dailyColumns = [
             $gainPct = !empty($m->open) && $m->open > 0 ? (($m->close - $m->open) / $m->open) * 100 : 0;
 
             if ($gainPct >= 2.0 && $ratio >= 0.65) {
-                return '<span class="badge bg-success text-white shadow-sm" title="Momentum breakout kuat dengan akumulasi dominan">' . \app\helpers\SvgHelper::icon('rocket-takeoff-fill') . ' BREAKOUT</span>';
+                return '<span class="badge bg-success text-white badge-readable shadow-sm" title="Momentum breakout kuat dengan akumulasi dominan">' . \app\helpers\SvgHelper::icon('rocket-takeoff-fill') . ' BREAKOUT</span>';
             } elseif ($ratio >= 0.70) {
-                return '<span class="badge bg-primary text-white shadow-sm" title="Tekanan beli tinggi">' . \app\helpers\SvgHelper::icon('buildings') . ' AKUMULASI</span>';
+                return '<span class="badge bg-primary text-white badge-readable shadow-sm" title="Tekanan beli tinggi">' . \app\helpers\SvgHelper::icon('buildings') . ' AKUMULASI</span>';
             } elseif ($gainPct >= 3.0) {
-                return '<span class="badge bg-warning text-dark shadow-sm" title="Kenaikan harga tajam">' . \app\helpers\SvgHelper::icon('lightning-fill') . ' MOMENTUM</span>';
+                return '<span class="badge bg-warning text-dark badge-readable shadow-sm" title="Kenaikan harga tajam">' . \app\helpers\SvgHelper::icon('lightning-fill') . ' MOMENTUM</span>';
             } elseif ($gainPct <= -1.0 && $ratio >= 0.60) {
-                return '<span class="badge bg-info text-white shadow-sm" title="Harga turun namun volume beli terserap (Buy on weakness)">' . \app\helpers\SvgHelper::icon('arrow-down-left-square') . ' ABSORPTION</span>';
+                return '<span class="badge bg-info text-dark badge-readable shadow-sm" title="Harga turun namun volume beli terserap (Buy on weakness)">' . \app\helpers\SvgHelper::icon('arrow-down-left-square') . ' ABSORPTION</span>';
             }
-            return '<span class="badge bg-light text-muted border">NETRAL</span>';
+            return '<span class="badge bg-light text-dark border badge-readable">NETRAL</span>';
         },
         'format' => 'raw',
     ],
     [
         'attribute' => 'market_cap',
         'label' => 'Mkt Cap',
-        'headerOptions' => ['class' => 'text-end'],
-        'contentOptions' => ['class' => 'text-end small text-muted'],
+        'headerOptions' => ['class' => 'text-end', 'style' => 'min-width: 115px'],
+        'contentOptions' => ['class' => 'text-end app-micro-note fw-semibold app-num text-nowrap'],
         'value' => function ($m) {
             return $m->stock->market_cap !== null ? Yii::$app->formatter->asVolume($m->stock->market_cap) : '-';
         },
     ],
     [
         'label' => 'Aksi Pola',
-        'headerOptions' => ['class' => 'text-center', 'style' => 'width: 195px'],
-        'contentOptions' => ['class' => 'text-center'],
+        'headerOptions' => ['class' => 'text-center', 'style' => 'min-width: 220px'],
+        'contentOptions' => ['class' => 'text-center text-nowrap'],
         'value' => function ($m) {
             $sym = $m->stock->symbol;
             return '<div class="btn-group btn-group-sm" role="group">'
-                . Html::a('BT', ['/scanner/backtest', 'symbol' => $sym], ['class' => 'btn btn-success py-0 px-2 fw-bold shadow-xs', 'title' => 'Uji Backtesting Validasi Akumulasi: ' . $sym])
-                . Html::a('DB', ['/double-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-primary py-0 px-2', 'title' => 'Cek Pola Double Bottom'])
-                . Html::a('TB', ['/triple-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-success py-0 px-2', 'title' => 'Cek Pola Triple Bottom'])
-                . Html::a('RSI', ['/rsi-double-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-info py-0 px-2', 'title' => 'Cek Pola RSI Double Bottom'])
-                . Html::a('MA', ['/moving-average/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-warning text-dark py-0 px-2', 'title' => 'Cek Posisi Beli/Jual Moving Average'])
-                . Html::a(\app\helpers\SvgHelper::icon('box-arrow-up-right'), ['/stock/view', 'symbol' => $sym], ['class' => 'btn btn-outline-secondary py-0 px-1', 'title' => 'Detail Saham'])
+                . Html::a('BT', ['/scanner/backtest', 'symbol' => $sym], ['class' => 'btn btn-success py-1 px-2 fw-bold shadow-xs', 'title' => 'Uji Backtesting Validasi Akumulasi: ' . $sym])
+                . Html::a('DB', ['/double-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-primary py-1 px-2', 'title' => 'Cek Pola Double Bottom'])
+                . Html::a('TB', ['/triple-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-success py-1 px-2', 'title' => 'Cek Pola Triple Bottom'])
+                . Html::a('RSI', ['/rsi-double-bottom/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-info py-1 px-2', 'title' => 'Cek Pola RSI Double Bottom'])
+                . Html::a('MA', ['/moving-average/detail', 'symbol' => $sym], ['class' => 'btn btn-outline-warning text-dark py-1 px-2', 'title' => 'Cek Posisi Beli/Jual Moving Average'])
+                . Html::a(\app\helpers\SvgHelper::icon('box-arrow-up-right'), ['/stock/view', 'symbol' => $sym], ['class' => 'btn btn-outline-secondary py-1 px-2', 'title' => 'Detail Saham'])
                 . '</div>';
         },
         'format' => 'raw',
@@ -367,22 +371,22 @@ $dailyColumns = [
 
 <div class="card border-0 shadow-sm mb-4 app-hero-header">
     <div class="card-body p-3 p-md-4">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div class="d-flex align-items-center gap-3">
-                <div class="app-hero-icon text-primary bg-primary bg-opacity-10">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 gap-lg-4">
+            <div class="d-flex align-items-start align-items-md-center gap-3" style="max-width: 760px;">
+                <div class="app-hero-icon text-primary bg-primary bg-opacity-10 flex-shrink-0">
                     <?= \app\helpers\SvgHelper::icon('funnel-fill') ?>
                 </div>
                 <div>
-                    <h1 class="app-hero-title mb-1">
+                    <h1 class="app-hero-title mb-2">
                         <?= Html::encode($this->title) ?>
                     </h1>
-                    <p class="app-hero-desc mb-0">
+                    <p class="app-hero-desc mb-0" style="color: #334155; font-size: 0.92rem; line-height: 1.6;">
                         Deteksi aliran dana institusi / bandar melalui analisis rasio volume beli vs jual, lonjakan RVOL, dan scoring komposit.
                     </p>
                 </div>
             </div>
-            <div class="d-flex align-items-center gap-2">
-                <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm">
+            <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
+                <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm flex-wrap">
                     <?= Html::a(\app\helpers\SvgHelper::icon('calendar3-week', ['class' => 'me-1']) . ' Mode Weekly', $filterWith(['mode' => 'weekly']), [
                         'class' => 'btn-tf btn btn-sm rounded-pill px-3 ' . (!$isDaily ? 'active' : ''),
                     ]) ?>
@@ -395,7 +399,7 @@ $dailyColumns = [
                     ['/scanner/backtest'],
                     ['class' => 'btn btn-outline-success btn-sm fw-bold px-3 shadow-sm rounded-pill', 'title' => 'Uji Historis Walk-Forward Validation & Grid Parameter Akumulasi']
                 ) ?>
-                <a href="<?= Url::to(array_merge(['/scanner/run-scan'], $currentGet)) ?>" class="btn btn-warning btn-sm fw-bold px-3 shadow-sm rounded-pill">
+                <a href="<?= Url::to(array_merge(['/scanner/run-scan'], $currentGet)) ?>" class="btn btn-warning btn-sm fw-bold px-3 shadow-sm rounded-pill text-dark">
                     <?= \app\helpers\SvgHelper::icon('arrow-clockwise') ?> <?= $isDaily ? 'Scan Harian' : 'Scan Mingguan' ?>
                 </a>
             </div>
@@ -435,55 +439,55 @@ $dailyColumns = [
 <?php endif; ?>
 
 <!-- KPI Metric Summary Cards (Interactive Quick Filters) -->
-<div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
+<div class="row app-grid-wide mb-4">
+    <div class="col-6 col-lg-3">
         <a href="<?= Url::to(['/scanner/index', 'mode' => $searchModel->mode]) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-indigo">
-            <div class="card-body p-3 d-flex flex-column justify-content-between">
+            <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                 <div>
-                    <div class="kpi-card-label">Total Saham Lolos</div>
-                    <div class="kpi-card-value text-indigo-700"><?= number_format((int) ($stats['total'] ?? 0)) ?></div>
+                    <div class="kpi-label text-uppercase mb-2">Total Saham Lolos</div>
+                    <div class="kpi-value text-primary app-num"><?= number_format((int) ($stats['total'] ?? 0)) ?></div>
                 </div>
-                <div class="kpi-card-sub text-muted mt-2">
+                <div class="kpi-subtext app-micro-note">
                     <?= \app\helpers\SvgHelper::icon('arrow-counterclockwise', ['class' => 'me-1']) ?> Reset filter
                 </div>
             </div>
         </a>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg-3">
         <a href="<?= $isDaily ? $filterWith(['minBuyRatio' => '0.7', 'minChangePct' => '2.0']) : $filterWith(['signal' => 'STRONG_BUY']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-emerald <?= ((!$isDaily && $searchModel->signal === 'STRONG_BUY') || ($isDaily && $searchModel->minBuyRatio == 0.7 && $searchModel->minChangePct == 2.0)) ? 'kpi-selected' : '' ?>">
-            <div class="card-body p-3 d-flex flex-column justify-content-between">
+            <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                 <div>
-                    <div class="kpi-card-label"><?= $isDaily ? 'Strong Breakout' : 'Strong Buy Signals' ?></div>
-                    <div class="kpi-card-value text-emerald-700"><?= number_format((int) ($stats['strongBuy'] ?? 0)) ?></div>
+                    <div class="kpi-label text-uppercase text-success mb-2"><?= $isDaily ? 'Strong Breakout' : 'Strong Buy Signals' ?></div>
+                    <div class="kpi-value text-success app-num"><?= number_format((int) ($stats['strongBuy'] ?? 0)) ?></div>
                 </div>
-                <div class="kpi-card-sub text-emerald-600 mt-2">
+                <div class="kpi-subtext app-micro-note text-success">
                     <?= \app\helpers\SvgHelper::icon('gem', ['class' => 'me-1']) ?> <?= $isDaily ? 'Tekanan Beli & Gain Tinggi' : 'Dominasi Akumulasi Kuat' ?>
                 </div>
             </div>
         </a>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg-3">
         <a href="<?= $filterWith(['minBuyRatio' => '0.7']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-cyan <?= ($searchModel->minBuyRatio == 0.7) ? 'kpi-selected' : '' ?>">
-            <div class="card-body p-3 d-flex flex-column justify-content-between">
+            <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                 <div>
-                    <div class="kpi-card-label">Akumulasi &ge; 70%</div>
-                    <div class="kpi-card-value text-cyan-700"><?= number_format((int) ($stats['heavyAccumulation'] ?? 0)) ?></div>
+                    <div class="kpi-label text-uppercase text-cyan mb-2">Akumulasi &ge; 70%</div>
+                    <div class="kpi-value text-cyan app-num"><?= number_format((int) ($stats['heavyAccumulation'] ?? 0)) ?></div>
                 </div>
-                <div class="kpi-card-sub text-cyan-600 mt-2">
-                    <?= \app\helpers\SvgHelper::icon('buildings', ['class' => 'me-1']) ?> Tekanan Beli Tinggi
+                <div class="kpi-subtext app-micro-note">
+                    <?= \app\helpers\SvgHelper::icon('buildings', ['class' => 'me-1 text-cyan']) ?> Tekanan Beli Tinggi
                 </div>
             </div>
         </a>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg-3">
         <a href="<?= $isDaily ? $filterWith(['minChangePct' => '2.0']) : $filterWith(['minRvol' => '1.5']) ?>" class="kpi-card-unified card border-0 shadow-sm text-decoration-none h-100 kpi-accent-amber <?= (($isDaily && $searchModel->minChangePct == 2.0) || (!$isDaily && $searchModel->minRvol == 1.5)) ? 'kpi-selected' : '' ?>">
-            <div class="card-body p-3 d-flex flex-column justify-content-between">
+            <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                 <div>
-                    <div class="kpi-card-label"><?= $isDaily ? 'Rata-rata Buy Pressure' : 'Rata-rata RVOL' ?></div>
-                    <div class="kpi-card-value text-amber-700"><?= number_format((float) ($stats['avgRvol'] ?? 0), 1) ?><?= $isDaily ? '%' : 'x' ?></div>
+                    <div class="kpi-label text-uppercase text-warning-emphasis mb-2"><?= $isDaily ? 'Rata-rata Buy Pressure' : 'Rata-rata RVOL' ?></div>
+                    <div class="kpi-value text-dark app-num"><?= number_format((float) ($stats['avgRvol'] ?? 0), 1) ?><?= $isDaily ? '%' : 'x' ?></div>
                 </div>
-                <div class="kpi-card-sub text-amber-600 mt-2">
-                    <?= \app\helpers\SvgHelper::icon('lightning-fill', ['class' => 'me-1']) ?> <?= $isDaily ? 'Intensitas Akumulasi' : 'Aktivitas Relatif Mingguan' ?>
+                <div class="kpi-subtext app-micro-note">
+                    <?= \app\helpers\SvgHelper::icon('lightning-fill', ['class' => 'me-1 text-warning']) ?> <?= $isDaily ? 'Intensitas Akumulasi' : 'Aktivitas Relatif Mingguan' ?>
                 </div>
             </div>
         </a>
@@ -501,34 +505,34 @@ $topLearnedPreview = array_slice($topLearnedList, 0, 8);
 ?>
 
 <!-- Adaptive Learning Memory Bar (Scanner) -->
-<div class="alert <?= !empty($learnedMap) ? 'alert-light border border-warning border-start border-4' : 'alert-light border' ?> shadow-sm py-2 px-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <div class="d-flex flex-wrap align-items-center gap-2 small">
-        <span class="badge bg-warning text-dark fw-bold">
+<div class="alert <?= !empty($learnedMap) ? 'alert-light border border-warning border-start border-4' : 'alert-light border' ?> shadow-sm p-3 px-md-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="badge bg-warning text-dark fw-bold badge-readable">
             <?= \app\helpers\SvgHelper::icon('cpu', ['class' => 'me-1']) ?> Adaptive Learning &amp; Kalibrasi TP MFE
         </span>
         <?php if (!empty($learnedMap)): ?>
-            <span class="text-dark fw-semibold">
+            <span class="text-dark fw-semibold" style="font-size: 0.9rem;">
                 ✨ <?= count($learnedMap) ?> Emiten Terpelajari (1D)
             </span>
-            <span class="text-muted d-none d-md-inline">| Setup Terbaik:</span>
+            <span class="app-micro-note d-none d-md-inline">| Setup Terbaik:</span>
             <?php foreach ($topLearnedPreview as $lp): ?>
                 <a href="<?= Url::to(['/scanner/backtest', 'symbol' => $lp['symbol'], 'timeframe' => 24]) ?>"
-                   class="badge bg-success-subtle text-success border border-success text-decoration-none"
+                   class="badge bg-success-subtle text-success border border-success text-decoration-none badge-readable app-num"
                    title="<?= Html::encode(sprintf('Setup Acc(R>=%.1fx, CMF>=%.2f, %dd) · Net %+.1f%% · Kepastian %.0f%%', (float) $lp['rvol_thresh'], (float) $lp['cmf_thresh'], (int) $lp['persistence_days'], (float) $lp['combined_net_return'], (float) $lp['certainty_score'])) ?>">
                     <?= Html::encode($lp['symbol']) ?> (<?= number_format((float) $lp['certainty_score'], 0) ?>%)
                 </a>
             <?php endforeach; ?>
         <?php else: ?>
-            <span class="text-muted">Belum ada profil saham terpelajari. Klik <strong>BT</strong> pada baris saham atau jalankan <code>php yii acc-learning/run</code>.</span>
+            <span class="app-micro-note">Belum ada profil saham terpelajari. Klik <strong>BT</strong> pada baris saham atau jalankan <code>php yii acc-learning/run</code>.</span>
         <?php endif; ?>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
         <?php if (!empty($learnedMap)): ?>
-            <button type="button" id="btn-filter-learned" class="btn btn-outline-primary btn-sm py-1" data-active="0">
+            <button type="button" id="btn-filter-learned" class="btn btn-outline-primary btn-sm px-3" data-active="0">
                 <?= \app\helpers\SvgHelper::icon('stars') ?> Hanya Terpelajari (<?= count($learnedMap) ?>)
             </button>
         <?php endif; ?>
-        <a href="<?= Url::to(['/scanner/backtest']) ?>" class="btn btn-warning text-dark fw-semibold btn-sm py-1 shadow-sm">
+        <a href="<?= Url::to(['/scanner/backtest']) ?>" class="btn btn-warning text-dark fw-semibold btn-sm px-3 shadow-sm">
             <?= \app\helpers\SvgHelper::icon('sliders') ?> Backtest &amp; Learning TP
         </a>
     </div>
@@ -539,35 +543,35 @@ $topLearnedPreview = array_slice($topLearnedList, 0, 8);
 
 <!-- Table Results with Toolbar -->
 <div class="table-card-unified">
-    <div class="table-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="d-flex align-items-center gap-2">
-            <h5 class="mb-0 fw-bold text-dark">
-                <?= \app\helpers\SvgHelper::icon('table', ['class' => 'text-primary me-1']) ?> Daftar Saham Terfilter
-                <span class="badge bg-secondary ms-1"><?= $dataProvider->getTotalCount() ?> Saham</span>
+    <div class="table-card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h5 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2 flex-wrap">
+                <span><?= \app\helpers\SvgHelper::icon('table', ['class' => 'text-primary me-1']) ?> Daftar Saham Terfilter</span>
+                <span class="badge bg-secondary badge-readable"><?= $dataProvider->getTotalCount() ?> Saham</span>
             </h5>
-            <span class="badge bg-light text-dark border">
+            <span class="badge bg-light text-dark border badge-readable">
                 Tampilan: <strong><?= strtoupper($searchModel->mode ?? 'weekly') ?></strong>
             </span>
             <?php if (!empty($learnedMap)): ?>
-                <span class="badge bg-warning-subtle text-dark border border-warning">
+                <span class="badge bg-warning-subtle text-dark border border-warning badge-readable">
                     ✨ <?= count($learnedMap) ?> Terpelajari
                 </span>
             <?php endif; ?>
         </div>
 
-        <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
             <!-- Client-side quick filter input -->
-            <div class="input-group input-group-sm" style="max-width: 220px;">
-                <span class="input-group-text bg-light border-end-0"><?= \app\helpers\SvgHelper::icon('search', ['class' => 'text-muted']) ?></span>
+            <div class="input-group input-group-sm" style="max-width: 240px;">
+                <span class="input-group-text bg-light border-end-0"><?= \app\helpers\SvgHelper::icon('search', ['class' => 'text-secondary']) ?></span>
                 <input type="text" id="scanner-table-search" class="form-control form-control-sm border-start-0" placeholder="Filter di tabel...">
             </div>
 
             <!-- Copy Symbols Dropdown -->
             <div class="dropdown">
-                <button class="btn btn-outline-primary btn-sm dropdown-toggle shadow-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" <?= empty($symbols) ? 'disabled' : '' ?>>
+                <button class="btn btn-outline-primary btn-sm dropdown-toggle shadow-sm px-3" type="button" data-bs-toggle="dropdown" aria-expanded="false" <?= empty($symbols) ? 'disabled' : '' ?>>
                     <?= \app\helpers\SvgHelper::icon('clipboard') ?> Salin Simbol (<?= count($symbols) ?>)
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                     <li><h6 class="dropdown-header">Pilih Format Simbol</h6></li>
                     <li>
                         <a class="dropdown-item" href="javascript:void(0)" onclick="copySymbolsText('<?= Html::encode($symbolsStr) ?>', 'Simbol standar')">
@@ -583,7 +587,7 @@ $topLearnedPreview = array_slice($topLearnedList, 0, 8);
             </div>
 
             <!-- Export CSV -->
-            <a href="<?= Url::to(array_merge(['scanner/export'], $currentGet)) ?>" class="btn btn-outline-success btn-sm shadow-sm" title="Download data hasil filter dalam format CSV">
+            <a href="<?= Url::to(array_merge(['scanner/export'], $currentGet)) ?>" class="btn btn-outline-success btn-sm shadow-sm px-3" title="Download data hasil filter dalam format CSV">
                 <?= \app\helpers\SvgHelper::icon('download') ?> Export CSV
             </a>
         </div>
@@ -599,15 +603,15 @@ $topLearnedPreview = array_slice($topLearnedList, 0, 8);
             'dataProvider' => $dataProvider,
             'filterModel' => null,
             'emptyText' => '<div class="text-center py-5">
-                <div class="display-6 text-muted mb-2">' . \app\helpers\SvgHelper::icon('funnel') . '</div>
-                <h5 class="fw-bold text-secondary">Tidak ada saham yang cocok dengan filter</h5>
-                <p class="text-muted small mb-3">Coba longgarkan kriteria filter Anda (misal kurangi Min Skor, Min Buy Ratio, atau pilih Semua Sinyal).</p>
+                <div class="display-6 text-secondary mb-2">' . \app\helpers\SvgHelper::icon('funnel') . '</div>
+                <h5 class="fw-bold text-dark">Tidak ada saham yang cocok dengan filter</h5>
+                <p class="app-micro-note mb-3">Coba longgarkan kriteria filter Anda (misal kurangi Min Skor, Min Buy Ratio, atau pilih Semua Sinyal).</p>
                 <a href="' . Url::to(['/scanner/index', 'mode' => $searchModel->mode]) . '" class="btn btn-primary btn-sm px-3 shadow-sm">
                     ' . \app\helpers\SvgHelper::icon('arrow-counterclockwise') . ' Reset Semua Filter
                 </a>
             </div>',
             'tableOptions' => ['class' => 'table table-unified table-hover align-middle mb-0', 'id' => 'scanner-grid-table'],
-            'headerRowOptions' => ['class' => 'table-light small text-uppercase text-muted'],
+            'headerRowOptions' => ['class' => ''],
             'rowOptions' => function ($m) use ($isDaily, $learnedMap) {
                 $sid = (int) ($m->stock_id ?? 0);
                 $lp = $learnedMap[$sid] ?? null;
@@ -655,7 +659,7 @@ $topLearnedPreview = array_slice($topLearnedList, 0, 8);
     cursor: pointer;
     user-select: none;
     position: relative;
-    padding-right: 1.5rem !important;
+    padding-right: 1.75rem !important;
     transition: background-color 0.15s ease;
 }
 #scanner-grid-table th.sortable-col:hover {
@@ -717,11 +721,11 @@ $topLearnedPreview = array_slice($topLearnedList, 0, 8);
             const symCell = row.children[1] || row.children[0];
             if (!symCell || !info.setup) return;
             const badgeWrap = document.createElement('div');
-            badgeWrap.className = 'mt-1';
+            badgeWrap.className = 'mt-2';
             const tip = info.setup + ' | Model TP: ' + info.tpModel + ' | Net: ' + (info.net >= 0 ? '+' : '') + info.net + '%';
             const tpInfo = info.mfeP35 > 0 ? (' · MFE +' + info.mfeP35 + '%/+' + info.mfeP60 + '%') : (info.tp1Pct > 0 ? (' · TP1 +' + info.tp1Pct + '%') : '');
             badgeWrap.innerHTML = '<a href="<?= Url::to(['/scanner/backtest']) ?>?symbol=' + encodeURIComponent(info.symbol || '') + '&timeframe=24" '
-                + 'class="badge bg-warning-subtle text-dark border border-warning text-decoration-none" style="font-size:0.65rem;" title="' + tip.replace(/"/g, '&quot;') + '">'
+                + 'class="badge bg-warning-subtle text-dark border border-warning text-decoration-none badge-readable app-num" title="' + tip.replace(/"/g, '&quot;') + '">'
                 + '✨ Learned ' + info.certainty + '%' + tpInfo + '</a>';
             symCell.appendChild(badgeWrap);
         } catch (e) {}

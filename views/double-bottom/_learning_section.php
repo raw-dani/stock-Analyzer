@@ -25,28 +25,28 @@ $byTolerance = $byTolerance ?? [];
 ?>
 
 <div class="card border-0 shadow-sm mb-4 border-start border-warning border-4" id="db-learning-section">
-    <div class="card-header bg-white py-3 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
-        <div class="d-flex align-items-center gap-2">
-            <span class="text-warning fs-4"><?= \app\helpers\SvgHelper::icon('cpu') ?></span>
+    <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex align-items-start align-items-md-center gap-2" style="max-width: 720px;">
+            <span class="text-warning fs-4 flex-shrink-0"><?= \app\helpers\SvgHelper::icon('cpu') ?></span>
             <div>
-                <h5 class="mb-0 fw-bold text-dark">
+                <h5 class="mb-1 fw-bold text-dark">
                     Double Bottom Adaptive Learning &amp; Pemilih Setup Terbaik: <?= Html::encode($stock->symbol) ?> (<?= Html::encode($activeTfLabel) ?>)
                 </h5>
-                <small class="text-muted">
+                <div class="app-micro-note">
                     Setiap kode saham &amp; timeframe menyimpan setup optimal (Toleransi B1-B2, Mode Entry, &amp; Model Target TP) yang terus terakumulasi setiap backtest maupun Auto-Learning dijalankan.
-                </small>
+                </div>
             </div>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <?= Html::a(
                 \app\helpers\SvgHelper::icon('lightning-charge-fill') . ' Auto-Learning Cepat',
                 ['/double-bottom/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'btLookback' => $btLookback, 'learn' => 1, 'learnMode' => 'quick'],
-                ['class' => 'btn btn-sm btn-warning text-dark fw-bold shadow-sm']
+                ['class' => 'btn btn-sm btn-warning text-dark fw-bold shadow-sm px-3']
             ) ?>
             <?= Html::a(
                 \app\helpers\SvgHelper::icon('stars') . ' Deep Learning (5 Toleransi × 3 Mode × 6 TP)',
                 ['/double-bottom/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'btLookback' => $btLookback, 'learn' => 1, 'learnMode' => 'deep'],
-                ['class' => 'btn btn-sm btn-outline-dark fw-semibold shadow-sm']
+                ['class' => 'btn btn-sm btn-outline-dark fw-semibold shadow-sm px-3']
             ) ?>
         </div>
     </div>
@@ -55,117 +55,120 @@ $byTolerance = $byTolerance ?? [];
         <?php if ($bestLearned !== null): ?>
             <?php $bestTpMeta = \app\services\BacktestMetricsHelper::extractTpMeta($bestLearned); ?>
             <!-- Highlight Banner Pemenang Aktif -->
-            <div class="alert alert-success border border-success bg-success bg-opacity-10 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="alert alert-success border border-success bg-success bg-opacity-10 p-3 p-md-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div>
-                    <div class="small text-uppercase fw-bold text-success mb-1">
+                    <div class="text-uppercase fw-bold text-success mb-2" style="font-size: 0.8rem; letter-spacing: 0.04em;">
                         🏆 Setup &amp; Target TP Optimal Terpilih untuk <?= Html::encode($stock->symbol) ?> (<?= Html::encode($activeTfLabel) ?>)
                     </div>
-                    <div class="h5 mb-1 fw-bold text-dark">
-                        Toleransi: <span class="badge bg-primary fs-6">±<?= number_format((float) $bestLearned->tolerance_pct, 1) ?>%</span>
-                        &bull; Mode: <span class="badge bg-dark"><?= Html::encode(strtoupper((string) $bestLearned->entry_mode)) ?></span>
-                        &bull; Target TP: <span class="badge bg-info text-dark"><?= Html::encode(\app\services\DoubleBottomBacktestService::getTpLabel((string) $bestLearned->tp_model)) ?></span>
-                        &bull; Trend: <span class="badge bg-<?= $bestLearned->trend_filter ? 'success' : 'secondary' ?>"><?= $bestLearned->trend_filter ? 'ON' : 'OFF' ?></span>
-                        &bull; Vol: <span class="badge bg-<?= $bestLearned->volume_filter ? 'success' : 'secondary' ?>"><?= $bestLearned->volume_filter ? 'ON' : 'OFF' ?></span>
+                    <div class="h5 mb-2 fw-bold text-dark d-flex flex-wrap align-items-center gap-2">
+                        <span>Toleransi:</span>
+                        <span class="badge bg-primary fs-6">±<?= number_format((float) $bestLearned->tolerance_pct, 1) ?>%</span>
+                        <span>&bull; Mode:</span>
+                        <span class="badge bg-dark badge-readable"><?= Html::encode(strtoupper((string) $bestLearned->entry_mode)) ?></span>
+                        <span>&bull; Target TP:</span>
+                        <span class="badge bg-info text-dark badge-readable"><?= Html::encode(\app\services\DoubleBottomBacktestService::getTpLabel((string) $bestLearned->tp_model)) ?></span>
+                        <span>&bull; Trend:</span>
+                        <span class="badge badge-readable bg-<?= $bestLearned->trend_filter ? 'success' : 'secondary' ?>"><?= $bestLearned->trend_filter ? 'ON' : 'OFF' ?></span>
+                        <span>&bull; Vol:</span>
+                        <span class="badge badge-readable bg-<?= $bestLearned->volume_filter ? 'success' : 'secondary' ?>"><?= $bestLearned->volume_filter ? 'ON' : 'OFF' ?></span>
                     </div>
-                    <div class="small text-muted">
+                    <div class="app-micro-note text-dark">
                         Diuji <strong><?= (int) $bestLearned->backtest_count ?>x</strong>
                         (<?= (int) $bestLearned->unique_snapshots ?> snapshot, <?= (int) $bestLearned->unique_lookbacks ?> horizon, <?= (int) $bestLearned->total_trades ?> trade tuntas)
                         <?php if ($bestTpMeta['avg_tp1_pct'] > 0): ?>
-                            &bull; Rata TP1/TP2: <strong>+<?= number_format($bestTpMeta['avg_tp1_pct'], 1) ?>% / +<?= number_format($bestTpMeta['avg_tp2_pct'], 1) ?>%</strong>
+                            <span class="mx-1">&bull;</span> Rata TP1/TP2: <strong>+<?= number_format($bestTpMeta['avg_tp1_pct'], 1) ?>% / +<?= number_format($bestTpMeta['avg_tp2_pct'], 1) ?>%</strong>
                         <?php endif; ?>
                         <?php if ($bestTpMeta['avg_holding_bars'] > 0): ?>
-                            &bull; Rata Hold: <strong><?= number_format($bestTpMeta['avg_holding_bars'], 1) ?> bar</strong>
+                            <span class="mx-1">&bull;</span> Rata Hold: <strong><?= number_format($bestTpMeta['avg_holding_bars'], 1) ?> bar</strong>
                         <?php endif; ?>
-                        &bull; Menggantung (Open): <strong class="<?= $bestTpMeta['open_ratio'] <= 12.0 ? 'text-success' : 'text-danger' ?>"><?= (int) $bestTpMeta['open_signals'] ?> (<?= number_format($bestTpMeta['open_ratio'], 0) ?>%)</strong>
-                        &bull; Update: <strong><?= date('d M Y H:i', (int) $bestLearned->last_tested_at) ?></strong>
+                        <span class="mx-1">&bull;</span> Menggantung (Open): <strong class="<?= $bestTpMeta['open_ratio'] <= 12.0 ? 'text-success' : 'text-danger' ?>"><?= (int) $bestTpMeta['open_signals'] ?> (<?= number_format($bestTpMeta['open_ratio'], 0) ?>%)</strong>
+                        <span class="mx-1">&bull;</span> Update: <strong><?= date('d M Y H:i', (int) $bestLearned->last_tested_at) ?></strong>
                     </div>
                 </div>
                 <div class="d-flex gap-3 text-center flex-wrap">
-                    <div class="bg-white px-3 py-2 rounded border shadow-xs">
-                        <div class="small text-muted">Total Net Return</div>
-                        <div class="h5 mb-0 fw-bold <?= $bestLearned->combined_net_return >= 0 ? 'text-success' : 'text-danger' ?>">
+                    <div class="bg-white px-3 py-2 rounded border shadow-sm">
+                        <div class="app-label mb-1">Total Net Return</div>
+                        <div class="h5 mb-0 fw-bold app-num <?= $bestLearned->combined_net_return >= 0 ? 'text-success' : 'text-danger' ?>">
                             <?= ($bestLearned->combined_net_return >= 0 ? '+' : '') . number_format((float) $bestLearned->combined_net_return, 2) ?>%
                         </div>
                     </div>
-                    <div class="bg-white px-3 py-2 rounded border shadow-xs">
-                        <div class="small text-muted">Profit Factor</div>
-                        <div class="h5 mb-0 fw-bold text-primary"><?= number_format((float) $bestLearned->combined_profit_factor, 2) ?></div>
+                    <div class="bg-white px-3 py-2 rounded border shadow-sm">
+                        <div class="app-label mb-1">Profit Factor</div>
+                        <div class="h5 mb-0 fw-bold text-primary app-num"><?= number_format((float) $bestLearned->combined_profit_factor, 2) ?></div>
                     </div>
-                    <div class="bg-white px-3 py-2 rounded border shadow-xs">
-                        <div class="small text-muted">OOS Win Rate</div>
-                        <div class="h5 mb-0 fw-bold text-dark"><?= number_format((float) $bestLearned->oos_win_rate, 1) ?>%</div>
+                    <div class="bg-white px-3 py-2 rounded border shadow-sm">
+                        <div class="app-label mb-1">OOS Win Rate</div>
+                        <div class="h5 mb-0 fw-bold text-dark app-num"><?= number_format((float) $bestLearned->oos_win_rate, 1) ?>%</div>
                     </div>
-                    <div class="bg-white px-3 py-2 rounded border shadow-xs">
-                        <div class="small text-muted">Kepastian Setup</div>
-                        <div class="h5 mb-0 fw-bold text-warning-emphasis"><?= number_format((float) $bestLearned->certainty_score, 1) ?>%</div>
+                    <div class="bg-white px-3 py-2 rounded border shadow-sm">
+                        <div class="app-label mb-1">Kepastian Setup</div>
+                        <div class="h5 mb-0 fw-bold text-warning-emphasis app-num"><?= number_format((float) $bestLearned->certainty_score, 1) ?>%</div>
                     </div>
                 </div>
             </div>
         <?php else: ?>
-            <div class="alert alert-light border text-center py-4 mb-4">
-                <div class="fw-bold text-dark mb-1">Belum Ada Memori Pembelajaran Double Bottom untuk <?= Html::encode($stock->symbol) ?> pada <?= Html::encode($activeTfLabel) ?></div>
-                <p class="small text-muted mb-3">
+            <div class="alert alert-light border text-center py-4 px-3 mb-4">
+                <div class="fw-bold text-dark mb-2 fs-6">Belum Ada Memori Pembelajaran Double Bottom untuk <?= Html::encode($stock->symbol) ?> pada <?= Html::encode($activeTfLabel) ?></div>
+                <p class="app-micro-note mb-3 mx-auto" style="max-width: 680px;">
                     Klik <strong>Auto-Learning Cepat</strong> atau <strong>Deep Learning</strong> untuk membandingkan berbagai toleransi, mode eksekusi, dan 6 model Target Profit (Measured W, Tight, Balanced, ATR-Smart, Adaptive, Standard) secara otomatis.
                 </p>
                 <?= Html::a(
                     \app\helpers\SvgHelper::icon('lightning-charge-fill') . ' Jalankan Auto-Learning Sekarang',
                     ['/double-bottom/detail', 'symbol' => $stock->symbol, 'timeframe' => $timeframe, 'btLookback' => $btLookback, 'learn' => 1, 'learnMode' => 'quick'],
-                    ['class' => 'btn btn-warning text-dark fw-bold shadow-sm']
+                    ['class' => 'btn btn-warning text-dark fw-bold shadow-sm px-4']
                 ) ?>
             </div>
         <?php endif; ?>
 
         <!-- Matriks Perbandingan Lintas Timeframe (1H, 2H, 4H, 1D) untuk Saham Ini -->
         <div class="mb-4">
-            <h6 class="fw-bold text-dark mb-2">
-                <?= \app\helpers\SvgHelper::icon('grid-3x3-gap') ?> Profil Optimal Lintas Timeframe — <?= Html::encode($stock->symbol) ?> (Nilai Khusus Tiap Timeframe)
+            <h6 class="fw-bold text-dark mb-3" style="font-size: 0.96rem;">
+                <?= \app\helpers\SvgHelper::icon('grid-3x3-gap', ['class' => 'text-primary me-1']) ?> Profil Optimal Lintas Timeframe — <?= Html::encode($stock->symbol) ?> (Nilai Khusus Tiap Timeframe)
             </h6>
-            <div class="row g-2">
+            <div class="row app-grid-wide">
                 <?php foreach ([1, 2, 4, 24] as $tfVal): ?>
                     <?php
                     $prof = $crossTfSummary[$tfVal] ?? null;
                     $isCurrentTf = ($tfVal === $timeframe);
                     ?>
-                    <div class="col-md-3 col-6">
-                        <div class="card h-100 border <?= $isCurrentTf ? 'border-primary border-2 shadow-sm' : 'border-light bg-light' ?>">
-                            <div class="card-body p-2 px-3 d-flex flex-column justify-content-between">
-                                <div>
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="badge <?= $isCurrentTf ? 'bg-primary' : 'bg-secondary' ?>"><?= Html::encode($tfLabels[$tfVal] ?? "{$tfVal}H") ?></span>
-                                        <?php if ($prof !== null): ?>
-                                            <small class="text-muted fw-semibold"><?= (int) $prof->backtest_count ?>x uji</small>
-                                        <?php endif; ?>
-                                    </div>
+                    <div class="col-lg-3 col-6">
+                        <div class="app-stat-tile d-flex flex-column justify-content-between <?= $isCurrentTf ? 'app-stat-tile-active' : '' ?>">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-2 gap-1 flex-wrap">
+                                    <span class="badge badge-readable <?= $isCurrentTf ? 'bg-primary' : 'bg-secondary' ?>"><?= Html::encode($tfLabels[$tfVal] ?? "{$tfVal}H") ?></span>
                                     <?php if ($prof !== null): ?>
-                                        <div class="fw-bold text-dark fs-6 mb-1">
-                                            Tol <?= number_format((float) $prof->tolerance_pct, 1) ?>% &bull; <small class="text-primary"><?= ucfirst($prof->tp_model) ?></small>
-                                        </div>
-                                        <div class="small text-muted mb-1" style="font-size: 0.74rem;">
-                                            Mode: <strong><?= strtoupper($prof->entry_mode) ?></strong>
-                                            &bull; Net: <strong class="<?= $prof->combined_net_return >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($prof->combined_net_return >= 0 ? '+' : '') . number_format((float) $prof->combined_net_return, 1) ?>%</strong>
-                                            &bull; PF: <strong><?= number_format((float) $prof->combined_profit_factor, 2) ?></strong>
-                                        </div>
-                                        <div class="progress mb-2" style="height: 6px;" title="Tingkat Kepastian: <?= number_format((float) $prof->certainty_score, 1) ?>%">
-                                            <div class="progress-bar <?= $prof->certainty_score >= 70 ? 'bg-success' : ($prof->certainty_score >= 50 ? 'bg-warning' : 'bg-secondary') ?>"
-                                                 style="width: <?= min(100, max(5, (float) $prof->certainty_score)) ?>%;"></div>
-                                        </div>
-                                    <?php else: ?>
-                                        <div class="small text-muted py-2">Belum dilatih pada TF ini.</div>
+                                        <span class="app-micro-note fw-semibold"><?= (int) $prof->backtest_count ?>x uji</span>
                                     <?php endif; ?>
                                 </div>
-                                <div class="d-flex gap-1 mt-1">
-                                    <?= Html::a(
-                                        $prof !== null ? 'Buka' : 'Latih TF Ini',
-                                        array_filter([
-                                            '/double-bottom/detail',
-                                            'symbol'    => $stock->symbol,
-                                            'timeframe' => $tfVal,
-                                            'learn'     => $prof === null ? 1 : null,
-                                            'backtest'  => $prof !== null ? 1 : null,
-                                        ], fn ($v) => $v !== null),
-                                        ['class' => 'btn btn-xs ' . ($prof !== null ? 'btn-outline-primary' : 'btn-outline-warning text-dark') . ' w-100 py-0']
-                                    ) ?>
-                                </div>
+                                <?php if ($prof !== null): ?>
+                                    <div class="fw-bold text-dark fs-6 mb-2">
+                                        Tol <?= number_format((float) $prof->tolerance_pct, 1) ?>% &bull; <span class="text-primary" style="font-size: 0.9rem;"><?= ucfirst($prof->tp_model) ?></span>
+                                    </div>
+                                    <div class="app-micro-note mb-2 app-num" style="line-height: 1.55;">
+                                        Mode: <strong class="text-dark"><?= strtoupper($prof->entry_mode) ?></strong>
+                                        &bull; Net: <strong class="<?= $prof->combined_net_return >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($prof->combined_net_return >= 0 ? '+' : '') . number_format((float) $prof->combined_net_return, 1) ?>%</strong>
+                                        &bull; PF: <strong class="text-dark"><?= number_format((float) $prof->combined_profit_factor, 2) ?></strong>
+                                    </div>
+                                    <div class="progress mb-3" style="height: 7px;" title="Tingkat Kepastian: <?= number_format((float) $prof->certainty_score, 1) ?>%">
+                                        <div class="progress-bar <?= $prof->certainty_score >= 70 ? 'bg-success' : ($prof->certainty_score >= 50 ? 'bg-warning' : 'bg-secondary') ?>"
+                                             style="width: <?= min(100, max(5, (float) $prof->certainty_score)) ?>%;"></div>
+                                    </div>
+                                <?php else: ?>
+                                    <div class="app-micro-note py-3">Belum dilatih pada TF ini.</div>
+                                <?php endif; ?>
+                            </div>
+                            <div class="mt-1">
+                                <?= Html::a(
+                                    $prof !== null ? 'Buka' : 'Latih TF Ini',
+                                    array_filter([
+                                        '/double-bottom/detail',
+                                        'symbol'    => $stock->symbol,
+                                        'timeframe' => $tfVal,
+                                        'learn'     => $prof === null ? 1 : null,
+                                        'backtest'  => $prof !== null ? 1 : null,
+                                    ], fn ($v) => $v !== null),
+                                    ['class' => 'btn btn-sm ' . ($prof !== null ? 'btn-outline-primary' : 'btn-outline-warning text-dark fw-semibold') . ' w-100 py-1']
+                                ) ?>
                             </div>
                         </div>
                     </div>
@@ -176,14 +179,14 @@ $byTolerance = $byTolerance ?? [];
         <?php if (!empty($byTpModel) && count($byTpModel) >= 2): ?>
             <!-- Grafik Perbandingan Profitabilitas Tiap Model TP (Learning TP) -->
             <div class="card border shadow-none mb-4">
-                <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                <div class="card-header app-card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h6 class="mb-0 fw-bold text-dark">
-                        <?= \app\helpers\SvgHelper::icon('bar-chart-fill', ['class' => 'text-primary']) ?> Learning TP: Perbandingan Profitabilitas Tiap Model Target Profit — <?= Html::encode($stock->symbol) ?> (<?= Html::encode($activeTfLabel) ?>)
+                        <?= \app\helpers\SvgHelper::icon('bar-chart-fill', ['class' => 'text-primary me-1']) ?> Learning TP: Perbandingan Profitabilitas Tiap Model Target Profit — <?= Html::encode($stock->symbol) ?> (<?= Html::encode($activeTfLabel) ?>)
                     </h6>
-                    <small class="text-muted">Memastikan pemilihan skema Take Profit terbaik (Measured W vs Risk/ATR Models)</small>
+                    <span class="app-micro-note">Memastikan pemilihan skema Take Profit terbaik (Measured W vs Risk/ATR Models)</span>
                 </div>
-                <div class="card-body p-2">
-                    <div id="<?= $tpChartId ?>" style="height: 240px; width: 100%;"></div>
+                <div class="card-body p-3">
+                    <div id="<?= $tpChartId ?>" style="height: 250px; width: 100%;"></div>
                     <?php
                     $tpLabels = array_map(fn ($x) => \app\services\DoubleBottomBacktestService::getTpLabel((string) $x->tp_model), $byTpModel);
                     $tpNets = array_map(fn ($x) => [
@@ -224,27 +227,27 @@ JS
         <?php if (!empty($leaderboard)): ?>
             <!-- Leaderboard Setup Terbaik -->
             <div class="card border shadow-none">
-                <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                <div class="card-header app-card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h6 class="mb-0 fw-bold text-dark">
-                        <?= \app\helpers\SvgHelper::icon('trophy', ['class' => 'text-warning']) ?> Peringkat Setup Double Bottom Teruji (<?= count($leaderboard) ?> Teratas)
+                        <?= \app\helpers\SvgHelper::icon('trophy', ['class' => 'text-warning me-1']) ?> Peringkat Setup Double Bottom Teruji (<?= count($leaderboard) ?> Teratas)
                     </h6>
-                    <small class="text-muted">Diurutkan berdasar profitabilitas tervalidasi, efisiensi TP, &amp; konsistensi OOS</small>
+                    <span class="app-micro-note">Diurutkan berdasar profitabilitas tervalidasi, efisiensi TP, &amp; konsistensi OOS</span>
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 small">
-                        <thead class="table-light text-muted text-uppercase">
+                    <table class="table table-unified table-hover align-middle mb-0">
+                        <thead>
                             <tr>
-                                <th class="ps-3">#</th>
-                                <th>Toleransi &amp; Mode</th>
-                                <th>Model TP</th>
-                                <th>Filter Guard</th>
-                                <th class="text-center">Trades (Tuntas / OOS / Open)</th>
-                                <th class="text-center">OOS WR</th>
-                                <th class="text-center">Profit Factor</th>
-                                <th class="text-end">Total Net Return</th>
-                                <th class="text-center">Riwayat &amp; Durasi</th>
-                                <th style="width: 130px;">Kepastian</th>
-                                <th class="pe-3 text-end">Aksi</th>
+                                <th style="min-width: 70px;">#</th>
+                                <th style="min-width: 195px;">Toleransi &amp; Mode</th>
+                                <th style="min-width: 165px;">Model TP</th>
+                                <th style="min-width: 185px;">Filter Guard</th>
+                                <th class="text-center" style="min-width: 170px;">Trades (Tuntas / OOS / Open)</th>
+                                <th class="text-center" style="min-width: 105px;">OOS WR</th>
+                                <th class="text-center" style="min-width: 115px;">Profit Factor</th>
+                                <th class="text-end" style="min-width: 135px;">Total Net Return</th>
+                                <th class="text-center" style="min-width: 155px;">Riwayat &amp; Durasi</th>
+                                <th style="min-width: 150px;">Kepastian</th>
+                                <th class="text-end" style="min-width: 150px;">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -255,66 +258,70 @@ JS
                                 $tpMeta = \app\services\BacktestMetricsHelper::extractTpMeta($row);
                                 ?>
                                 <tr class="<?= $isWinner ? 'table-success bg-opacity-25' : '' ?>">
-                                    <td class="ps-3 fw-bold">
+                                    <td class="fw-bold app-num">
                                         <?= $isWinner ? '🏆 1' : ($idx + 1) ?>
                                     </td>
                                     <td>
-                                        <strong class="text-primary">±<?= number_format((float) $row->tolerance_pct, 1) ?>%</strong>
-                                        <span class="badge bg-light text-dark border ms-1"><?= Html::encode(strtoupper((string) $row->entry_mode)) ?></span>
-                                        <?php if ($isWinner): ?>
-                                            <span class="badge bg-success ms-1" style="font-size: 0.62rem;">TERBAIK</span>
-                                        <?php elseif ($isActive): ?>
-                                            <span class="badge bg-info text-dark ms-1" style="font-size: 0.62rem;">TOL SAMA</span>
-                                        <?php endif; ?>
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <strong class="text-primary app-num">±<?= number_format((float) $row->tolerance_pct, 1) ?>%</strong>
+                                            <span class="badge bg-light text-dark border badge-readable"><?= Html::encode(strtoupper((string) $row->entry_mode)) ?></span>
+                                            <?php if ($isWinner): ?>
+                                                <span class="badge bg-success badge-readable">TERBAIK</span>
+                                            <?php elseif ($isActive): ?>
+                                                <span class="badge bg-info text-dark badge-readable">TOL SAMA</span>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                     <td>
-                                        <span class="badge bg-light text-dark border"><?= Html::encode(\app\services\DoubleBottomBacktestService::getTpLabel((string) $row->tp_model)) ?></span>
+                                        <span class="badge bg-light text-dark border badge-readable"><?= Html::encode(\app\services\DoubleBottomBacktestService::getTpLabel((string) $row->tp_model)) ?></span>
                                         <?php if ($tpMeta['avg_tp1_pct'] > 0): ?>
-                                            <div class="text-muted" style="font-size:0.68rem;">TP1 +<?= number_format($tpMeta['avg_tp1_pct'], 1) ?>%</div>
+                                            <div class="app-micro-note app-num mt-1">TP1 +<?= number_format($tpMeta['avg_tp1_pct'], 1) ?>%</div>
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-nowrap">
-                                        <span class="badge bg-<?= $row->trend_filter ? 'success-subtle text-success border border-success' : 'light text-muted border' ?>">
-                                            Trend <?= $row->trend_filter ? 'ON' : 'OFF' ?>
-                                        </span>
-                                        <span class="badge bg-<?= $row->volume_filter ? 'primary-subtle text-primary border border-primary' : 'light text-muted border' ?>">
-                                            Vol <?= $row->volume_filter ? 'ON' : 'OFF' ?>
-                                        </span>
+                                        <div class="d-inline-flex gap-2">
+                                            <span class="badge badge-readable bg-<?= $row->trend_filter ? 'success-subtle text-success border border-success' : 'light text-dark border' ?>">
+                                                Trend <?= $row->trend_filter ? 'ON' : 'OFF' ?>
+                                            </span>
+                                            <span class="badge badge-readable bg-<?= $row->volume_filter ? 'primary-subtle text-primary border border-primary' : 'light text-dark border' ?>">
+                                                Vol <?= $row->volume_filter ? 'ON' : 'OFF' ?>
+                                            </span>
+                                        </div>
                                     </td>
-                                    <td class="text-center text-nowrap">
+                                    <td class="text-center text-nowrap app-num">
                                         <strong><?= (int) $row->total_trades ?></strong>
-                                        <span class="text-muted">/ <?= (int) $row->oos_trades ?></span>
+                                        <span class="app-micro-note">/ <?= (int) $row->oos_trades ?></span>
                                         <?php if ($tpMeta['open_signals'] > 0): ?>
-                                            <span class="badge <?= $tpMeta['open_ratio'] > 15 ? 'bg-warning text-dark' : 'bg-light text-muted border' ?> ms-1" style="font-size:0.65rem;">
+                                            <span class="badge badge-readable <?= $tpMeta['open_ratio'] > 15 ? 'bg-warning text-dark' : 'bg-light text-dark border' ?> ms-2">
                                                 <?= (int) $tpMeta['open_signals'] ?> open
                                             </span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-center fw-bold <?= $row->oos_win_rate >= 55 ? 'text-success' : 'text-dark' ?>">
+                                    <td class="text-center fw-bold app-num <?= $row->oos_win_rate >= 55 ? 'text-success' : 'text-dark' ?>">
                                         <?= number_format((float) $row->oos_win_rate, 1) ?>%
                                     </td>
-                                    <td class="text-center fw-bold text-primary">
+                                    <td class="text-center fw-bold text-primary app-num">
                                         <?= number_format((float) $row->combined_profit_factor, 2) ?>
                                     </td>
-                                    <td class="text-end fw-bold <?= $row->combined_net_return >= 0 ? 'text-success' : 'text-danger' ?>">
+                                    <td class="text-end fw-bold app-num <?= $row->combined_net_return >= 0 ? 'text-success' : 'text-danger' ?>">
                                         <?= ($row->combined_net_return >= 0 ? '+' : '') . number_format((float) $row->combined_net_return, 2) ?>%
                                     </td>
-                                    <td class="text-center text-muted text-nowrap" style="font-size: 0.74rem;">
+                                    <td class="text-center text-nowrap app-micro-note app-num">
                                         <?= (int) $row->backtest_count ?>x uji &bull; <?= (int) $row->unique_snapshots ?> snap
                                         <?php if ($tpMeta['avg_holding_bars'] > 0): ?>
-                                            <br><span class="text-dark">Hold ~<?= number_format($tpMeta['avg_holding_bars'], 1) ?> bar</span>
+                                            <div class="text-dark fw-semibold mt-1">Hold ~<?= number_format($tpMeta['avg_holding_bars'], 1) ?> bar</div>
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <div class="d-flex align-items-center gap-1">
-                                            <div class="progress flex-grow-1" style="height: 7px;">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="progress flex-grow-1" style="height: 8px;">
                                                 <div class="progress-bar <?= $row->certainty_score >= 70 ? 'bg-success' : ($row->certainty_score >= 50 ? 'bg-warning' : 'bg-secondary') ?>"
                                                      style="width: <?= min(100, max(5, (float) $row->certainty_score)) ?>%;"></div>
                                             </div>
-                                            <span class="fw-bold" style="font-size: 0.72rem;"><?= number_format((float) $row->certainty_score, 0) ?>%</span>
+                                            <span class="fw-bold text-dark app-num" style="font-size: 0.82rem;"><?= number_format((float) $row->certainty_score, 0) ?>%</span>
                                         </div>
                                     </td>
-                                    <td class="pe-3 text-end text-nowrap">
+                                    <td class="text-end text-nowrap">
                                         <?= Html::a(
                                             \app\helpers\SvgHelper::icon('play-fill') . ' Terapkan &amp; Uji',
                                             [
@@ -331,7 +338,7 @@ JS
                                                 'btLookback'     => $btLookback,
                                                 'backtest'       => 1,
                                             ],
-                                            ['class' => 'btn btn-xs ' . ($isWinner ? 'btn-success' : 'btn-outline-primary') . ' py-0 px-2']
+                                            ['class' => 'btn btn-sm ' . ($isWinner ? 'btn-success' : 'btn-outline-primary') . ' py-1 px-3']
                                         ) ?>
                                     </td>
                                 </tr>

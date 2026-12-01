@@ -30,29 +30,27 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
     <!-- Header Section -->
     <div class="card border-0 shadow-sm mb-4 app-hero-header">
         <div class="card-body p-3 p-md-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div>
-                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                        <div class="app-hero-icon text-primary bg-primary bg-opacity-10">
-                            <i class="bi bi-bullseye"></i>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 gap-lg-4">
+                <div class="d-flex align-items-start align-items-md-center gap-3" style="max-width: 780px;">
+                    <div class="app-hero-icon text-primary bg-primary bg-opacity-10 flex-shrink-0">
+                        <i class="bi bi-bullseye"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                            <h1 class="app-hero-title mb-0">Confluence Strategy Scanner</h1>
+                            <span class="badge bg-dark text-warning border border-warning badge-readable d-inline-flex align-items-center gap-1 rounded-pill">
+                                <span class="live-pulse"></span> CRYPTO 24/7
+                            </span>
+                            <span class="badge bg-primary-subtle text-primary badge-readable fw-bold rounded-pill">PRO Confluence</span>
                         </div>
-                        <div>
-                            <div class="d-flex align-items-center gap-2 flex-wrap">
-                                <h1 class="app-hero-title mb-0">Confluence Strategy Scanner</h1>
-                                <span class="badge bg-dark text-warning border border-warning px-2 py-1 d-inline-flex align-items-center gap-1 rounded-pill">
-                                    <span class="live-pulse"></span> CRYPTO 24/7
-                                </span>
-                                <span class="badge bg-primary-subtle text-primary px-2 py-1 fw-bold rounded-pill">PRO Confluence</span>
-                            </div>
-                            <p class="app-hero-desc mb-0 mt-1">
-                                Penyelarasan multi-indikator: <strong>Moving Averages (EMA/SMA)</strong>, <strong>RSI 14</strong>, <strong>MACD Momentum</strong>, <strong>Fibonacci Golden Pocket (61.8%)</strong>, &amp; <strong>Taker Buy Pressure</strong>.
-                            </p>
-                        </div>
+                        <p class="app-hero-desc mb-0" style="color: #334155; font-size: 0.92rem; line-height: 1.6;">
+                            Penyelarasan multi-indikator: <strong>Moving Averages (EMA/SMA)</strong>, <strong>RSI 14</strong>, <strong>MACD Momentum</strong>, <strong>Fibonacci Golden Pocket (61.8%)</strong>, &amp; <strong>Taker Buy Pressure</strong>.
+                        </p>
                     </div>
                 </div>
 
                 <!-- Currency & Timeframe Toolbar -->
-                <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="d-flex align-items-center gap-2 gap-md-3 flex-wrap">
                     <!-- Currency Switcher (IDR vs USDT) -->
                     <div class="btn-group btn-group-sm shadow-sm" role="group" title="Pilih Mata Uang Denominasi">
                         <a href="<?= Url::to(['/crypto/confluence', 'timeframe' => $timeframe, 'strategy' => $strategy, 'minScore' => $minScore, 'minRr' => $minRr, 'search' => $search, 'sort' => $sort, 'currency' => 'IDR']) ?>"
@@ -66,12 +64,12 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                     </div>
 
                     <!-- Live USDT/IDR Rate Badge -->
-                    <span class="badge bg-light text-dark border shadow-xs d-none d-sm-inline-flex align-items-center gap-1 font-monospace rounded-pill" style="font-size: 0.72rem;" title="Kurs Live USDT/IDR Binance Spot">
+                    <span class="badge bg-light text-dark border shadow-xs d-none d-sm-inline-flex align-items-center gap-1 rounded-pill badge-readable app-num" title="Kurs Live USDT/IDR Binance Spot">
                         <span class="live-pulse" style="width: 6px; height: 6px;"></span>
                         1 USDT = Rp <?= number_format($usdtIdrRate, 0, ',', '.') ?>
                     </span>
 
-                    <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm">
+                    <div class="btn-group-tf btn-group btn-group-sm p-1 bg-light rounded-pill border shadow-sm flex-wrap">
                         <?php foreach ($timeframes as $tfKey => $tfName): ?>
                             <a href="<?= Url::to(['/crypto/confluence', 'timeframe' => $tfKey, 'strategy' => $strategy, 'minScore' => $minScore, 'minRr' => $minRr, 'search' => $search, 'sort' => $sort, 'currency' => $currency]) ?>"
                                class="btn-tf btn btn-sm rounded-pill px-3 <?= $timeframe === $tfKey ? 'active' : '' ?>">
@@ -79,7 +77,7 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                             </a>
                         <?php endforeach; ?>
                     </div>
-                    <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="btn btn-sm btn-outline-secondary shadow-sm rounded-pill">
+                    <a href="<?= Url::to(['/crypto/index', 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="btn btn-sm btn-outline-secondary shadow-sm rounded-pill px-3">
                         <i class="bi bi-arrow-left"></i> Volume Hub
                     </a>
                 </div>
@@ -93,75 +91,75 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
     ]) ?>
 
     <!-- KPI Summary Cards -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-4 col-lg-2">
+    <div class="row app-grid-wide mb-4">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-indigo">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Total Sinyal</div>
-                        <div class="kpi-card-value text-indigo-700"><?= $stats['total'] ?></div>
+                        <div class="kpi-label text-uppercase mb-2">Total Sinyal</div>
+                        <div class="kpi-value text-primary app-num"><?= $stats['total'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">Koin tervalidasi</div>
+                    <div class="kpi-subtext app-micro-note">Koin tervalidasi</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-4 col-lg-2">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-emerald">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Strong Buy</div>
-                        <div class="kpi-card-value text-emerald-700"><?= $stats['strongBuyCount'] ?></div>
+                        <div class="kpi-label text-uppercase text-success mb-2">Strong Buy</div>
+                        <div class="kpi-value text-success app-num"><?= $stats['strongBuyCount'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-emerald-600 mt-2">Skor &ge; 78</div>
+                    <div class="kpi-subtext app-micro-note text-success app-num">Skor &ge; 78</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-4 col-lg-2">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-cyan">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Buy Setup</div>
-                        <div class="kpi-card-value text-cyan-700"><?= $stats['buyCount'] ?></div>
+                        <div class="kpi-label text-uppercase text-cyan mb-2">Buy Setup</div>
+                        <div class="kpi-value text-cyan app-num"><?= $stats['buyCount'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">Skor &ge; 65</div>
+                    <div class="kpi-subtext app-micro-note app-num">Skor &ge; 65</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-4 col-lg-2">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-amber">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">Golden Pocket</div>
-                        <div class="kpi-card-value text-amber-700"><?= $stats['goldenPocketCount'] ?></div>
+                        <div class="kpi-label text-uppercase text-warning-emphasis mb-2">Golden Pocket</div>
+                        <div class="kpi-value text-dark app-num"><?= $stats['goldenPocketCount'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">Fib 50% - 61.8%</div>
+                    <div class="kpi-subtext app-micro-note app-num">Fib 50% - 61.8%</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-4 col-lg-2">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-indigo">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">MACD Cross</div>
-                        <div class="kpi-card-value text-indigo-700"><?= $stats['macdCrossCount'] ?></div>
+                        <div class="kpi-label text-uppercase text-primary mb-2">MACD Cross</div>
+                        <div class="kpi-value text-primary app-num"><?= $stats['macdCrossCount'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">Golden Cross baru</div>
+                    <div class="kpi-subtext app-micro-note">Golden Cross baru</div>
                 </div>
             </div>
         </div>
 
-        <div class="col-6 col-md-4 col-lg-2">
+        <div class="col-6 col-md-4 col-xl-2">
             <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-rose">
-                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
                     <div>
-                        <div class="kpi-card-label">RSI Oversold</div>
-                        <div class="kpi-card-value text-rose-700"><?= $stats['oversoldCount'] ?></div>
+                        <div class="kpi-label text-uppercase text-danger mb-2">RSI Oversold</div>
+                        <div class="kpi-value text-danger app-num"><?= $stats['oversoldCount'] ?></div>
                     </div>
-                    <div class="kpi-card-sub text-muted mt-2">RSI &le; 35 (Reversal)</div>
+                    <div class="kpi-subtext app-micro-note app-num">RSI &le; 35 (Reversal)</div>
                 </div>
             </div>
         </div>
@@ -169,15 +167,15 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
 
     <!-- Filter & Strategy Toolbar -->
     <div class="card border-0 shadow-sm mb-4 filter-card-unified">
-        <div class="card-body p-3 filter-card-body">
-            <form method="get" action="<?= Url::to(['/crypto/confluence']) ?>" class="row g-2 align-items-center">
+        <div class="card-body p-3 p-md-4 filter-card-body">
+            <form method="get" action="<?= Url::to(['/crypto/confluence']) ?>" class="row app-grid-wide align-items-center">
                 <input type="hidden" name="timeframe" value="<?= Html::encode($timeframe) ?>">
                 <input type="hidden" name="currency" value="<?= Html::encode($currency) ?>">
 
-                <div class="col-12 col-md-3">
+                <div class="col-12 col-md-6 col-lg-3">
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0">
-                            <i class="bi bi-search text-muted"></i>
+                            <i class="bi bi-search text-secondary"></i>
                         </span>
                         <input type="text" name="search" class="form-control border-start-0" 
                                placeholder="Cari simbol (BTC, SOL, dll)..." 
@@ -185,7 +183,7 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                     </div>
                 </div>
 
-                <div class="col-6 col-md-3">
+                <div class="col-12 col-md-6 col-lg-3">
                     <select name="strategy" class="form-select form-select-sm" onchange="this.form.submit()">
                         <?php foreach ($presets as $pKey => $pLabel): ?>
                             <option value="<?= $pKey ?>" <?= $strategy === $pKey ? 'selected' : '' ?>><?= Html::encode($pLabel) ?></option>
@@ -193,7 +191,7 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                     </select>
                 </div>
 
-                <div class="col-3 col-md-2">
+                <div class="col-6 col-md-4 col-lg-2">
                     <select name="minScore" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="0" <?= $minScore === 0 ? 'selected' : '' ?>>Semua Skor</option>
                         <option value="60" <?= $minScore === 60 ? 'selected' : '' ?>>Skor &ge; 60</option>
@@ -202,7 +200,7 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                     </select>
                 </div>
 
-                <div class="col-3 col-md-2">
+                <div class="col-6 col-md-4 col-lg-2">
                     <select name="sort" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="score_desc" <?= $sort === 'score_desc' ? 'selected' : '' ?>>Urutkan: Skor Tertinggi</option>
                         <option value="rr_desc" <?= $sort === 'rr_desc' ? 'selected' : '' ?>>Urutkan: R:R Tertinggi</option>
@@ -212,12 +210,12 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                     </select>
                 </div>
 
-                <div class="col-12 col-md-2 d-flex gap-2">
+                <div class="col-12 col-md-4 col-lg-2 d-flex gap-2">
                     <button type="submit" class="btn btn-sm btn-primary w-100 shadow-sm">
                         <i class="bi bi-funnel"></i> Terapkan
                     </button>
                     <?php if ($search !== '' || $strategy !== 'all' || $minScore > 0 || $sort !== 'score_desc'): ?>
-                        <a href="<?= Url::to(['/crypto/confluence', 'timeframe' => $timeframe]) ?>" class="btn btn-sm btn-light border" title="Reset">
+                        <a href="<?= Url::to(['/crypto/confluence', 'timeframe' => $timeframe]) ?>" class="btn btn-sm btn-outline-secondary" title="Reset">
                             <i class="bi bi-x"></i>
                         </a>
                     <?php endif; ?>
@@ -229,24 +227,24 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
     <!-- Confluence Results Table -->
     <div class="table-card-unified">
         <div class="table-responsive">
-            <table class="table-unified">
-                <thead class="table-light">
+            <table class="table table-unified table-hover align-middle mb-0">
+                <thead>
                     <tr>
-                        <th style="width: 190px;">Asset / Koin</th>
-                        <th>Harga Terkini</th>
-                        <th>Confluence Skor & Aksi</th>
-                        <th style="min-width: 250px;">Faktor Confluence Aktif</th>
-                        <th>Indikator Utama</th>
-                        <th style="min-width: 200px;">Trading Plan (Entry, SL, TP)</th>
-                        <th class="text-end">Aksi</th>
+                        <th style="min-width: 215px;">Asset / Koin</th>
+                        <th style="min-width: 175px;">Harga Terkini</th>
+                        <th style="min-width: 205px;">Confluence Skor &amp; Aksi</th>
+                        <th style="min-width: 265px;">Faktor Confluence Aktif</th>
+                        <th style="min-width: 195px;">Indikator Utama</th>
+                        <th style="min-width: 230px;">Trading Plan (Entry, SL, TP)</th>
+                        <th class="text-end" style="min-width: 145px;">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($results)): ?>
                         <tr>
-                            <td colspan="7" class="text-center py-5 text-muted">
+                            <td colspan="7" class="text-center py-5">
                                 <i class="bi bi-bullseye fs-1 d-block mb-2 text-secondary"></i>
-                                Tidak ada sinyal confluence yang memenuhi filter preset ini.
+                                <span class="app-micro-note">Tidak ada sinyal confluence yang memenuhi filter preset ini.</span>
                             </td>
                         </tr>
                     <?php else: ?>
@@ -309,40 +307,40 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                                              style="width: 34px; height: 34px; object-fit: cover;"
                                              onerror="this.src='https://assets.coincap.io/assets/icons/btc@2x.png';">
                                         <div>
-                                            <div class="fw-bold text-dark d-flex align-items-center gap-1">
-                                                <a href="<?= Url::to(['/crypto/view', 'symbol' => $coin->symbol, 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="text-dark text-decoration-none hover-primary">
+                                            <div class="fw-bold text-dark d-flex align-items-center gap-2 flex-wrap">
+                                                <a href="<?= Url::to(['/crypto/view', 'symbol' => $coin->symbol, 'timeframe' => $timeframe, 'currency' => $currency]) ?>" class="text-dark text-decoration-none hover-primary fs-6">
                                                     <?= Html::encode($coin->symbol) ?>
                                                 </a>
-                                                <span class="badge bg-light text-muted border font-monospace" style="font-size: 0.65rem;"><?= $currency === 'IDR' ? 'SPOT IDR' : 'USDT' ?></span>
+                                                <span class="badge bg-light text-dark border badge-readable"><?= $currency === 'IDR' ? 'SPOT IDR' : 'USDT' ?></span>
                                             </div>
-                                            <div class="text-muted small text-truncate" style="font-size: 0.75rem; max-width: 110px;">
+                                            <div class="app-micro-note text-truncate" style="max-width: 145px;">
                                                 <?= Html::encode($coin->name) ?>
                                             </div>
                                         </div>
                                     </div>
                                 </td>
 
-                                <td>
-                                    <div class="fw-bold font-monospace text-dark"><?= $formattedPrice ?></div>
-                                    <div class="text-muted font-monospace" style="font-size: 0.7rem;">
+                                <td class="app-num text-nowrap">
+                                    <div class="fw-bold text-dark"><?= $formattedPrice ?></div>
+                                    <div class="app-micro-note">
                                         <?= $fmtDual($price) ?>
                                     </div>
-                                    <div class="small <?= $chg24h >= 0 ? 'text-success' : 'text-danger' ?> font-monospace" style="font-size: 0.72rem;">
+                                    <div class="app-micro-note fw-semibold <?= $chg24h >= 0 ? 'text-success' : 'text-danger' ?>">
                                         <i class="bi <?= $chg24h >= 0 ? 'bi-caret-up-fill' : 'bi-caret-down-fill' ?>"></i>
                                         <?= ($chg24h >= 0 ? '+' : '') . number_format($chg24h, 2) ?>% (24h)
                                     </div>
                                 </td>
 
                                 <td>
-                                    <div class="d-flex align-items-center gap-2 mb-1">
-                                        <div class="score-circle-sm <?= $score >= 75 ? 'border-success text-success bg-success-subtle' : ($score <= 35 ? 'border-danger text-danger bg-danger-subtle' : 'border-primary text-primary bg-primary-subtle') ?>">
+                                    <div class="d-flex align-items-center gap-2 mb-2">
+                                        <div class="score-circle-sm app-num <?= $score >= 75 ? 'border-success text-success bg-success-subtle' : ($score <= 35 ? 'border-danger text-danger bg-danger-subtle' : 'border-primary text-primary bg-primary-subtle') ?>">
                                             <?= $score ?>
                                         </div>
-                                        <span class="badge <?= $actionBadge ?> px-2 py-1 shadow-xs" style="font-size: 0.72rem;">
+                                        <span class="badge <?= $actionBadge ?> badge-readable shadow-xs">
                                             <?= Html::encode($action) ?>
                                         </span>
                                     </div>
-                                    <div class="progress" style="height: 4px; width: 110px;">
+                                    <div class="progress" style="height: 5px; width: 120px;">
                                         <div class="progress-bar <?= $score >= 75 ? 'bg-success' : ($score <= 35 ? 'bg-danger' : 'bg-primary') ?>" 
                                              role="progressbar" 
                                              style="width: <?= $score ?>%;"></div>
@@ -350,59 +348,59 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                                 </td>
 
                                 <td>
-                                    <div class="d-flex flex-wrap gap-1">
+                                    <div class="d-flex flex-wrap gap-2">
                                         <?php if (!empty($r['confluences'])): ?>
                                             <?php foreach (array_slice($r['confluences'], 0, 3) as $conf): ?>
-                                                <span class="badge bg-light text-dark border small fw-normal py-1">
+                                                <span class="badge bg-light text-dark border badge-readable fw-normal">
                                                     <i class="bi bi-check-circle-fill text-success me-1"></i><?= Html::encode($conf) ?>
                                                 </span>
                                             <?php endforeach; ?>
                                             <?php if (count($r['confluences']) > 3): ?>
-                                                <span class="badge bg-secondary-subtle text-secondary small py-1">
+                                                <span class="badge bg-secondary-subtle text-dark badge-readable">
                                                     +<?= count($r['confluences']) - 3 ?> faktor lagi
                                                 </span>
                                             <?php endif; ?>
                                         <?php else: ?>
-                                            <span class="text-muted small">Konsolidasi netral</span>
+                                            <span class="app-micro-note">Konsolidasi netral</span>
                                         <?php endif; ?>
                                     </div>
                                 </td>
 
-                                <td>
-                                    <div class="small">
+                                <td class="app-num">
+                                    <div class="d-flex flex-column gap-1" style="font-size: 0.85rem;">
                                         <div>
                                             RSI: <strong class="<?= $r['rsi'] <= 35 ? 'text-success' : ($r['rsi'] >= 70 ? 'text-danger' : 'text-dark') ?>"><?= $r['rsi'] ?></strong>
-                                            <?php if ($r['rsi'] <= 35): ?><span class="badge bg-success-subtle text-success p-1">Oversold</span><?php endif; ?>
+                                            <?php if ($r['rsi'] <= 35): ?><span class="badge bg-success-subtle text-success badge-readable ms-1">Oversold</span><?php endif; ?>
                                         </div>
                                         <div>
                                             MACD: 
                                             <?php if ($r['macd_cross'] === 'BULLISH_CROSS'): ?>
-                                                <span class="badge bg-info text-white p-1">Golden Cross</span>
+                                                <span class="badge bg-info text-dark badge-readable">Golden Cross</span>
                                             <?php else: ?>
-                                                <span class="text-muted"><?= $r['macd_hist'] >= 0 ? '+' : '' ?><?= $r['macd_hist'] ?></span>
+                                                <span class="app-micro-note fw-semibold"><?= $r['macd_hist'] >= 0 ? '+' : '' ?><?= $r['macd_hist'] ?></span>
                                             <?php endif; ?>
                                         </div>
-                                        <div>
-                                            Taker Buy: <strong class="text-success"><?= $r['buy_ratio'] ?>%</strong> &bull; RVOL: <?= $r['rvol'] ?>x
+                                        <div class="app-micro-note">
+                                            Taker Buy: <strong class="text-success"><?= $r['buy_ratio'] ?>%</strong> &bull; RVOL: <strong class="text-dark"><?= $r['rvol'] ?>x</strong>
                                         </div>
                                     </div>
                                 </td>
 
-                                <td>
-                                    <div class="small font-monospace">
-                                        <div><span class="text-muted">SL:</span> <strong class="text-danger"><?= $fmtPrice($r['stop_loss']) ?></strong> (-<?= $riskPct ?>%)</div>
-                                        <div><span class="text-muted">TP1:</span> <strong class="text-success"><?= $fmtPrice($r['target_tp1']) ?></strong> (+<?= $upside ?>%)</div>
+                                <td class="app-num text-nowrap">
+                                    <div class="d-flex flex-column gap-1" style="font-size: 0.85rem;">
+                                        <div><span class="app-micro-note">SL:</span> <strong class="text-danger"><?= $fmtPrice($r['stop_loss']) ?></strong> <span class="app-micro-note">(-<?= $riskPct ?>%)</span></div>
+                                        <div><span class="app-micro-note">TP1:</span> <strong class="text-success"><?= $fmtPrice($r['target_tp1']) ?></strong> <span class="app-micro-note">(+<?= $upside ?>%)</span></div>
                                         <div class="mt-1">
-                                            <span class="badge <?= $rr >= 2.0 ? 'bg-success' : ($rr >= 1.5 ? 'bg-primary' : 'bg-secondary') ?>">
+                                            <span class="badge badge-readable <?= $rr >= 2.0 ? 'bg-success' : ($rr >= 1.5 ? 'bg-primary' : 'bg-secondary') ?>">
                                                 R:R 1 : <?= $rr ?>
                                             </span>
                                         </div>
                                     </div>
                                 </td>
 
-                                <td class="text-end">
-                                    <div class="d-flex justify-content-end align-items-center gap-1">
-                                        <button class="btn btn-sm btn-primary shadow-sm d-inline-flex align-items-center gap-1 btn-detail-toggle"
+                                <td class="text-end text-nowrap">
+                                    <div class="d-flex justify-content-end align-items-center gap-2">
+                                        <button class="btn btn-sm btn-primary shadow-sm d-inline-flex align-items-center gap-1 btn-detail-toggle px-3"
                                                 type="button"
                                                 data-bs-toggle="collapse" 
                                                 data-bs-target="#<?= $rowId ?>" 
@@ -426,18 +424,18 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                                     <div class="collapse" id="<?= $rowId ?>">
                                         <div class="p-3 p-md-4 bg-body-tertiary border-top border-bottom shadow-inner">
                                             <!-- Sub-Header Info Bar -->
-                                            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-3 border-bottom gap-2">
+                                            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-3 border-bottom gap-3">
                                                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                                                    <span class="badge bg-dark text-warning border px-2 py-1 font-monospace">
+                                                    <span class="badge bg-dark text-warning border badge-readable app-num">
                                                         BINANCE:<?= Html::encode($coin->symbol) ?>USDT
                                                     </span>
-                                                    <span class="badge bg-secondary-subtle text-secondary px-2 py-1">
+                                                    <span class="badge bg-secondary-subtle text-dark badge-readable">
                                                         Timeframe: <?= strtoupper($timeframe) ?>
                                                     </span>
-                                                    <span class="badge <?= $actionBadge ?> px-2 py-1 fw-bold">
+                                                    <span class="badge <?= $actionBadge ?> badge-readable fw-bold">
                                                         <?= Html::encode($action) ?> (Skor Confluence <?= $score ?>/100)
                                                     </span>
-                                                    <span class="small text-muted font-monospace">
+                                                    <span class="app-micro-note app-num">
                                                         Harga Saat Ini: <strong class="text-dark"><?= $formattedPrice ?></strong>
                                                     </span>
                                                 </div>
@@ -446,87 +444,87 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                                                     <a href="https://indodax.com/market/<?= Html::encode($coin->symbol) ?>IDR" 
                                                        target="_blank" 
                                                        rel="noopener" 
-                                                       class="btn btn-xs btn-outline-success text-dark border-success shadow-xs"
+                                                       class="btn btn-sm btn-outline-success text-dark border-success shadow-xs"
                                                        title="Trading Spot IDR di Indodax">
                                                         <i class="bi bi-box-arrow-up-right me-1"></i>Indodax (IDR)
                                                     </a>
                                                     <a href="https://www.tokocrypto.com/trade/<?= Html::encode($coin->symbol) ?>_BIDR" 
                                                        target="_blank" 
                                                        rel="noopener" 
-                                                       class="btn btn-xs btn-outline-primary text-dark border-primary shadow-xs"
+                                                       class="btn btn-sm btn-outline-primary text-dark border-primary shadow-xs"
                                                        title="Trading Spot BIDR di Tokocrypto">
                                                         <i class="bi bi-box-arrow-up-right me-1"></i>Tokocrypto
                                                     </a>
                                                     <a href="https://www.binance.com/en/trade/<?= Html::encode($coin->symbol) ?>_USDT?type=spot" 
                                                        target="_blank" 
                                                        rel="noopener" 
-                                                       class="btn btn-xs btn-outline-warning text-dark border-warning shadow-xs"
+                                                       class="btn btn-sm btn-outline-warning text-dark border-warning shadow-xs"
                                                        title="Trading Spot 1x Tanpa Leverage di Binance">
                                                         <i class="bi bi-box-arrow-up-right me-1"></i>Binance Spot
                                                     </a>
                                                     <a href="<?= Url::to(['/crypto/view', 'symbol' => $coin->symbol, 'timeframe' => $timeframe, 'currency' => $currency]) ?>" 
-                                                       class="btn btn-xs btn-primary shadow-xs">
+                                                       class="btn btn-sm btn-primary shadow-xs">
                                                         <i class="bi bi-graph-up me-1"></i>Full Screen Chart
                                                     </a>
                                                 </div>
                                             </div>
 
                                             <!-- 4 Quadrants Detailed Analytics Grid -->
-                                            <div class="row g-3">
+                                            <div class="row app-grid-wide">
                                                 <!-- Quadrant 1: Moving Average Matrix -->
                                                 <div class="col-12 col-lg-6 col-xl-3">
                                                     <div class="card border-0 shadow-sm h-100 bg-white">
-                                                        <div class="card-header bg-white py-2 px-3 border-bottom d-flex align-items-center justify-content-between">
-                                                            <div class="fw-bold small text-dark d-flex align-items-center gap-1">
+                                                        <div class="card-header app-card-header d-flex align-items-center justify-content-between gap-2">
+                                                            <div class="fw-bold text-dark d-flex align-items-center gap-1" style="font-size: 0.9rem;">
                                                                 <i class="bi bi-diagram-3 text-primary"></i> Moving Average Matrix
                                                             </div>
-                                                            <span class="badge <?= $r['ma_bullish'] ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?>" style="font-size: 0.7rem;">
+                                                            <span class="badge badge-readable <?= $r['ma_bullish'] ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-dark' ?>">
                                                                 <?= $r['ma_bullish'] ? 'Bullish Trend' : 'Mixed / Consolidate' ?>
                                                             </span>
                                                         </div>
-                                                        <div class="card-body p-3 small">
+                                                        <div class="card-body p-3">
                                                             <div class="table-responsive">
-                                                                <table class="table table-sm table-borderless mb-2 font-monospace">
+                                                                <table class="table table-borderless app-kv-table align-middle mb-2 app-num">
                                                                     <tbody>
-                                                                        <tr>
-                                                                            <td class="text-muted ps-0">EMA 20</td>
-                                                                            <td class="text-end fw-semibold"><?= $fmtPrice($r['ema20'] ?? 0) ?></td>
-                                                                            <td class="text-end pe-0">
-                                                                                <span class="badge <?= ($price >= ($r['ema20'] ?? 0)) ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?> p-1">
+                                                                        <tr class="border-bottom">
+                                                                            <td>EMA 20</td>
+                                                                            <td class="text-end fw-semibold text-dark"><?= $fmtPrice($r['ema20'] ?? 0) ?></td>
+                                                                            <td class="text-end">
+                                                                                <span class="badge badge-readable <?= ($price >= ($r['ema20'] ?? 0)) ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?>">
                                                                                     <?= ($price >= ($r['ema20'] ?? 0)) ? 'Above' : 'Below' ?>
                                                                                 </span>
                                                                             </td>
                                                                         </tr>
-                                                                        <tr>
-                                                                            <td class="text-muted ps-0">SMA 50</td>
-                                                                            <td class="text-end fw-semibold"><?= $fmtPrice($r['sma50'] ?? 0) ?></td>
-                                                                            <td class="text-end pe-0">
-                                                                                <span class="badge <?= ($price >= ($r['sma50'] ?? 0)) ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?> p-1">
+                                                                        <tr class="border-bottom">
+                                                                            <td>SMA 50</td>
+                                                                            <td class="text-end fw-semibold text-dark"><?= $fmtPrice($r['sma50'] ?? 0) ?></td>
+                                                                            <td class="text-end">
+                                                                                <span class="badge badge-readable <?= ($price >= ($r['sma50'] ?? 0)) ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?>">
                                                                                     <?= ($price >= ($r['sma50'] ?? 0)) ? 'Above' : 'Below' ?>
                                                                                 </span>
                                                                             </td>
                                                                         </tr>
-                                                                        <tr>
-                                                                            <td class="text-muted ps-0">SMA 200</td>
-                                                                            <td class="text-end fw-semibold"><?= $fmtPrice($r['sma200'] ?? 0) ?></td>
-                                                                            <td class="text-end pe-0">
-                                                                                <span class="badge <?= ($price >= ($r['sma200'] ?? 0)) ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?> p-1">
+                                                                        <tr class="border-bottom">
+                                                                            <td>SMA 200</td>
+                                                                            <td class="text-end fw-semibold text-dark"><?= $fmtPrice($r['sma200'] ?? 0) ?></td>
+                                                                            <td class="text-end">
+                                                                                <span class="badge badge-readable <?= ($price >= ($r['sma200'] ?? 0)) ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?>">
                                                                                     <?= ($price >= ($r['sma200'] ?? 0)) ? 'Bull Trend' : 'Bear Filter' ?>
                                                                                 </span>
                                                                             </td>
                                                                         </tr>
                                                                         <tr>
-                                                                            <td class="text-muted ps-0">EMA 50</td>
-                                                                            <td class="text-end fw-semibold"><?= $fmtPrice($r['ema50'] ?? 0) ?></td>
-                                                                            <td class="text-end pe-0 text-muted">Mid Trend</td>
+                                                                            <td>EMA 50</td>
+                                                                            <td class="text-end fw-semibold text-dark"><?= $fmtPrice($r['ema50'] ?? 0) ?></td>
+                                                                            <td class="text-end app-micro-note">Mid Trend</td>
                                                                         </tr>
                                                                     </tbody>
                                                                 </table>
                                                             </div>
 
-                                                            <div class="border-top pt-2">
-                                                                <div class="text-muted mb-1" style="font-size: 0.72rem;">Rentang Swing (50 Bar):</div>
-                                                                <div class="d-flex justify-content-between font-monospace" style="font-size: 0.75rem;">
+                                                            <div class="border-top pt-3 mt-1">
+                                                                <div class="app-micro-note mb-1">Rentang Swing (50 Bar):</div>
+                                                                <div class="d-flex justify-content-between app-micro-note app-num">
                                                                     <span>Low: <strong class="text-danger"><?= $fmtPrice($r['swing_low'] ?? 0) ?></strong></span>
                                                                     <span>High: <strong class="text-success"><?= $fmtPrice($r['swing_high'] ?? 0) ?></strong></span>
                                                                 </div>
@@ -538,22 +536,22 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                                                 <!-- Quadrant 2: Momentum & Oscillator (RSI, MACD & Orderflow) -->
                                                 <div class="col-12 col-lg-6 col-xl-3">
                                                     <div class="card border-0 shadow-sm h-100 bg-white">
-                                                        <div class="card-header bg-white py-2 px-3 border-bottom d-flex align-items-center justify-content-between">
-                                                            <div class="fw-bold small text-dark d-flex align-items-center gap-1">
-                                                                <i class="bi bi-activity text-info"></i> Momentum & Orderflow
+                                                        <div class="card-header app-card-header d-flex align-items-center justify-content-between gap-2">
+                                                            <div class="fw-bold text-dark d-flex align-items-center gap-1" style="font-size: 0.9rem;">
+                                                                <i class="bi bi-activity text-info"></i> Momentum &amp; Orderflow
                                                             </div>
-                                                            <span class="badge bg-light text-dark border" style="font-size: 0.7rem;">
-                                                                RSI & MACD
+                                                            <span class="badge bg-light text-dark border badge-readable">
+                                                                RSI &amp; MACD
                                                             </span>
                                                         </div>
-                                                        <div class="card-body p-3 small">
+                                                        <div class="card-body p-3">
                                                             <!-- RSI 14 Gauge -->
                                                             <div class="mb-3">
-                                                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                                                    <span class="text-muted">RSI (14):</span>
-                                                                    <strong class="font-monospace <?= $r['rsi'] <= 35 ? 'text-success' : ($r['rsi'] >= 70 ? 'text-danger' : 'text-primary') ?>">
+                                                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                                                    <span class="app-label">RSI (14):</span>
+                                                                    <strong class="app-num <?= $r['rsi'] <= 35 ? 'text-success' : ($r['rsi'] >= 70 ? 'text-danger' : 'text-primary') ?>">
                                                                         <?= $r['rsi'] ?> 
-                                                                        <span class="badge <?= $r['rsi'] <= 35 ? 'bg-success' : ($r['rsi'] >= 70 ? 'bg-danger' : 'bg-primary') ?> ms-1 p-1" style="font-size: 0.65rem;">
+                                                                        <span class="badge badge-readable <?= $r['rsi'] <= 35 ? 'bg-success' : ($r['rsi'] >= 70 ? 'bg-danger' : 'bg-primary') ?> ms-1">
                                                                             <?= $r['rsi_status'] ?>
                                                                         </span>
                                                                     </strong>
@@ -562,26 +560,26 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                                                                     <div class="progress-bar <?= $r['rsi'] <= 35 ? 'bg-success' : ($r['rsi'] >= 70 ? 'bg-danger' : 'bg-primary') ?>" 
                                                                          style="width: <?= min(100, max(0, $r['rsi'])) ?>%;"></div>
                                                                 </div>
-                                                                <div class="d-flex justify-content-between text-muted mt-1" style="font-size: 0.65rem;">
-                                                                    <span>0 (Oversold &le;30)</span>
+                                                                <div class="d-flex justify-content-between app-micro-note mt-2">
+                                                                    <span>0 (OS &le;30)</span>
                                                                     <span>50 (Netral)</span>
-                                                                    <span>100 (Overbought &ge;70)</span>
+                                                                    <span>100 (OB &ge;70)</span>
                                                                 </div>
                                                             </div>
 
                                                             <!-- MACD Metrics -->
-                                                            <div class="mb-3 border-top pt-2">
-                                                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                                                    <span class="text-muted">MACD (12,26,9):</span>
+                                                            <div class="mb-3 border-top pt-3">
+                                                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                                                    <span class="app-label">MACD (12,26,9):</span>
                                                                     <?php if ($r['macd_cross'] === 'BULLISH_CROSS'): ?>
-                                                                        <span class="badge bg-info text-white p-1">🚀 Bullish Golden Cross</span>
+                                                                        <span class="badge bg-info text-dark badge-readable">🚀 Bullish Golden Cross</span>
                                                                     <?php elseif ($r['macd_cross'] === 'BEARISH_CROSS'): ?>
-                                                                        <span class="badge bg-danger text-white p-1">⚠️ Bearish Cross</span>
+                                                                        <span class="badge bg-danger text-white badge-readable">⚠️ Bearish Cross</span>
                                                                     <?php else: ?>
-                                                                        <span class="badge bg-light text-dark border p-1"><?= $r['macd_hist'] >= 0 ? 'Hist +' : 'Hist -' ?></span>
+                                                                        <span class="badge bg-light text-dark border badge-readable"><?= $r['macd_hist'] >= 0 ? 'Hist +' : 'Hist -' ?></span>
                                                                     <?php endif; ?>
                                                                 </div>
-                                                                <div class="d-flex justify-content-between font-monospace text-muted" style="font-size: 0.72rem;">
+                                                                <div class="d-flex justify-content-between app-micro-note app-num">
                                                                     <span>Line: <strong class="text-dark"><?= $r['macd'] ?></strong></span>
                                                                     <span>Sig: <strong class="text-dark"><?= $r['macd_signal'] ?></strong></span>
                                                                     <span>Hist: <strong class="<?= $r['macd_hist'] >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($r['macd_hist'] >= 0 ? '+' : '') . $r['macd_hist'] ?></strong></span>
@@ -589,18 +587,18 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                                                             </div>
 
                                                             <!-- Taker Volume Orderflow -->
-                                                            <div class="border-top pt-2">
-                                                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                                                    <span class="text-muted">Taker Buy Orderflow:</span>
-                                                                    <strong class="text-success font-monospace"><?= $r['buy_ratio'] ?>% Buy</strong>
+                                                            <div class="border-top pt-3">
+                                                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                                                    <span class="app-label">Taker Buy Orderflow:</span>
+                                                                    <strong class="text-success app-num"><?= $r['buy_ratio'] ?>% Buy</strong>
                                                                 </div>
-                                                                <div class="progress" style="height: 6px;">
+                                                                <div class="progress" style="height: 7px;">
                                                                     <div class="progress-bar bg-success" style="width: <?= $r['buy_ratio'] ?>%;"></div>
                                                                     <div class="progress-bar bg-danger" style="width: <?= max(0, 100 - $r['buy_ratio']) ?>%;"></div>
                                                                 </div>
-                                                                <div class="d-flex justify-content-between text-muted mt-1" style="font-size: 0.68rem;">
-                                                                    <span class="text-success">Buyer <?= $r['buy_ratio'] ?>%</span>
-                                                                    <span class="text-danger">Seller <?= round(100 - $r['buy_ratio'], 1) ?>%</span>
+                                                                <div class="d-flex justify-content-between app-micro-note app-num mt-2">
+                                                                    <span class="text-success fw-semibold">Buyer <?= $r['buy_ratio'] ?>%</span>
+                                                                    <span class="text-danger fw-semibold">Seller <?= round(100 - $r['buy_ratio'], 1) ?>%</span>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -610,53 +608,53 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                                                 <!-- Quadrant 3: Fibonacci Retracement & Golden Pocket Grid -->
                                                 <div class="col-12 col-lg-6 col-xl-3">
                                                     <div class="card border-0 shadow-sm h-100 bg-white">
-                                                        <div class="card-header bg-white py-2 px-3 border-bottom d-flex align-items-center justify-content-between">
-                                                            <div class="fw-bold small text-dark d-flex align-items-center gap-1">
+                                                        <div class="card-header app-card-header d-flex align-items-center justify-content-between gap-2">
+                                                            <div class="fw-bold text-dark d-flex align-items-center gap-1" style="font-size: 0.9rem;">
                                                                 <i class="bi bi-segmented-nav text-warning"></i> Fibonacci Retracement
                                                             </div>
                                                             <?php if (!empty($r['in_golden_pocket'])): ?>
-                                                                <span class="badge bg-warning text-dark fw-bold px-2 py-1 pulse-subtle" style="font-size: 0.68rem;">
+                                                                <span class="badge bg-warning text-dark fw-bold badge-readable pulse-subtle">
                                                                     🎯 Golden Pocket
                                                                 </span>
                                                             <?php endif; ?>
                                                         </div>
-                                                        <div class="card-body p-3 small">
+                                                        <div class="card-body p-3">
                                                             <div class="table-responsive">
-                                                                <table class="table table-sm table-borderless mb-2 font-monospace" style="font-size: 0.75rem;">
+                                                                <table class="table table-borderless app-kv-table align-middle mb-2 app-num">
                                                                     <tbody>
-                                                                        <tr class="text-muted">
+                                                                        <tr class="border-bottom">
                                                                             <td>0.0% (High)</td>
-                                                                            <td class="text-end"><?= $fmtPrice($r['swing_high'] ?? 0) ?></td>
+                                                                            <td class="text-end fw-semibold"><?= $fmtPrice($r['swing_high'] ?? 0) ?></td>
                                                                         </tr>
-                                                                        <tr>
-                                                                            <td class="text-muted">23.6% Fib</td>
+                                                                        <tr class="border-bottom">
+                                                                            <td>23.6% Fib</td>
                                                                             <td class="text-end"><?= $fmtPrice($r['fib_levels']['level_236'] ?? 0) ?></td>
                                                                         </tr>
-                                                                        <tr>
-                                                                            <td class="text-muted">38.2% Fib</td>
+                                                                        <tr class="border-bottom">
+                                                                            <td>38.2% Fib</td>
                                                                             <td class="text-end"><?= $fmtPrice($r['fib_levels']['level_382'] ?? 0) ?></td>
                                                                         </tr>
-                                                                        <tr class="<?= !empty($r['in_golden_pocket']) ? 'table-warning fw-bold text-dark rounded' : '' ?>">
-                                                                            <td><span class="badge bg-warning-subtle text-dark p-1">50.0% Pocket</span></td>
-                                                                            <td class="text-end"><?= $fmtPrice($r['fib_levels']['level_500'] ?? 0) ?></td>
+                                                                        <tr class="border-bottom <?= !empty($r['in_golden_pocket']) ? 'table-warning fw-bold text-dark' : '' ?>">
+                                                                            <td><span class="badge bg-warning-subtle text-dark badge-readable">50.0% Pocket</span></td>
+                                                                            <td class="text-end fw-semibold"><?= $fmtPrice($r['fib_levels']['level_500'] ?? 0) ?></td>
                                                                         </tr>
-                                                                        <tr class="<?= !empty($r['in_golden_pocket']) ? 'table-warning fw-bold text-dark rounded' : '' ?>">
-                                                                            <td><span class="badge bg-warning text-dark p-1">61.8% Golden</span></td>
-                                                                            <td class="text-end"><?= $fmtPrice($r['fib_levels']['level_618'] ?? 0) ?></td>
+                                                                        <tr class="border-bottom <?= !empty($r['in_golden_pocket']) ? 'table-warning fw-bold text-dark' : '' ?>">
+                                                                            <td><span class="badge bg-warning text-dark badge-readable">61.8% Golden</span></td>
+                                                                            <td class="text-end fw-semibold"><?= $fmtPrice($r['fib_levels']['level_618'] ?? 0) ?></td>
                                                                         </tr>
-                                                                        <tr>
-                                                                            <td class="text-muted">78.6% Fib (Cut)</td>
+                                                                        <tr class="border-bottom">
+                                                                            <td>78.6% Fib (Cut)</td>
                                                                             <td class="text-end"><?= $fmtPrice($r['fib_levels']['level_786'] ?? 0) ?></td>
                                                                         </tr>
-                                                                        <tr class="text-muted">
+                                                                        <tr>
                                                                             <td>100.0% (Low)</td>
-                                                                            <td class="text-end"><?= $fmtPrice($r['swing_low'] ?? 0) ?></td>
+                                                                            <td class="text-end fw-semibold"><?= $fmtPrice($r['swing_low'] ?? 0) ?></td>
                                                                         </tr>
                                                                     </tbody>
                                                                 </table>
                                                             </div>
                                                             <?php if (!empty($r['in_golden_pocket'])): ?>
-                                                                <div class="alert alert-warning py-1 px-2 mb-0 small text-center" style="font-size: 0.72rem;">
+                                                                <div class="alert alert-warning py-2 px-3 mb-0 app-micro-note text-center fw-semibold">
                                                                     <i class="bi bi-star-fill text-warning me-1"></i>Harga sedang berada di zona rebound terkuat (50% - 61.8%)!
                                                                 </div>
                                                             <?php endif; ?>
@@ -667,36 +665,36 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                                                 <!-- Quadrant 4: Actionable Trading Plan & Position Sizing -->
                                                 <div class="col-12 col-lg-6 col-xl-3">
                                                     <div class="card border-0 shadow-sm h-100 bg-white">
-                                                        <div class="card-header bg-white py-2 px-3 border-bottom d-flex align-items-center justify-content-between">
-                                                            <div class="fw-bold small text-dark d-flex align-items-center gap-1">
-                                                                <i class="bi bi-shield-check text-success"></i> Trading Plan & Risk Plan
+                                                        <div class="card-header app-card-header d-flex align-items-center justify-content-between gap-2">
+                                                            <div class="fw-bold text-dark d-flex align-items-center gap-1" style="font-size: 0.9rem;">
+                                                                <i class="bi bi-shield-check text-success"></i> Trading Plan &amp; Risk Plan
                                                             </div>
-                                                            <span class="badge bg-primary px-2 py-1 font-monospace" style="font-size: 0.7rem;">
+                                                            <span class="badge bg-primary badge-readable app-num">
                                                                 R:R 1:<?= $rr ?>
                                                             </span>
                                                         </div>
-                                                        <div class="card-body p-3 small font-monospace">
-                                                            <div class="mb-2">
-                                                                <div class="text-muted" style="font-size: 0.7rem;">Zona Entry Disarankan:</div>
-                                                                <div class="fw-bold text-primary">
+                                                        <div class="card-body p-3">
+                                                            <div class="mb-3">
+                                                                <div class="app-micro-note mb-1">Zona Entry Disarankan:</div>
+                                                                <div class="fw-bold text-primary app-num" style="font-size: 0.92rem;">
                                                                     <?= $fmtPrice($r['entry_range']['low']) ?> - <?= $fmtPrice($r['entry_range']['high']) ?>
                                                                 </div>
                                                             </div>
 
-                                                            <div class="d-flex justify-content-between mb-2">
+                                                            <div class="d-flex justify-content-between gap-2 mb-3 app-num">
                                                                 <div>
-                                                                    <div class="text-muted" style="font-size: 0.7rem;">Stop Loss (-<?= $riskPct ?>%):</div>
+                                                                    <div class="app-micro-note">Stop Loss (-<?= $riskPct ?>%):</div>
                                                                     <strong class="text-danger"><?= $fmtPrice($r['stop_loss']) ?></strong>
                                                                 </div>
                                                                 <div class="text-end">
-                                                                    <div class="text-muted" style="font-size: 0.7rem;">Target TP1 (+<?= $upside ?>%):</div>
+                                                                    <div class="app-micro-note">Target TP1 (+<?= $upside ?>%):</div>
                                                                     <strong class="text-success"><?= $fmtPrice($r['target_tp1']) ?></strong>
                                                                 </div>
                                                             </div>
 
-                                                            <div class="mb-3">
-                                                                <div class="text-muted" style="font-size: 0.7rem;">Target Runner TP2:</div>
-                                                                <strong class="text-info"><?= $fmtPrice($r['target_tp2']) ?></strong>
+                                                            <div class="mb-3 app-num">
+                                                                <div class="app-micro-note">Target Runner TP2:</div>
+                                                                <strong class="text-primary"><?= $fmtPrice($r['target_tp2']) ?></strong>
                                                             </div>
 
                                                             <!-- Position Sizing Simulation Table (2% Risk Rule) -->
@@ -743,21 +741,21 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
                                                                     $rew2Str = '+$' . number_format($rewardTp1_2, 1);
                                                                 }
                                                             ?>
-                                                            <div class="border-top pt-2">
-                                                                <div class="text-muted mb-1 fw-bold d-flex justify-content-between align-items-center" style="font-size: 0.68rem; font-family: sans-serif;">
+                                                            <div class="border-top pt-3">
+                                                                <div class="app-label mb-2 d-flex justify-content-between align-items-center gap-1 flex-wrap">
                                                                     <span><i class="bi bi-calculator me-1"></i>Simulasi Spot (Risk 2%):</span>
-                                                                    <span class="badge bg-success-subtle text-success border border-success-subtle p-1" style="font-size: 0.62rem;">Spot 1x Non-Leverage</span>
+                                                                    <span class="badge bg-success-subtle text-success border border-success-subtle badge-readable">Spot 1x</span>
                                                                 </div>
-                                                                <div class="bg-light p-2 rounded small" style="font-size: 0.72rem;">
+                                                                <div class="app-stat-tile p-3 app-micro-note app-num">
                                                                     <div class="d-flex justify-content-between mb-1">
                                                                         <span><?= $lbl1 ?></span>
                                                                         <strong class="text-dark"><?= $pos1Str ?></strong>
                                                                     </div>
-                                                                    <div class="d-flex justify-content-between text-success">
+                                                                    <div class="d-flex justify-content-between text-success mb-2">
                                                                         <span>Profit TP1:</span>
                                                                         <strong><?= $rew1Str ?></strong>
                                                                     </div>
-                                                                    <hr class="my-1">
+                                                                    <hr class="my-2">
                                                                     <div class="d-flex justify-content-between mb-1">
                                                                         <span><?= $lbl2 ?></span>
                                                                         <strong class="text-dark"><?= $pos2Str ?></strong>
@@ -775,16 +773,16 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
 
                                             <!-- Full Factors Checklist -->
                                             <?php if (!empty($r['confluences'])): ?>
-                                                <div class="mt-3 bg-white p-3 rounded shadow-sm border">
-                                                    <div class="fw-bold small text-dark mb-2 d-flex align-items-center gap-1">
-                                                        <i class="bi bi-check2-all text-success fs-6"></i> Seluruh Faktor Confluence Terverifikasi (Skor <?= $score ?>/100):
+                                                <div class="mt-4 bg-white p-3 p-md-4 rounded shadow-sm border">
+                                                    <div class="fw-bold text-dark mb-3 d-flex align-items-center gap-2" style="font-size: 0.94rem;">
+                                                        <i class="bi bi-check2-all text-success fs-5"></i> Seluruh Faktor Confluence Terverifikasi (Skor <?= $score ?>/100):
                                                     </div>
-                                                    <div class="row g-2">
+                                                    <div class="row app-grid-wide">
                                                         <?php foreach ($r['confluences'] as $cItem): ?>
                                                             <div class="col-12 col-md-6 col-lg-4">
-                                                                <div class="d-flex align-items-center gap-2 p-2 rounded bg-light border-start border-success border-3">
-                                                                    <i class="bi bi-check-circle-fill text-success"></i>
-                                                                    <span class="small text-dark fw-medium"><?= Html::encode($cItem) ?></span>
+                                                                <div class="app-stat-tile d-flex align-items-center gap-2">
+                                                                    <i class="bi bi-check-circle-fill text-success flex-shrink-0"></i>
+                                                                    <span class="text-dark fw-semibold" style="font-size: 0.875rem;"><?= Html::encode($cItem) ?></span>
                                                                 </div>
                                                             </div>
                                                         <?php endforeach; ?>
@@ -834,15 +832,16 @@ $this->params['breadcrumbs'][] = 'Confluence Strategy';
     100% { transform: scale(1); }
 }
 .score-circle-sm {
-    width: 28px;
-    height: 28px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     border: 2px solid;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     font-weight: 700;
+    flex-shrink: 0;
 }
 .hover-primary:hover {
     color: #0d6efd !important;

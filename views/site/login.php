@@ -36,12 +36,12 @@ $this->title = 'Masuk ke Platform - Stock Analyzer Pro';
                                     <div class="fw-bold fs-5 text-white lh-1">
                                         Stock Analyzer <span class="text-cyan-accent">Pro</span>
                                     </div>
-                                    <span class="text-slate-400" style="font-size: 0.72rem; letter-spacing: 0.02em;">
+                                    <span class="text-slate-300" style="font-size: 0.78rem; letter-spacing: 0.03em;">
                                         QUANTITATIVE MARKET RADAR
                                     </span>
                                 </div>
                             </div>
-                            <p class="text-slate-300 small mb-0" style="line-height: 1.5; font-size: 0.84rem;">
+                            <p class="text-slate-300 mb-0" style="line-height: 1.6; font-size: 0.875rem;">
                                 Platform intelijen pasar Wall Street &amp; deteksi konfluensi volume akumulasi institusional 24/7.
                             </p>
                         </div>
@@ -49,24 +49,24 @@ $this->title = 'Masuk ke Platform - Stock Analyzer Pro';
                         <!-- Live Terminal Snapshot Widget -->
                         <div class="position-relative z-2 my-4 d-none d-md-block">
                             <div class="auth-terminal-widget p-3 rounded-3 mb-3">
-                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                                     <div class="d-inline-flex align-items-center gap-1.5">
                                         <span class="live-pulse-dot"></span>
-                                        <span class="small fw-bold text-white text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">RADAR VOLUME AKTIF</span>
+                                        <span class="fw-bold text-white text-uppercase" style="font-size: 0.76rem; letter-spacing: 0.04em;">RADAR VOLUME AKTIF</span>
                                     </div>
-                                    <span class="badge bg-white bg-opacity-25 text-white fw-bold" style="font-size: 0.68rem;">8,000+ Saham US</span>
+                                    <span class="badge badge-readable bg-white bg-opacity-25 text-white fw-bold app-num">8,000+ Saham US</span>
                                 </div>
                                 <div class="d-flex align-items-center justify-content-between text-white mb-2">
                                     <div>
-                                        <div class="fw-bold fs-6">NVDA <span class="badge bg-white bg-opacity-20 text-white ms-1 fw-bold" style="font-size: 0.65rem;">1D</span></div>
-                                        <div class="text-slate-300" style="font-size: 0.72rem;">Confluence Breakout</div>
+                                        <div class="fw-bold fs-6">NVDA <span class="badge badge-readable bg-white bg-opacity-20 text-white ms-1 fw-bold">1D</span></div>
+                                        <div class="text-slate-300" style="font-size: 0.8rem;">Confluence Breakout</div>
                                     </div>
-                                    <div class="text-end">
+                                    <div class="text-end app-num">
                                         <div class="fw-bold text-white">$143.50</div>
-                                        <div class="badge text-white px-2 py-0.5 fw-bold" style="background-color: #059669 !important; font-size: 0.68rem;">+3.8%</div>
+                                        <div class="badge badge-readable text-white fw-bold" style="background-color: #059669 !important;">+3.8%</div>
                                     </div>
                                 </div>
-                                <div class="pt-2 border-top border-white border-opacity-10 d-flex justify-content-between text-slate-300" style="font-size: 0.72rem;">
+                                <div class="pt-2 border-top border-white border-opacity-10 d-flex justify-content-between gap-2 text-slate-300 app-num" style="font-size: 0.78rem;">
                                     <span><i class="bi bi-lightning-charge-fill text-warning me-1"></i>RVOL: <strong class="text-white">2.4x</strong></span>
                                     <span><i class="bi bi-bullseye text-cyan me-1"></i>TP: <strong class="text-white">$158.00</strong></span>
                                     <span><i class="bi bi-shield-check text-emerald me-1"></i>R:R: <strong class="text-white">1:2.5</strong></span>
@@ -77,19 +77,19 @@ $this->title = 'Masuk ke Platform - Stock Analyzer Pro';
                             <div class="d-flex flex-column gap-2.5 auth-feature-list">
                                 <div class="d-flex align-items-start gap-2">
                                     <span class="feature-icon-bullet text-emerald"><i class="bi bi-check2-circle"></i></span>
-                                    <div class="text-slate-300" style="font-size: 0.8rem;">
+                                    <div class="text-slate-300" style="font-size: 0.84rem; line-height: 1.5;">
                                         <strong class="text-white">Real-Time Volume Breakout:</strong> Deteksi dini lonjakan volume institusi.
                                     </div>
                                 </div>
                                 <div class="d-flex align-items-start gap-2">
                                     <span class="feature-icon-bullet text-info"><i class="bi bi-check2-circle"></i></span>
-                                    <div class="text-slate-300" style="font-size: 0.8rem;">
+                                    <div class="text-slate-300" style="font-size: 0.84rem; line-height: 1.5;">
                                         <strong class="text-white">Trading Plan Disiplin:</strong> Kalkulasi level Entry, TP, &amp; SL otomatis.
                                     </div>
                                 </div>
                                 <div class="d-flex align-items-start gap-2">
                                     <span class="feature-icon-bullet text-warning"><i class="bi bi-check2-circle"></i></span>
-                                    <div class="text-slate-300" style="font-size: 0.8rem;">
+                                    <div class="text-slate-300" style="font-size: 0.84rem; line-height: 1.5;">
                                         <strong class="text-white">Averaging &amp; Portfolio:</strong> Manajemen risiko modal &amp; kalkulator DCA.
                                     </div>
                                 </div>
@@ -97,7 +97,7 @@ $this->title = 'Masuk ke Platform - Stock Analyzer Pro';
                         </div>
 
                         <!-- Sidebar Footer -->
-                        <div class="position-relative z-2 pt-3 border-top border-white border-opacity-10 text-slate-400 d-flex align-items-center gap-1.5" style="font-size: 0.75rem;">
+                        <div class="position-relative z-2 pt-3 border-top border-white border-opacity-10 text-slate-300 d-flex align-items-center gap-1.5" style="font-size: 0.8rem; line-height: 1.45;">
                             <i class="bi bi-shield-lock-fill text-emerald"></i>
                             <span>Enkripsi 256-Bit SSL &bull; Kontrol Akses Terverifikasi</span>
                         </div>
@@ -109,14 +109,14 @@ $this->title = 'Masuk ke Platform - Stock Analyzer Pro';
                     <div class="col-md-7 p-4 p-lg-5 d-flex flex-column justify-content-center bg-white">
                         <div class="mb-4">
                             <div class="d-flex align-items-center justify-content-between mb-2">
-                                <span class="badge auth-badge-pill">
+                                <span class="badge auth-badge-pill badge-readable">
                                     <i class="bi bi-person-badge me-1 text-primary"></i> Portal Akses Trader
                                 </span>
                             </div>
-                            <h2 class="h3 fw-bold text-slate-900 mb-1" style="color: #0f172a; letter-spacing: -0.02em;">
-                                Selamat Datang Kembali
-                            </h2>
-                            <p class="text-slate-700 small mb-0" style="color: #334155; font-weight: 500;">
+                            <h1 class="h3 fw-bold text-slate-900 mb-1" style="color: #0f172a; letter-spacing: -0.02em;">
+                                Login <span class="fw-semibold fs-5" style="color: #475569;">&mdash; Selamat Datang Kembali</span>
+                            </h1>
+                            <p class="text-slate-700 mb-0" style="color: #334155; font-size: 0.9rem; font-weight: 500; line-height: 1.55;">
                                 Masukkan kredensial akun untuk mengakses terminal analisis saham Anda.
                             </p>
                         </div>

@@ -46,96 +46,107 @@ $tfList = [
 ?>
 
 <!-- Header Saham & Aksi Cepat -->
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
-    <div>
-        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-            <h1 class="h3 mb-0 fw-bold text-dark"><?= Html::encode($stock->symbol) ?></h1>
-            <span class="badge bg-light text-secondary border fs-6"><?= Html::encode($stock->exchange ?? 'US') ?></span>
-            <?php if (!empty($stock->sector)): ?>
-                <span class="badge bg-secondary fs-7"><?= Html::encode($stock->sector) ?></span>
-            <?php endif; ?>
-            <?= SignalBadge::widget(['signal' => $currentWeekly->signal ?? null]) ?>
-        </div>
-        <p class="text-muted small mb-0">
-            <?= Html::encode($stock->name) ?>
-            <?php if (!empty($stock->industry)): ?>
-                &bull; Industri: <strong><?= Html::encode($stock->industry) ?></strong>
-            <?php endif; ?>
-            <?php if (!empty($priceStats['date'])): ?>
-                &bull; Terakhir Diperbarui: <strong><?= Html::encode($priceStats['date']) ?></strong>
-            <?php endif; ?>
-        </p>
-    </div>
+<div class="card border-0 shadow-sm mb-4 app-hero-header">
+    <div class="card-body p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 gap-lg-4">
+            <div class="d-flex align-items-start align-items-md-center gap-3" style="max-width: 760px;">
+                <div class="app-hero-icon text-primary bg-primary bg-opacity-10 flex-shrink-0">
+                    <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?>
+                </div>
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+                        <h1 class="app-hero-title mb-0"><?= Html::encode($stock->symbol) ?></h1>
+                        <span class="badge bg-light text-dark border badge-readable"><?= Html::encode($stock->exchange ?? 'US') ?></span>
+                        <?php if (!empty($stock->sector)): ?>
+                            <span class="badge bg-secondary badge-readable"><?= Html::encode($stock->sector) ?></span>
+                        <?php endif; ?>
+                        <?= SignalBadge::widget(['signal' => $currentWeekly->signal ?? null]) ?>
+                    </div>
+                    <p class="app-hero-desc mb-0" style="color: #334155; font-size: 0.92rem; line-height: 1.6;">
+                        <strong><?= Html::encode($stock->name) ?></strong>
+                        <?php if (!empty($stock->industry)): ?>
+                            &bull; Industri: <strong><?= Html::encode($stock->industry) ?></strong>
+                        <?php endif; ?>
+                        <?php if (!empty($priceStats['date'])): ?>
+                            &bull; Terakhir Diperbarui: <strong class="app-num"><?= Html::encode($priceStats['date']) ?></strong>
+                        <?php endif; ?>
+                    </p>
+                </div>
+            </div>
 
-    <!-- Hubungan Antar Modul (Cross-Module Fast Actions) -->
-    <div class="d-flex flex-wrap align-items-center gap-2">
-        <!-- Tombol Get Live Data Yahoo Finance -->
-        <button type="button" id="btn-live-sync" class="btn btn-success btn-sm shadow-sm fw-bold d-inline-flex align-items-center gap-1" data-symbol="<?= Html::encode($stock->symbol) ?>" title="Tarik langsung candle harga & volume harian terbaru dari Yahoo Finance">
-            <span id="btn-live-sync-icon"><?= \app\helpers\SvgHelper::icon('arrow-repeat') ?></span>
-            <span id="btn-live-sync-text">Get Live Data</span>
-        </button>
-        <a href="<?= Url::to(['/stock-learning/detail', 'symbol' => $stock->symbol]) ?>" class="btn btn-warning btn-sm shadow-sm fw-bold text-dark" title="Latih model adaptif Genetic Algorithm untuk mencari parameter trading paling akurat untuk <?= Html::encode($stock->symbol) ?>">
-            <i class="bi bi-cpu"></i> AI Learning
-        </a>
-        <a href="<?= Url::to(['/scanner/backtest', 'symbol' => $stock->symbol]) ?>" class="btn btn-outline-success btn-sm shadow-sm fw-bold" title="Uji Empiris Historis Akumulasi (RVOL, CMF, Persistence) untuk <?= Html::encode($stock->symbol) ?>">
-            <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?> Backtest Akumulasi
-        </a>
-        <a href="#strategy-synthesis-section" class="btn btn-primary btn-sm shadow-sm fw-bold">
-            <?= \app\helpers\SvgHelper::icon('lightning-charge-fill') ?> Keputusan Beli (Multi-Strategi)
-        </a>
-        <a href="<?= Url::to(['/strategy-confluence/detail', 'symbol' => $stock->symbol]) ?>" class="btn btn-outline-danger btn-sm shadow-sm" title="Lihat Confluence Setup A+">
-            <?= \app\helpers\SvgHelper::icon('bullseye') ?> Confluence PRO
-        </a>
-        <a href="<?= Url::to(['/moving-average/detail', 'symbol' => $stock->symbol]) ?>" class="btn btn-outline-primary btn-sm shadow-sm" title="Lihat Setup Moving Average & Level Stop Loss/TP">
-            <?= \app\helpers\SvgHelper::icon('graph-up') ?> Trading Plan MA
-        </a>
-        <a href="<?= Url::to(['/rsi-double-bottom/detail', 'symbol' => $stock->symbol]) ?>" class="btn btn-outline-info btn-sm shadow-sm" title="Lihat Analisis Pola RSI Double Bottom">
-            <?= \app\helpers\SvgHelper::icon('activity') ?> Analisis RSI
-        </a>
-        <?php if (!Yii::$app->user->isGuest): ?>
-            <a href="<?= Url::to(['/portfolio/index']) ?>" class="btn btn-outline-success btn-sm shadow-sm" title="Buka Portofolio">
-                <?= \app\helpers\SvgHelper::icon('briefcase') ?> Portofolio
-            </a>
-        <?php endif; ?>
-        <a href="<?= Url::to(['/scanner/index', 'symbol' => $stock->symbol]) ?>" class="btn btn-outline-secondary btn-sm shadow-sm">
-            <?= \app\helpers\SvgHelper::icon('search') ?> Scanner
-        </a>
-        <?= \app\widgets\BlogQuickPostWidget::widget([
-            'symbol' => $stock->symbol,
-            'stockName' => $stock->name,
-            'timeFrame' => '1D',
-            'strategyName' => 'volume-breakout',
-            'analysisDate' => $priceStats['date'] ?? date('Y-m-d'),
-            'targetElementId' => 'chart-stock',
-            'metrics' => [
-                'current_price' => $currentPrice,
-                'change' => $change,
-                'change_pct' => $changePct,
-                'high' => $priceStats['high'] ?? null,
-                'low' => $priceStats['low'] ?? null,
-                'open' => $priceStats['open'] ?? null,
-                'volume' => $priceStats['volume'] ?? null,
-                'rvol' => $currentWeekly?->rvol ?? null,
-                'buy_ratio' => $currentWeekly?->buy_ratio ? round($currentWeekly->buy_ratio * 100, 1) : null,
-                'sell_ratio' => $currentWeekly?->sell_ratio ? round($currentWeekly->sell_ratio * 100, 1) : null,
-                'score' => $currentWeekly?->score ?? 60,
-                'signal' => $currentWeekly?->signal ?? 'ACCUMULATION',
-            ],
-            'buttonClass' => 'btn btn-outline-warning text-dark btn-sm shadow-sm fw-bold',
-        ]) ?>
+            <!-- Hubungan Antar Modul (Cross-Module Fast Actions) -->
+            <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
+                <!-- Tombol Get Live Data Yahoo Finance -->
+                <button type="button" id="btn-live-sync" class="btn btn-success btn-sm shadow-sm fw-bold d-inline-flex align-items-center gap-1 px-3" data-symbol="<?= Html::encode($stock->symbol) ?>" title="Tarik langsung candle harga & volume harian terbaru dari Yahoo Finance">
+                    <span id="btn-live-sync-icon"><?= \app\helpers\SvgHelper::icon('arrow-repeat') ?></span>
+                    <span id="btn-live-sync-text">Get Live Data</span>
+                </button>
+                <a href="<?= Url::to(['/stock-learning/detail', 'symbol' => $stock->symbol]) ?>" class="btn btn-warning btn-sm shadow-sm fw-bold text-dark px-3" title="Latih model adaptif Genetic Algorithm untuk mencari parameter trading paling akurat untuk <?= Html::encode($stock->symbol) ?>">
+                    <i class="bi bi-cpu"></i> AI Learning
+                </a>
+                <a href="<?= Url::to(['/scanner/backtest', 'symbol' => $stock->symbol]) ?>" class="btn btn-outline-success btn-sm shadow-sm fw-bold px-3" title="Uji Empiris Historis Akumulasi (RVOL, CMF, Persistence) untuk <?= Html::encode($stock->symbol) ?>">
+                    <?= \app\helpers\SvgHelper::icon('graph-up-arrow') ?> Backtest Akumulasi
+                </a>
+                <a href="#strategy-synthesis-section" class="btn btn-primary btn-sm shadow-sm fw-bold px-3">
+                    <?= \app\helpers\SvgHelper::icon('lightning-charge-fill') ?> Keputusan Beli (Multi-Strategi)
+                </a>
+                <a href="<?= Url::to(['/strategy-confluence/detail', 'symbol' => $stock->symbol]) ?>" class="btn btn-outline-danger btn-sm shadow-sm px-3" title="Lihat Confluence Setup A+">
+                    <?= \app\helpers\SvgHelper::icon('bullseye') ?> Confluence PRO
+                </a>
+                <a href="<?= Url::to(['/moving-average/detail', 'symbol' => $stock->symbol]) ?>" class="btn btn-outline-primary btn-sm shadow-sm px-3" title="Lihat Setup Moving Average & Level Stop Loss/TP">
+                    <?= \app\helpers\SvgHelper::icon('graph-up') ?> Trading Plan MA
+                </a>
+                <a href="<?= Url::to(['/rsi-double-bottom/detail', 'symbol' => $stock->symbol]) ?>" class="btn btn-outline-info btn-sm shadow-sm px-3" title="Lihat Analisis Pola RSI Double Bottom">
+                    <?= \app\helpers\SvgHelper::icon('activity') ?> Analisis RSI
+                </a>
+                <?php if (!Yii::$app->user->isGuest): ?>
+                    <a href="<?= Url::to(['/portfolio/index']) ?>" class="btn btn-outline-success btn-sm shadow-sm px-3" title="Buka Portofolio">
+                        <?= \app\helpers\SvgHelper::icon('briefcase') ?> Portofolio
+                    </a>
+                <?php endif; ?>
+                <a href="<?= Url::to(['/scanner/index', 'symbol' => $stock->symbol]) ?>" class="btn btn-outline-secondary btn-sm shadow-sm px-3">
+                    <?= \app\helpers\SvgHelper::icon('search') ?> Scanner
+                </a>
+                <?= \app\widgets\BlogQuickPostWidget::widget([
+                    'symbol' => $stock->symbol,
+                    'stockName' => $stock->name,
+                    'timeFrame' => '1D',
+                    'strategyName' => 'volume-breakout',
+                    'analysisDate' => $priceStats['date'] ?? date('Y-m-d'),
+                    'targetElementId' => 'chart-stock',
+                    'metrics' => [
+                        'current_price' => $currentPrice,
+                        'change' => $change,
+                        'change_pct' => $changePct,
+                        'high' => $priceStats['high'] ?? null,
+                        'low' => $priceStats['low'] ?? null,
+                        'open' => $priceStats['open'] ?? null,
+                        'volume' => $priceStats['volume'] ?? null,
+                        'rvol' => $currentWeekly?->rvol ?? null,
+                        'buy_ratio' => $currentWeekly?->buy_ratio ? round($currentWeekly->buy_ratio * 100, 1) : null,
+                        'sell_ratio' => $currentWeekly?->sell_ratio ? round($currentWeekly->sell_ratio * 100, 1) : null,
+                        'score' => $currentWeekly?->score ?? 60,
+                        'signal' => $currentWeekly?->signal ?? 'ACCUMULATION',
+                    ],
+                    'buttonClass' => 'btn btn-outline-warning text-dark btn-sm shadow-sm fw-bold px-3',
+                ]) ?>
+            </div>
+        </div>
     </div>
 </div>
 
 <!-- Kartu Ringkasan Harga & Metrik Terkini -->
-<div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm bg-light h-100">
-            <div class="card-body p-3">
-                <div class="text-muted small fw-semibold text-uppercase">Harga Terkini</div>
-                <div class="h3 mb-0 fw-bold text-dark">
-                    <?= Yii::$app->formatter->asCurrency($currentPrice) ?>
+<div class="row app-grid-wide mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-indigo">
+            <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                <div>
+                    <div class="kpi-label text-uppercase mb-2">Harga Terkini</div>
+                    <div class="kpi-value text-dark app-num">
+                        <?= Yii::$app->formatter->asCurrency($currentPrice) ?>
+                    </div>
                 </div>
-                <div class="small <?= $changeClass ?> mt-1 fw-bold">
+                <div class="kpi-subtext app-micro-note app-num <?= $changeClass ?> fw-bold">
                     <?= \app\helpers\SvgHelper::icon($changeIcon) ?>
                     <?= ($change >= 0 ? '+' : '') . number_format($change, 2) ?> (<?= ($changePct >= 0 ? '+' : '') . number_format($changePct, 2) ?>%)
                 </div>
@@ -143,47 +154,53 @@ $tfList = [
         </div>
     </div>
 
-    <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm bg-light h-100">
-            <div class="card-body p-3">
-                <div class="text-muted small fw-semibold text-uppercase">Rentang Hari Ini (High / Low)</div>
-                <div class="h5 mb-0 fw-bold text-dark mt-1">
-                    <?php if (!empty($priceStats)): ?>
-                        <?= Yii::$app->formatter->asCurrency($priceStats['high']) ?> <span class="text-muted fw-normal">/</span> <?= Yii::$app->formatter->asCurrency($priceStats['low']) ?>
-                    <?php else: ?>
-                        -
-                    <?php endif; ?>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-cyan">
+            <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                <div>
+                    <div class="kpi-label text-uppercase mb-2">Rentang Hari Ini (High / Low)</div>
+                    <div class="h5 mb-0 fw-bold text-dark app-num">
+                        <?php if (!empty($priceStats)): ?>
+                            <?= Yii::$app->formatter->asCurrency($priceStats['high']) ?> <span class="app-micro-note fw-normal">/</span> <?= Yii::$app->formatter->asCurrency($priceStats['low']) ?>
+                        <?php else: ?>
+                            -
+                        <?php endif; ?>
+                    </div>
                 </div>
-                <div class="small text-muted mt-1">
-                    Open: <strong><?= !empty($priceStats['open']) ? Yii::$app->formatter->asCurrency($priceStats['open']) : '-' ?></strong>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm bg-light h-100">
-            <div class="card-body p-3">
-                <div class="text-muted small fw-semibold text-uppercase">Volume Candle Harian</div>
-                <div class="h5 mb-0 fw-bold text-dark mt-1">
-                    <?= !empty($priceStats['volume']) ? number_format((int) $priceStats['volume']) : '-' ?>
-                </div>
-                <div class="small text-muted mt-1">
-                    Weekly RVOL: <strong><?= $currentWeekly?->rvol !== null ? round($currentWeekly->rvol, 2) . 'x' : '-' ?></strong>
+                <div class="kpi-subtext app-micro-note app-num">
+                    Open: <strong class="text-dark"><?= !empty($priceStats['open']) ? Yii::$app->formatter->asCurrency($priceStats['open']) : '-' ?></strong>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm bg-light h-100">
-            <div class="card-body p-3">
-                <div class="text-muted small fw-semibold text-uppercase">Skor &amp; Sinyal Mingguan</div>
-                <div class="d-flex align-items-center gap-2 mt-1">
-                    <div class="h4 mb-0 fw-bold text-dark"><?= $currentWeekly?->score ?? 0 ?>/100</div>
-                    <div><?= SignalBadge::widget(['signal' => $currentWeekly?->signal ?? null]) ?></div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-amber">
+            <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                <div>
+                    <div class="kpi-label text-uppercase mb-2">Volume Candle Harian</div>
+                    <div class="h4 mb-0 fw-bold text-dark app-num">
+                        <?= !empty($priceStats['volume']) ? number_format((int) $priceStats['volume']) : '-' ?>
+                    </div>
                 </div>
-                <div class="progress mt-2" style="height: 6px;">
+                <div class="kpi-subtext app-micro-note app-num">
+                    Weekly RVOL: <strong class="text-dark"><?= $currentWeekly?->rvol !== null ? round($currentWeekly->rvol, 2) . 'x' : '-' ?></strong>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card-unified card border-0 shadow-sm h-100 kpi-accent-emerald">
+            <div class="card-body p-1 p-md-2 d-flex flex-column justify-content-between gap-2">
+                <div>
+                    <div class="kpi-label text-uppercase mb-2">Skor &amp; Sinyal Mingguan</div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="h4 mb-0 fw-bold text-dark app-num"><?= $currentWeekly?->score ?? 0 ?>/100</div>
+                        <div><?= SignalBadge::widget(['signal' => $currentWeekly?->signal ?? null]) ?></div>
+                    </div>
+                </div>
+                <div class="progress mt-1" style="height: 6px;">
                     <div class="progress-bar bg-<?= ($currentWeekly?->score ?? 0) >= 65 ? 'success' : (($currentWeekly?->score ?? 0) >= 35 ? 'warning' : 'danger') ?>"
                          role="progressbar" style="width: <?= min(100, max(0, $currentWeekly?->score ?? 0)) ?>%"></div>
                 </div>
@@ -196,25 +213,25 @@ $tfList = [
 <!-- 🌟 MULTI-STRATEGY SYNTHESIS & BUY/NO BUY DECISION DASHBOARD               -->
 <!-- ========================================================================= -->
 <div id="strategy-synthesis-section" class="card border-0 shadow-sm mb-4 rounded-3 border-top border-4 border-<?= $consensus['badge'] ?? 'primary' ?>">
-    <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-primary text-white px-2 py-1">Sintesis Multi-Strategi</span>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="badge bg-primary text-white badge-readable">Sintesis Multi-Strategi</span>
                 <h5 class="mb-0 fw-bold text-dark">
                     <?= \app\helpers\SvgHelper::icon('lightning-charge-fill', ['class' => 'text-warning me-1']) ?>
                     Rangkuman Analisis &amp; Keputusan Beli: <?= Html::encode($stock->symbol) ?>
                 </h5>
             </div>
-            <div class="small text-muted mt-1">
-                Pilih strategi &amp; timeframe yang ingin dianalisis, lalu klik <strong>Jalankan Analisis</strong> untuk mendapatkan keputusan presisi.
+            <div class="app-micro-note mt-2">
+                Pilih strategi &amp; timeframe yang ingin dianalisis, lalu klik <strong class="text-dark">Jalankan Analisis</strong> untuk mendapatkan keputusan presisi.
             </div>
         </div>
 
         <!-- 🚀 Form Interaktif: Pilih Strategi + Pilih Timeframe + Tombol RUN -->
-        <form method="get" action="<?= Url::to(['view', 'symbol' => $stock->symbol]) ?>#strategy-synthesis-section" class="d-flex flex-wrap align-items-center gap-2">
+        <form method="get" action="<?= Url::to(['view', 'symbol' => $stock->symbol]) ?>#strategy-synthesis-section" class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
             <!-- Pilihan Strategi -->
             <div class="input-group input-group-sm" style="width: auto;">
-                <span class="input-group-text bg-light text-secondary border">
+                <span class="input-group-text bg-light text-dark border">
                     <?= \app\helpers\SvgHelper::icon('sliders2') ?> Strategi
                 </span>
                 <select name="strategy" class="form-select form-select-sm fw-semibold" style="min-width: 220px;">
@@ -229,7 +246,7 @@ $tfList = [
 
             <!-- Pilihan Timeframe -->
             <div class="input-group input-group-sm" style="width: auto;">
-                <span class="input-group-text bg-light text-secondary border">
+                <span class="input-group-text bg-light text-dark border">
                     <?= \app\helpers\SvgHelper::icon('clock-history') ?> TF
                 </span>
                 <select name="timeframe" class="form-select form-select-sm fw-semibold" style="min-width: 130px;">
@@ -242,7 +259,7 @@ $tfList = [
             </div>
 
             <!-- Tombol RUN ANALISIS (Execute Scan) -->
-            <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-sm d-flex align-items-center gap-1">
+            <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4 fw-bold shadow-sm d-inline-flex align-items-center gap-1">
                 <?= \app\helpers\SvgHelper::icon('play-fill') ?> Jalankan Analisis (RUN)
             </button>
 
@@ -252,64 +269,78 @@ $tfList = [
                 ? Url::to(array_merge($strategies[$activeStrategy]['scan_url'], ['timeframe' => $activeTf]))
                 : Url::to(['/strategy-confluence/index', 'symbol' => $stock->symbol, 'timeframe' => $activeTf]);
             ?>
-            <a href="<?= $targetScannerUrl ?>" class="btn btn-sm btn-outline-success rounded-pill fw-semibold shadow-xs" title="Buka scanner penuh dengan filter saham ini">
+            <a href="<?= $targetScannerUrl ?>" class="btn btn-sm btn-outline-success rounded-pill fw-semibold shadow-sm px-3" title="Buka scanner penuh dengan filter saham ini">
                 <?= \app\helpers\SvgHelper::icon('search') ?> Buka di Scanner
             </a>
         </form>
     </div>
     <div class="card-body p-3 p-md-4">
         <!-- Banner Konsensus: Waktunya Beli atau Tidak -->
-        <div class="alert alert-<?= $consensus['badge'] ?? 'primary' ?> bg-opacity-10 border-<?= $consensus['badge'] ?? 'primary' ?> mb-4 rounded-3 p-3">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div class="d-flex align-items-start gap-3">
-                    <div class="p-2 rounded-circle bg-<?= $consensus['badge'] ?? 'primary' ?> text-white d-flex align-items-center justify-content-center" style="width: 46px; height: 46px;">
-                        <?= \app\helpers\SvgHelper::icon(($consensus['is_buy_time'] ?? false) ? 'check-circle-fill' : 'exclamation-circle-fill', ['class' => 'fs-4']) ?>
-                    </div>
-                    <div>
-                        <div class="text-uppercase small fw-bold text-muted mb-1">Status Keputusan Konsensus:</div>
-                        <h4 class="fw-bold mb-1 <?= ($consensus['is_buy_time'] ?? false) ? 'text-success' : 'text-danger' ?>">
-                            <?= Html::encode($consensus['verdict'] ?? 'WAIT') ?>
-                        </h4>
-                        <div class="fw-semibold text-dark mb-1">
-                            <?= Html::encode($consensus['headline'] ?? '') ?>
+        <div class="alert alert-<?= $consensus['badge'] ?? 'primary' ?> bg-opacity-10 border-<?= $consensus['badge'] ?? 'primary' ?> mb-4 rounded-3 p-3 p-md-4">
+            <div class="row app-grid-wide align-items-center">
+                <div class="col-xl-6 col-12">
+                    <div class="d-flex align-items-start gap-3">
+                        <div class="p-2 rounded-circle bg-<?= $consensus['badge'] ?? 'primary' ?> text-white d-flex align-items-center justify-content-center flex-shrink-0" style="width: 46px; height: 46px;">
+                            <?= \app\helpers\SvgHelper::icon(($consensus['is_buy_time'] ?? false) ? 'check-circle-fill' : 'exclamation-circle-fill', ['class' => 'fs-4']) ?>
                         </div>
-                        <p class="small text-muted mb-0">
-                            <?= Html::encode($consensus['summary'] ?? '') ?>
-                        </p>
+                        <div>
+                            <div class="app-label text-uppercase mb-1">Status Keputusan Konsensus:</div>
+                            <h4 class="fw-bold mb-1 <?= ($consensus['is_buy_time'] ?? false) ? 'text-success' : 'text-danger' ?>">
+                                <?= Html::encode($consensus['verdict'] ?? 'WAIT') ?>
+                            </h4>
+                            <div class="fw-semibold text-dark mb-1">
+                                <?= Html::encode($consensus['headline'] ?? '') ?>
+                            </div>
+                            <p class="app-micro-note mb-0">
+                                <?= Html::encode($consensus['summary'] ?? '') ?>
+                            </p>
+                        </div>
                     </div>
                 </div>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <div class="text-center bg-white px-3 py-2 rounded-3 shadow-xs border">
-                        <div class="small text-muted" style="font-size:0.75rem;">Sinyal Beli</div>
-                        <div class="h4 fw-bold text-success mb-0"><?= $stats['buy_votes'] ?? 0 ?></div>
-                    </div>
-                    <div class="text-center bg-white px-3 py-2 rounded-3 shadow-xs border">
-                        <div class="small text-muted" style="font-size:0.75rem;">Wait / Netral</div>
-                        <div class="h4 fw-bold text-warning mb-0"><?= $stats['neutral_votes'] ?? 0 ?></div>
-                    </div>
-                    <div class="text-center bg-white px-3 py-2 rounded-3 shadow-xs border">
-                        <div class="small text-muted" style="font-size:0.75rem;">Peringatan Jual</div>
-                        <div class="h4 fw-bold text-danger mb-0"><?= $stats['sell_votes'] ?? 0 ?></div>
-                    </div>
-                    <div class="text-center bg-white px-3 py-2 rounded-3 shadow-xs border">
-                        <div class="small text-muted" style="font-size:0.75rem;">Weighted Buy</div>
-                        <div class="h5 fw-bold text-success mb-0"><?= $stats['weighted_buy_ratio'] ?? 0 ?>%</div>
-                    </div>
-                    <div class="text-center bg-white px-3 py-2 rounded-3 shadow-xs border">
-                        <div class="small text-muted" style="font-size:0.75rem;">Market Regime</div>
-                        <?php
-                        $regimeBadge = match($marketRegime) {
-                            'BULL'  => 'success',
-                            'BEAR'  => 'danger',
-                            default => 'secondary',
-                        };
-                        $regimeIcon = match($marketRegime) {
-                            'BULL'  => '📈',
-                            'BEAR'  => '📉',
-                            default => '➡️',
-                        };
-                        ?>
-                        <div class="mt-1"><span class="badge bg-<?= $regimeBadge ?>"><?= $regimeIcon ?> <?= Html::encode($marketRegime) ?></span></div>
+                <div class="col-xl-6 col-12">
+                    <div class="row app-grid-wide text-center">
+                        <div class="col-6 col-sm-4 col-md">
+                            <div class="app-stat-tile bg-white">
+                                <div class="app-label mb-1">Sinyal Beli</div>
+                                <div class="h4 fw-bold text-success mb-0 app-num"><?= $stats['buy_votes'] ?? 0 ?></div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-4 col-md">
+                            <div class="app-stat-tile bg-white">
+                                <div class="app-label mb-1">Wait / Netral</div>
+                                <div class="h4 fw-bold text-warning-emphasis mb-0 app-num"><?= $stats['neutral_votes'] ?? 0 ?></div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-4 col-md">
+                            <div class="app-stat-tile bg-white">
+                                <div class="app-label mb-1">Peringatan Jual</div>
+                                <div class="h4 fw-bold text-danger mb-0 app-num"><?= $stats['sell_votes'] ?? 0 ?></div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-6 col-md">
+                            <div class="app-stat-tile bg-white">
+                                <div class="app-label mb-1">Weighted Buy</div>
+                                <div class="h5 fw-bold text-success mb-0 app-num"><?= $stats['weighted_buy_ratio'] ?? 0 ?>%</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6 col-md">
+                            <div class="app-stat-tile bg-white">
+                                <div class="app-label mb-1">Market Regime</div>
+                                <?php
+                                $regimeBadge = match($marketRegime) {
+                                    'BULL'  => 'success',
+                                    'BEAR'  => 'danger',
+                                    default => 'secondary',
+                                };
+                                $regimeIcon = match($marketRegime) {
+                                    'BULL'  => '📈',
+                                    'BEAR'  => '📉',
+                                    default => '➡️',
+                                };
+                                ?>
+                                <div class="mt-1"><span class="badge bg-<?= $regimeBadge ?> badge-readable"><?= $regimeIcon ?> <?= Html::encode($marketRegime) ?></span></div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -317,15 +348,15 @@ $tfList = [
 
         <!-- Tabel Ringkasan Tiap Strategi -->
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light text-secondary small text-uppercase">
+            <table class="table table-unified table-hover align-middle mb-0">
+                <thead>
                     <tr>
-                        <th style="width: 25%;">Strategi &amp; Indikator</th>
-                        <th style="width: 15%;">Keputusan / Rekomendasi</th>
-                        <th style="width: 20%;">Sinyal Terdeteksi</th>
-                        <th style="width: 15%;">Area Beli (Entry)</th>
-                        <th style="width: 15%;">Risk / Target TP</th>
-                        <th style="width: 10%;" class="text-end">Aksi Scan</th>
+                        <th style="min-width: 265px;">Strategi &amp; Indikator</th>
+                        <th style="min-width: 175px;">Keputusan / Rekomendasi</th>
+                        <th style="min-width: 210px;">Sinyal Terdeteksi</th>
+                        <th style="min-width: 185px;">Area Beli (Entry)</th>
+                        <th style="min-width: 210px;">Risk / Target TP</th>
+                        <th class="text-end" style="min-width: 120px;">Aksi Scan</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -333,16 +364,16 @@ $tfList = [
                         <tr>
                             <!-- Strategi -->
                             <td>
-                                <div class="d-flex align-items-center gap-2">
-                                    <div class="text-primary bg-light p-2 rounded-2 border">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="text-primary bg-light p-2 rounded-2 border flex-shrink-0">
                                         <?= \app\helpers\SvgHelper::icon($s['icon'] ?? 'graph-up') ?>
                                     </div>
                                     <div>
-                                        <div class="fw-bold text-dark">
-                                            <?= Html::encode($s['name']) ?>
-                                            <span class="badge bg-light text-secondary border small ms-1"><?= Html::encode($s['badge']) ?></span>
+                                        <div class="fw-bold text-dark d-flex flex-wrap align-items-center gap-1 mb-1">
+                                            <span><?= Html::encode($s['name']) ?></span>
+                                            <span class="badge bg-light text-dark border badge-readable"><?= Html::encode($s['badge']) ?></span>
                                         </div>
-                                        <div class="text-muted small" style="font-size: 0.73rem;">
+                                        <div class="app-micro-note">
                                             <?= Html::encode($s['description']) ?>
                                         </div>
                                     </div>
@@ -352,49 +383,49 @@ $tfList = [
                             <!-- Keputusan Beli / Wait / Sell -->
                             <td>
                                 <?php if ($s['action_type'] === 'BUY'): ?>
-                                    <span class="badge bg-success shadow-xs px-2 py-1">
+                                    <span class="badge bg-success badge-readable shadow-xs">
                                         <?= \app\helpers\SvgHelper::icon('check2-circle') ?> WAKTUNYA BELI
                                     </span>
                                 <?php elseif ($s['action_type'] === 'SELL'): ?>
-                                    <span class="badge bg-danger shadow-xs px-2 py-1">
+                                    <span class="badge bg-danger badge-readable shadow-xs">
                                         <?= \app\helpers\SvgHelper::icon('exclamation-triangle') ?> EXIT / JUAL
                                     </span>
                                 <?php else: ?>
-                                    <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">
+                                    <span class="badge bg-secondary-subtle text-dark border badge-readable">
                                         <?= \app\helpers\SvgHelper::icon('hourglass-split') ?> WAIT &amp; SEE
                                     </span>
                                 <?php endif; ?>
-                                <div class="small text-muted mt-1" style="font-size: 0.72rem;">
-                                    Aksi: <strong><?= Html::encode($s['action']) ?></strong>
+                                <div class="app-micro-note mt-2">
+                                    Aksi: <strong class="text-dark"><?= Html::encode($s['action']) ?></strong>
                                 </div>
                             </td>
 
                             <!-- Sinyal Terdeteksi -->
                             <td>
-                                <div class="fw-semibold text-dark small">
+                                <div class="fw-semibold text-dark mb-1" style="font-size: 0.9rem;">
                                     <?= Html::encode($s['signal_title']) ?>
                                 </div>
-                                <div class="small text-muted" style="font-size: 0.72rem;">
-                                    Confidence: <strong><?= $s['score'] ?>/100</strong>
+                                <div class="app-micro-note app-num">
+                                    Confidence: <strong class="text-dark"><?= $s['score'] ?>/100</strong>
                                 </div>
                             </td>
 
                             <!-- Area Beli -->
                             <td>
-                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace small">
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle badge-readable app-num">
                                     <?= Html::encode($s['entry']) ?>
                                 </span>
                             </td>
 
                             <!-- Risk & Target -->
-                            <td>
-                                <div class="small">
+                            <td class="app-num">
+                                <div class="mb-1">
                                     <span class="text-danger fw-semibold">SL: <?= Html::encode($s['stop_loss']) ?></span>
                                 </div>
-                                <div class="small">
+                                <div class="d-flex flex-wrap align-items-center gap-1">
                                     <span class="text-success fw-semibold">TP: <?= Html::encode($s['target']) ?></span>
                                     <?php if ($s['rr_ratio'] !== '-' && $s['rr_ratio'] !== '0x'): ?>
-                                        <span class="badge bg-light text-dark border ms-1" style="font-size: 0.65rem;">R:R <?= Html::encode($s['rr_ratio']) ?></span>
+                                        <span class="badge bg-light text-dark border badge-readable">R:R <?= Html::encode($s['rr_ratio']) ?></span>
                                     <?php endif; ?>
                                 </div>
                                 <?php
@@ -421,8 +452,8 @@ $tfList = [
                                 }
                                 ?>
                                 <?php if ($showTrailing && $trailingStop !== null): ?>
-                                <div class="small mt-1">
-                                    <span class="badge bg-info text-white" style="font-size: 0.65rem;" title="Geser stop loss ke level ini untuk mengunci profit karena harga sudah bergerak naik signifikan">
+                                <div class="mt-2">
+                                    <span class="badge bg-info text-dark badge-readable" title="Geser stop loss ke level ini untuk mengunci profit karena harga sudah bergerak naik signifikan">
                                         🛡️ Trailing SL: $<?= number_format($trailingStop, 2) ?>
                                     </span>
                                 </div>
@@ -430,7 +461,7 @@ $tfList = [
                             </td>
 
                             <!-- Aksi Scan / Detail -->
-                            <td class="text-end">
+                            <td class="text-end text-nowrap">
                                 <div class="btn-group btn-group-sm">
                                     <a href="<?= Url::to($s['url']) ?>" class="btn btn-outline-primary" title="Buka Detail Chart & Analisis Khusus">
                                         <?= \app\helpers\SvgHelper::icon('graph-up') ?>
@@ -452,33 +483,33 @@ $tfList = [
 <!-- 🚨 EXIT SIGNAL MONITOR — Agregasi Sinyal Jual & Take Profit               -->
 <!-- ========================================================================= -->
 <div class="card border-0 shadow-sm mb-4 rounded-3 border-top border-4 border-<?= $exitSignals['badge'] ?? 'success' ?>">
-    <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="d-flex align-items-center gap-2">
+    <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
             <?= \app\helpers\SvgHelper::icon('shield-exclamation', ['class' => 'text-' . ($exitSignals['badge'] ?? 'success') . ' fs-5']) ?>
             <h5 class="mb-0 fw-bold text-dark">Exit Signal Monitor — <?= Html::encode($stock->symbol) ?></h5>
-            <span class="badge bg-<?= $exitSignals['badge'] ?? 'success' ?> ms-1">
+            <span class="badge bg-<?= $exitSignals['badge'] ?? 'success' ?> badge-readable">
                 <?= $exitSignals['active_sell_count'] ?? 0 ?> Sinyal Aktif
             </span>
         </div>
-        <div class="small text-muted">Agregasi sinyal jual/take profit dari seluruh 10 strategi untuk panduan exit &amp; proteksi modal.</div>
+        <div class="app-micro-note">Agregasi sinyal jual/take profit dari seluruh 10 strategi untuk panduan exit &amp; proteksi modal.</div>
     </div>
-    <div class="card-body p-3">
+    <div class="card-body p-3 p-md-4">
         <!-- Rekomendasi Utama -->
-        <div class="alert alert-<?= $exitSignals['badge'] ?? 'success' ?> bg-opacity-10 border-<?= $exitSignals['badge'] ?? 'success' ?> rounded-3 py-2 px-3 mb-3 d-flex align-items-center gap-2">
+        <div class="alert alert-<?= $exitSignals['badge'] ?? 'success' ?> bg-opacity-10 border-<?= $exitSignals['badge'] ?? 'success' ?> rounded-3 p-3 mb-3 d-flex align-items-center gap-2">
             <?= \app\helpers\SvgHelper::icon(($exitSignals['active_sell_count'] ?? 0) > 0 ? 'exclamation-triangle-fill' : 'check-circle-fill', ['class' => 'text-' . ($exitSignals['badge'] ?? 'success')]) ?>
             <strong class="text-<?= $exitSignals['badge'] ?? 'success' ?>"><?= Html::encode($exitSignals['recommendation'] ?? 'Tidak ada sinyal jual aktif') ?></strong>
         </div>
 
         <?php if (!empty($exitSignals['signals'])): ?>
         <div class="table-responsive">
-            <table class="table table-sm table-hover align-middle mb-0">
-                <thead class="table-light text-secondary small text-uppercase">
+            <table class="table table-unified table-hover align-middle mb-0">
+                <thead>
                     <tr>
-                        <th>Strategi</th>
-                        <th>Sinyal / Pola</th>
-                        <th>Aksi</th>
-                        <th>Tingkat Urgensi</th>
-                        <th>Level Proteksi (SL)</th>
+                        <th style="min-width: 175px;">Strategi</th>
+                        <th style="min-width: 215px;">Sinyal / Pola</th>
+                        <th style="min-width: 135px;">Aksi</th>
+                        <th style="min-width: 145px;">Tingkat Urgensi</th>
+                        <th style="min-width: 165px;">Level Proteksi (SL)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -487,23 +518,23 @@ $tfList = [
                     $urgencyBadge = match($sig['urgency'] ?? 'LOW') {
                         'URGENT' => 'danger',
                         'HIGH'   => 'warning text-dark',
-                        'NORMAL' => 'info text-white',
+                        'NORMAL' => 'info text-dark',
                         default  => 'secondary',
                     };
                     ?>
                     <tr>
-                        <td class="fw-semibold small"><?= Html::encode($sig['strategy'] ?? '-') ?></td>
-                        <td class="small"><?= Html::encode($sig['signal_title'] ?? '-') ?></td>
-                        <td><span class="badge bg-danger"><?= Html::encode($sig['action'] ?? 'SELL') ?></span></td>
-                        <td><span class="badge bg-<?= $urgencyBadge ?>"><?= Html::encode($sig['urgency'] ?? 'LOW') ?></span></td>
-                        <td class="text-danger fw-semibold small font-monospace"><?= Html::encode($sig['stop_loss'] ?? '-') ?></td>
+                        <td class="fw-semibold text-dark"><?= Html::encode($sig['strategy'] ?? '-') ?></td>
+                        <td><?= Html::encode($sig['signal_title'] ?? '-') ?></td>
+                        <td><span class="badge bg-danger badge-readable"><?= Html::encode($sig['action'] ?? 'SELL') ?></span></td>
+                        <td><span class="badge bg-<?= $urgencyBadge ?> badge-readable"><?= Html::encode($sig['urgency'] ?? 'LOW') ?></span></td>
+                        <td class="text-danger fw-semibold app-num"><?= Html::encode($sig['stop_loss'] ?? '-') ?></td>
                     </tr>
                     <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
         <?php else: ?>
-        <div class="text-center py-2 text-muted small">
+        <div class="text-center py-3 app-micro-note">
             <?= \app\helpers\SvgHelper::icon('check-circle', ['class' => 'text-success me-1']) ?>
             Tidak ada indikator atau pola yang memicu sinyal jual aktif pada saham ini. Posisi aman dipertahankan.
         </div>
@@ -513,41 +544,51 @@ $tfList = [
 
 <?php if ($currentWeekly !== null): ?>
 <div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-2 border-bottom d-flex justify-content-between align-items-center">
-        <strong class="small text-secondary"><?= \app\helpers\SvgHelper::icon('calendar-week', ['class' => 'text-primary me-1']) ?> Analisis Mingguan (Minggu Dimulai: <?= Html::encode($currentWeekly->week_start) ?>)</strong>
-        <span class="badge bg-light text-dark border">Confidence Score: <?= $currentWeekly->score ?>%</span>
+    <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <strong class="text-dark" style="font-size: 0.95rem;"><?= \app\helpers\SvgHelper::icon('calendar-week', ['class' => 'text-primary me-1']) ?> Analisis Mingguan (Minggu Dimulai: <span class="app-num"><?= Html::encode($currentWeekly->week_start) ?></span>)</strong>
+        <span class="badge bg-light text-dark border badge-readable app-num">Confidence Score: <?= $currentWeekly->score ?>%</span>
     </div>
-    <div class="card-body p-3">
-        <div class="row g-3 text-center">
-            <div class="col-4 col-md-2 border-end">
-                <div class="text-muted small">Buy Ratio</div>
-                <div class="fw-bold fs-6 text-success"><?= Yii::$app->formatter->asRatioPercent($currentWeekly->buy_ratio) ?></div>
+    <div class="card-body p-3 p-md-4">
+        <div class="row app-grid-wide text-center">
+            <div class="col-6 col-md-4 col-xl">
+                <div class="app-stat-tile">
+                    <div class="app-label mb-1">Buy Ratio</div>
+                    <div class="fw-bold fs-5 text-success app-num"><?= Yii::$app->formatter->asRatioPercent($currentWeekly->buy_ratio) ?></div>
+                </div>
             </div>
-            <div class="col-4 col-md-2 border-end">
-                <div class="text-muted small">Sell Ratio</div>
-                <div class="fw-bold fs-6 text-danger"><?= Yii::$app->formatter->asRatioPercent($currentWeekly->sell_ratio) ?></div>
+            <div class="col-6 col-md-4 col-xl">
+                <div class="app-stat-tile">
+                    <div class="app-label mb-1">Sell Ratio</div>
+                    <div class="fw-bold fs-5 text-danger app-num"><?= Yii::$app->formatter->asRatioPercent($currentWeekly->sell_ratio) ?></div>
+                </div>
             </div>
-            <div class="col-4 col-md-2 border-end">
-                <div class="text-muted small">Vol Growth</div>
-                <div class="fw-bold fs-6"><?= $currentWeekly->volume_growth !== null ? Yii::$app->formatter->asPercent($currentWeekly->volume_growth) : '-' ?></div>
+            <div class="col-6 col-md-4 col-xl">
+                <div class="app-stat-tile">
+                    <div class="app-label mb-1">Vol Growth</div>
+                    <div class="fw-bold fs-5 text-dark app-num"><?= $currentWeekly->volume_growth !== null ? Yii::$app->formatter->asPercent($currentWeekly->volume_growth) : '-' ?></div>
+                </div>
             </div>
-            <div class="col-6 col-md-3 border-end">
-                <div class="text-muted small">Aktivitas RVOL</div>
-                <div class="fw-bold fs-6 text-primary"><?= $currentWeekly->rvol !== null ? round($currentWeekly->rvol, 2) . 'x Volume Rata-rata' : '-' ?></div>
+            <div class="col-6 col-md-6 col-xl">
+                <div class="app-stat-tile">
+                    <div class="app-label mb-1">Aktivitas RVOL</div>
+                    <div class="fw-bold fs-5 text-primary app-num"><?= $currentWeekly->rvol !== null ? round($currentWeekly->rvol, 2) . 'x Volume Rata-rata' : '-' ?></div>
+                </div>
             </div>
-            <div class="col-6 col-md-3">
-                <div class="text-muted small">Klasifikasi Sinyal</div>
-                <div class="mt-1"><?= SignalBadge::widget(['signal' => $currentWeekly->signal]) ?></div>
+            <div class="col-12 col-md-6 col-xl">
+                <div class="app-stat-tile">
+                    <div class="app-label mb-1">Klasifikasi Sinyal</div>
+                    <div class="mt-1"><?= SignalBadge::widget(['signal' => $currentWeekly->signal]) ?></div>
+                </div>
             </div>
         </div>
 
         <?php if ($currentSignal !== null && count($currentSignal->getReasonList()) > 0): ?>
-            <hr class="my-3">
+            <hr class="my-4">
             <div>
-                <div class="small fw-bold text-muted mb-2"><?= \app\helpers\SvgHelper::icon('check2-circle', ['class' => 'text-success me-1']) ?> Alasan &amp; Konfirmasi Sinyal:</div>
+                <div class="app-label mb-2"><?= \app\helpers\SvgHelper::icon('check2-circle', ['class' => 'text-success me-1']) ?> Alasan &amp; Konfirmasi Sinyal:</div>
                 <div class="d-flex flex-wrap gap-2">
                     <?php foreach ($currentSignal->getReasonList() as $reason): ?>
-                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 py-2 px-3 fw-normal small">
+                        <span class="badge bg-success-subtle text-success border border-success badge-readable fw-normal">
                             <?= \app\helpers\SvgHelper::icon('check-lg', ['class' => 'me-1']) ?> <?= Html::encode($reason) ?>
                         </span>
                     <?php endforeach; ?>
@@ -560,18 +601,18 @@ $tfList = [
 
 <!-- Chart Candlestick & Moving Averages -->
 <div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="card-header app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h5 class="mb-0 fw-bold text-dark">
             <?= \app\helpers\SvgHelper::icon('graph-up', ['class' => 'text-primary me-1']) ?> Grafik Harga &amp; Volume (Candlestick + MA20/MA50/MA200)
         </h5>
-        <div class="d-flex align-items-center gap-2 small">
-            <span class="badge bg-warning text-dark"><span style="color:#ff6600;">■</span> MA20</span>
-            <span class="badge bg-primary text-white"><span style="color:#0066ff;">■</span> MA50</span>
-            <span class="badge bg-secondary text-white"><span style="color:#9b59b6;">■</span> MA200</span>
-            <span class="text-muted ms-2" style="font-size:0.75rem;"><?= \app\helpers\SvgHelper::icon('mouse') ?> Scroll untuk zoom</span>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-warning text-dark badge-readable"><span style="color:#ff6600;">■</span> MA20</span>
+            <span class="badge bg-primary text-white badge-readable"><span style="color:#0066ff;">■</span> MA50</span>
+            <span class="badge bg-secondary text-white badge-readable"><span style="color:#9b59b6;">■</span> MA200</span>
+            <span class="app-micro-note ms-1"><?= \app\helpers\SvgHelper::icon('mouse') ?> Scroll untuk zoom</span>
         </div>
     </div>
-    <div class="card-body p-3">
+    <div class="card-body p-3 p-md-4">
         <div id="chart-stock" style="width:100%;height:520px;"></div>
     </div>
 </div>
@@ -722,12 +763,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
 <!-- Trend Mingguan RVOL & Buying Pressure -->
 <div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+    <div class="card-header app-card-header d-flex justify-content-between align-items-center">
         <h5 class="mb-0 fw-bold text-dark">
             <?= \app\helpers\SvgHelper::icon('bar-chart-steps', ['class' => 'text-info me-1']) ?> Tren Mingguan RVOL &amp; Tekanan Beli (Buying Pressure)
         </h5>
     </div>
-    <div class="card-body p-3">
+    <div class="card-body p-3 p-md-4">
         <div id="chart-weekly-trend" style="width:100%;height:320px;"></div>
     </div>
 </div>
@@ -788,67 +829,78 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 <!-- Riwayat Analisis Mingguan -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-3 border-bottom">
+<div class="table-card-unified mb-4">
+    <div class="table-card-header app-card-header">
         <h5 class="mb-0 fw-bold text-dark">
             <?= \app\helpers\SvgHelper::icon('clock-history', ['class' => 'text-secondary me-1']) ?> Riwayat Analisis Mingguan
         </h5>
     </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <?= GridView::widget([
-                'dataProvider' => $weeklyProvider,
-                'tableOptions' => ['class' => 'table table-hover align-middle mb-0'],
-                'columns' => [
-                    [
-                        'attribute' => 'week_start',
-                        'header' => 'Awal Minggu',
-                        'format' => 'raw',
-                        'value' => function ($m) {
-                            return '<strong>' . Html::encode($m->week_start) . '</strong>';
-                        },
-                    ],
-                    [
-                        'attribute' => 'buy_ratio',
-                        'header' => 'Buy Ratio',
-                        'format' => 'percent',
-                        'value' => function ($m) { return $m->buy_ratio; },
-                    ],
-                    [
-                        'attribute' => 'sell_ratio',
-                        'header' => 'Sell Ratio',
-                        'format' => 'percent',
-                        'value' => function ($m) { return $m->sell_ratio; },
-                    ],
-                    [
-                        'attribute' => 'volume_growth',
-                        'header' => 'Vol Growth',
-                        'format' => 'percent',
-                        'value' => function ($m) { return $m->volume_growth; },
-                    ],
-                    [
-                        'attribute' => 'rvol',
-                        'header' => 'RVOL',
-                        'value' => function ($m) { return $m->rvol !== null ? round($m->rvol, 2) . 'x' : '-'; },
-                    ],
-                    [
-                        'attribute' => 'score',
-                        'header' => 'Skor',
-                        'format' => 'raw',
-                        'value' => function ($m) {
-                            $badge = $m->score >= 65 ? 'success' : ($m->score >= 35 ? 'warning text-dark' : 'danger');
-                            return '<span class="badge bg-' . $badge . '">' . $m->score . '/100</span>';
-                        },
-                    ],
-                    [
-                        'attribute' => 'signal',
-                        'header' => 'Sinyal',
-                        'value' => function ($m) { return SignalBadge::widget(['signal' => $m->signal]); },
-                        'format' => 'raw',
-                    ],
+    <div class="table-responsive">
+        <?= GridView::widget([
+            'dataProvider' => $weeklyProvider,
+            'tableOptions' => ['class' => 'table table-unified table-hover align-middle mb-0'],
+            'columns' => [
+                [
+                    'attribute' => 'week_start',
+                    'header' => 'Awal Minggu',
+                    'headerOptions' => ['style' => 'min-width: 145px'],
+                    'contentOptions' => ['class' => 'app-num text-nowrap'],
+                    'format' => 'raw',
+                    'value' => function ($m) {
+                        return '<strong>' . Html::encode($m->week_start) . '</strong>';
+                    },
                 ],
-            ]) ?>
-        </div>
+                [
+                    'attribute' => 'buy_ratio',
+                    'header' => 'Buy Ratio',
+                    'headerOptions' => ['style' => 'min-width: 120px'],
+                    'contentOptions' => ['class' => 'app-num fw-semibold text-success'],
+                    'format' => 'percent',
+                    'value' => function ($m) { return $m->buy_ratio; },
+                ],
+                [
+                    'attribute' => 'sell_ratio',
+                    'header' => 'Sell Ratio',
+                    'headerOptions' => ['style' => 'min-width: 120px'],
+                    'contentOptions' => ['class' => 'app-num fw-semibold text-danger'],
+                    'format' => 'percent',
+                    'value' => function ($m) { return $m->sell_ratio; },
+                ],
+                [
+                    'attribute' => 'volume_growth',
+                    'header' => 'Vol Growth',
+                    'headerOptions' => ['style' => 'min-width: 130px'],
+                    'contentOptions' => ['class' => 'app-num'],
+                    'format' => 'percent',
+                    'value' => function ($m) { return $m->volume_growth; },
+                ],
+                [
+                    'attribute' => 'rvol',
+                    'header' => 'RVOL',
+                    'headerOptions' => ['style' => 'min-width: 110px'],
+                    'contentOptions' => ['class' => 'app-num fw-semibold'],
+                    'value' => function ($m) { return $m->rvol !== null ? round($m->rvol, 2) . 'x' : '-'; },
+                ],
+                [
+                    'attribute' => 'score',
+                    'header' => 'Skor',
+                    'headerOptions' => ['style' => 'min-width: 115px'],
+                    'contentOptions' => ['class' => 'app-num'],
+                    'format' => 'raw',
+                    'value' => function ($m) {
+                        $badge = $m->score >= 65 ? 'success' : ($m->score >= 35 ? 'warning text-dark' : 'danger');
+                        return '<span class="badge bg-' . $badge . ' badge-readable">' . $m->score . '/100</span>';
+                    },
+                ],
+                [
+                    'attribute' => 'signal',
+                    'header' => 'Sinyal',
+                    'headerOptions' => ['style' => 'min-width: 150px'],
+                    'value' => function ($m) { return SignalBadge::widget(['signal' => $m->signal]); },
+                    'format' => 'raw',
+                ],
+            ],
+        ]) ?>
     </div>
 </div>
 
