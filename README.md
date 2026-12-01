@@ -46,6 +46,13 @@ php yii alert/dispatch
 php yii backtest/run --minScore=80 --holdingDays=5
 php yii backtest/run --strategy=rsi_double_bottom --timeframe=4 --lookback=150 --tolerance=3 --rsiPeriod=14 --maxRsi=40 --holdingDays=5
 php yii backtest/grid
+
+# Rolling Cache Pre-Warming per strategi (cron tiap 2 menit agar web tidak timeout)
+php yii warmup/rolling
+php yii warmup/batch --count=11
+php yii warmup/strategy rsi --timeframe=24
+php yii warmup/all
+php yii warmup/status
 ```
 
 ### Menambah Saham Baru (alur wajib)

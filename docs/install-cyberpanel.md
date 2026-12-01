@@ -208,6 +208,31 @@ Aplikasi ini memiliki modul sinkronisasi harga pasar saham Yahoo Finance dan kal
 | **Sync Data Pasar Saham & EOD** | Setiap Hari Kerja (02:00 WIB) `0 2 * * 2-6` | `/usr/local/lsws/lsphp81/bin/php /home/stock.pemain12.com/public_html/yii data/sync-all > /dev/null 2>&1` |
 | **Sync Data Candlestick & Volume Crypto** | Setiap 10 Menit `*/10 * * * *` | `/usr/local/lsws/lsphp81/bin/php /home/stock.pemain12.com/public_html/yii crypto/sync --limit=60 > /dev/null 2>&1` |
 | **Worker Queue (Background)** | Tiap Menit `* * * * *` | `/usr/local/lsws/lsphp81/bin/php /home/stock.pemain12.com/public_html/yii queue/run > /dev/null 2>&1` |
+| **Rolling Warmup Cache Strategi** | Tiap 2 Menit `*/2 * * * *` | `/usr/local/lsws/lsphp84/bin/php /home/stock.pemain12.com/public_html/yii warmup/rolling >> /home/stock.pemain12.com/public_html/runtime/logs/warmup.log 2>&1` |
+
+### Rolling Warmup Cache Strategi (Anti-Timeout Halaman Web)
+
+Agar halaman scanner strategi tidak melakukan kalkulasi berat saat pertama kali dibuka setelah sinkronisasi data, gunakan perintah `warmup/*` yang memanaskan cache (`FileCache` di `runtime/cache`) secara bergiliran per strategi dan timeframe:
+
+- **Cek status HIT/MISS seluruh 50 slot strategi & timeframe:**
+  ```bash
+  /usr/local/lsws/lsphp84/bin/php /home/stock.pemain12.com/public_html/yii warmup/status
+  ```
+- **Warmup rolling 1 slot berikutnya (untuk cron tiap 2 menit, otomatis skip slot yang sudah HIT & aman dengan file lock):**
+  ```bash
+  /usr/local/lsws/lsphp84/bin/php /home/stock.pemain12.com/public_html/yii warmup/rolling
+  ```
+- **Warmup cepat 11 strategi utama (`1D`) sekaligus (misalnya tepat setelah sync data):**
+  ```bash
+  /usr/local/lsws/lsphp84/bin/php /home/stock.pemain12.com/public_html/yii warmup/batch --count=11
+  ```
+- **Warmup strategi spesifik atau seluruh slot:**
+  ```bash
+  /usr/local/lsws/lsphp84/bin/php /home/stock.pemain12.com/public_html/yii warmup/strategy rsi --timeframe=24
+  /usr/local/lsws/lsphp84/bin/php /home/stock.pemain12.com/public_html/yii warmup/all
+  ```
+
+> **Catatan Permission:** Pastikan cron dijalankan dengan user pemilik web/LiteSpeed agar file cache di `runtime/cache/` yang ditulis dari CLI dapat langsung dibaca oleh PHP web (`lsphp84`).
 
 ---
 
