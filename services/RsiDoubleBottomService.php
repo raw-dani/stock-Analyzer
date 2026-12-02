@@ -427,14 +427,16 @@ final class RsiDoubleBottomService
     private function dailyCandles(int $stockId, int $lookback): array
     {
         $prices = DailyPrice::find()
+            ->select(['open', 'high', 'low', 'close', 'volume', 'date'])
             ->where(['stock_id' => $stockId])
             ->orderBy(['date' => SORT_DESC])
             ->limit($lookback)
+            ->asArray()
             ->all();
         $prices = array_reverse($prices);
         $out = [];
         foreach ($prices as $p) {
-            $out[] = ['open' => (float) $p->open, 'high' => (float) $p->high, 'low' => (float) $p->low, 'close' => (float) $p->close, 'volume' => (int) $p->volume, 'date' => $p->date];
+            $out[] = ['open' => (float) $p['open'], 'high' => (float) $p['high'], 'low' => (float) $p['low'], 'close' => (float) $p['close'], 'volume' => (int) $p['volume'], 'date' => $p['date']];
         }
         return $out;
     }

@@ -147,13 +147,15 @@ final class BollingerBandService
             $stockTpMeta = is_array($override) && is_array($override['tp_meta'] ?? null) ? $override['tp_meta'] : [];
 
             $analysis = $this->analyzeStock($sid, [
-                'timeframe'     => $timeframe,
-                'period'        => $stockPeriod,
-                'multiplier'    => $stockMult,
-                'lookback'      => $lookback,
-                'tpModel'       => $stockTpModel,
-                'learnedTpMeta' => $stockTpMeta,
-                'usedLearned'   => $override !== null,
+                'stock'              => $stock,
+                'timeframe'          => $timeframe,
+                'period'             => $stockPeriod,
+                'multiplier'         => $stockMult,
+                'lookback'           => $lookback,
+                'tpModel'            => $stockTpModel,
+                'learnedTpMeta'      => $stockTpMeta,
+                'usedLearned'        => $override !== null,
+                'includeChartSeries' => (bool) ($options['includeChartSeries'] ?? false),
             ]);
 
             if ($analysis === null) {
@@ -207,8 +209,9 @@ final class BollingerBandService
         $tpModel = isset($options['tpModel']) && $options['tpModel'] !== '' ? (string) $options['tpModel'] : null;
         $learnedTpMeta = is_array($options['learnedTpMeta'] ?? null) ? $options['learnedTpMeta'] : [];
         $usedLearned = !empty($options['usedLearned']);
+        $includeChartSeries = (bool) ($options['includeChartSeries'] ?? true);
 
-        $stock = Stock::findOne($stockId);
+        $stock = ($options['stock'] ?? null) instanceof Stock ? $options['stock'] : Stock::findOne($stockId);
         if ($stock === null) {
             return null;
         }
@@ -400,17 +403,30 @@ final class BollingerBandService
             $plan['rr_ratio']
         );
 
-        // Siapkan array data historis untuk chart ECharts
-        $displayCandles = array_slice($candles, -$lookback);
-        $displayDates = array_column($displayCandles, 'date');
-        $displayUpper = array_slice($bb['upper'], -$lookback);
-        $displayMiddle = array_slice($bb['middle'], -$lookback);
-        $displayLower = array_slice($bb['lower'], -$lookback);
-        $displayBw = array_slice($bb['bandwidth'], -$lookback);
-        $displayPctB = array_slice($bb['percent_b'], -$lookback);
-        $displayRsi = array_slice($rsiSeries, -$lookback);
-        $displayEma20 = array_slice($ema20Series, -$lookback);
-        $displayMa50 = array_slice($ma50Series, -$lookback);
+        // Siapkan array data historis untuk chart ECharts (hanya bila diperlukan oleh halaman detail)
+        if ($includeChartSeries) {
+            $displayCandles = array_slice($candles, -$lookback);
+            $displayDates = array_column($displayCandles, 'date');
+            $displayUpper = array_slice($bb['upper'], -$lookback);
+            $displayMiddle = array_slice($bb['middle'], -$lookback);
+            $displayLower = array_slice($bb['lower'], -$lookback);
+            $displayBw = array_slice($bb['bandwidth'], -$lookback);
+            $displayPctB = array_slice($bb['percent_b'], -$lookback);
+            $displayRsi = array_slice($rsiSeries, -$lookback);
+            $displayEma20 = array_slice($ema20Series, -$lookback);
+            $displayMa50 = array_slice($ma50Series, -$lookback);
+        } else {
+            $displayCandles = [];
+            $displayDates = [];
+            $displayUpper = [];
+            $displayMiddle = [];
+            $displayLower = [];
+            $displayBw = [];
+            $displayPctB = [];
+            $displayRsi = [];
+            $displayEma20 = [];
+            $displayMa50 = [];
+        }
 
         $priceChangePct = $prevClose > 0 ? round((($currClose - $prevClose) / $prevClose) * 100, 2) : 0.0;
 
@@ -1457,20 +1473,22 @@ final class BollingerBandService
     {
         if ($timeframe === self::TIMEFRAME_1D) {
             $prices = DailyPrice::find()
+                ->select(['open', 'high', 'low', 'close', 'volume', 'date'])
                 ->where(['stock_id' => $stockId])
                 ->orderBy(['date' => SORT_DESC])
                 ->limit(max($lookback, 300))
+                ->asArray()
                 ->all();
 
             $out = [];
             foreach (array_reverse($prices) as $p) {
                 $out[] = [
-                    'open'   => (float) $p->open,
-                    'high'   => (float) $p->high,
-                    'low'    => (float) $p->low,
-                    'close'  => (float) $p->close,
-                    'volume' => (int) $p->volume,
-                    'date'   => $p->date,
+                    'open'   => (float) $p['open'],
+                    'high'   => (float) $p['high'],
+                    'low'    => (float) $p['low'],
+                    'close'  => (float) $p['close'],
+                    'volume' => (int) $p['volume'],
+                    'date'   => $p['date'],
                 ];
             }
             return [array_slice($out, -$lookback), false];
