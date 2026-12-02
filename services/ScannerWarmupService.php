@@ -125,13 +125,103 @@ final class ScannerWarmupService
     }
 
     /**
+     * Turunkan prioritas CPU proses warmup (nice +10) pada OS Unix/Linux agar tidak mengganggu web request.
+     */
+    public static function applyLowCpuPriority(): void
+    {
+        static $applied = false;
+        if ($applied || PHP_SAPI !== 'cli') {
+            return;
+        }
+        $applied = true;
+        if (function_exists('proc_nice')) {
+            @proc_nice(10);
+        }
+    }
+
+    /**
+     * Deteksi jumlah core CPU server (fallback 2 jika tidak terbaca).
+     */
+    public static function getCpuCores(): int
+    {
+        static $cores = null;
+        if ($cores !== null) {
+            return $cores;
+        }
+        $detected = 2;
+        if (is_readable('/proc/cpuinfo')) {
+            $info = @file_get_contents('/proc/cpuinfo');
+            if (is_string($info)) {
+                $matches = preg_match_all('/^processor\s*:/m', $info);
+                if ($matches > 0) {
+                    $detected = $matches;
+                }
+            }
+        } elseif (PHP_OS_FAMILY === 'Windows') {
+            $env = getenv('NUMBER_OF_PROCESSORS');
+            if ($env !== false && (int) $env > 0) {
+                $detected = (int) $env;
+            }
+        }
+        return $cores = max(1, $detected);
+    }
+
+    /**
+     * Ambil CPU load average 1 menit (hanya tersedia di Unix/Linux).
+     */
+    public static function getCurrentLoadAverage1m(): ?float
+    {
+        if (!function_exists('sys_getloadavg')) {
+            return null;
+        }
+        $avg = @sys_getloadavg();
+        if (!is_array($avg) || !isset($avg[0])) {
+            return null;
+        }
+        return (float) $avg[0];
+    }
+
+    /**
+     * Cek apakah beban CPU server saat ini melewati batas aman untuk background warmup.
+     *
+     * @param float|null $maxLoad null/0 = auto (max(2.0, cores * 1.25)); < 0 = nonaktifkan guard
+     */
+    public static function isLoadTooHigh(?float $maxLoad = null): bool
+    {
+        if ($maxLoad !== null && $maxLoad < 0) {
+            return false;
+        }
+        $load = self::getCurrentLoadAverage1m();
+        if ($load === null) {
+            return false;
+        }
+        $threshold = ($maxLoad !== null && $maxLoad > 0) ? $maxLoad : max(2.0, self::getCpuCores() * 1.25);
+        return $load >= $threshold;
+    }
+
+    /**
      * Jalankan 1 slot berikutnya secara rolling (dengan file lock agar tidak bertumpuk di cron).
      * Otomatis melewati slot yang sudah Cache HIT kecuali $force = true.
      *
+     * @param array{maxLoad?: float|null} $options
      * @return array<string, mixed>
      */
-    public function runNext(bool $force = false): array
+    public function runNext(bool $force = false, array $options = []): array
     {
+        self::applyLowCpuPriority();
+
+        $maxLoad = isset($options['maxLoad']) ? (float) $options['maxLoad'] : null;
+        if (!$force && self::isLoadTooHigh($maxLoad)) {
+            $load = self::getCurrentLoadAverage1m() ?? 0.0;
+            $threshold = ($maxLoad !== null && $maxLoad > 0) ? $maxLoad : max(2.0, self::getCpuCores() * 1.25);
+            return [
+                'status'   => 'skipped_high_load',
+                'load'     => round($load, 2),
+                'max_load' => round($threshold, 2),
+                'message'  => sprintf('Beban CPU server tinggi (load %.2f >= batas %.2f), warmup ditunda.', $load, $threshold),
+            ];
+        }
+
         $lockHandle = @fopen($this->lockFile, 'c+');
         if ($lockHandle === false) {
             return ['status' => 'error', 'message' => 'Tidak dapat membuka lock file: ' . $this->lockFile];
@@ -151,17 +241,21 @@ final class ScannerWarmupService
 
             $state  = $this->readState();
             $cursor = ((int) ($state['cursor'] ?? 0)) % $total;
+            $cache  = Yii::$app->cache;
 
             $selectedIndex = null;
             $selectedSlot  = null;
+            $selectedKey   = null;
             $skippedHits   = 0;
 
             for ($offset = 0; $offset < $total; $offset++) {
                 $idx  = ($cursor + $offset) % $total;
                 $slot = $queue[$idx];
-                if ($force || !$this->isSlotCached($slot)) {
+                $key  = $this->buildSlotCacheKey($slot);
+                if ($force || $cache === null || $cache->get($key) === false) {
                     $selectedIndex = $idx;
                     $selectedSlot  = $slot;
+                    $selectedKey   = $key;
                     break;
                 }
                 $skippedHits++;
@@ -184,7 +278,10 @@ final class ScannerWarmupService
                 ];
             }
 
-            $result = $this->warmSlot($selectedSlot, $force);
+            $result = $this->warmSlot($selectedSlot, $force, [
+                'precomputedCacheKey' => $selectedKey,
+                'gc'                  => true,
+            ]);
             $nextCursor = ($selectedIndex + 1) % $total;
 
             $this->writeState([
@@ -300,10 +397,12 @@ final class ScannerWarmupService
      * Eksekusi warmup untuk 1 slot dan simpan ke cache.
      *
      * @param array{strategy: string, timeframe: int|string, useLearned?: bool} $slot
+     * @param array{precomputedCacheKey?: string|null, gc?: bool} $options
      * @return array<string, mixed>
      */
-    public function warmSlot(array $slot, bool $force = false): array
+    public function warmSlot(array $slot, bool $force = false, array $options = []): array
     {
+        self::applyLowCpuPriority();
         $started = microtime(true);
         $cache = Yii::$app->cache;
         $strategy   = (string) $slot['strategy'];
@@ -311,7 +410,9 @@ final class ScannerWarmupService
         $useLearned = (bool) ($slot['useLearned'] ?? false);
 
         if ($cache !== null && !$force) {
-            $key = $this->buildSlotCacheKey($slot);
+            $key = !empty($options['precomputedCacheKey'])
+                ? (string) $options['precomputedCacheKey']
+                : $this->buildSlotCacheKey($slot);
             if ($cache->get($key) !== false) {
                 return [
                     'status'     => 'cache_hit',
@@ -329,6 +430,10 @@ final class ScannerWarmupService
             [$cacheKey, $payload, $count] = $this->computeSlot($strategy, $tf, $useLearned);
             if ($cache !== null) {
                 $cache->set($cacheKey, $payload, ScannerCacheService::DEFAULT_TTL);
+            }
+            unset($payload);
+            if (!empty($options['gc'])) {
+                gc_collect_cycles();
             }
 
             return [
@@ -1025,8 +1130,9 @@ final class ScannerWarmupService
     {
         $m = $this->confluenceMeta($tf, $useLearned);
         $results = (new MultiIndicatorStrategyService())->scanAll(array_merge($m['params'], [
-            'configOverrides' => $m['configOverrides'],
-            'tpOverrides'     => $m['tpOverrides'],
+            'configOverrides'    => $m['configOverrides'],
+            'tpOverrides'        => $m['tpOverrides'],
+            'includeChartSeries' => false,
         ]));
         usort($results, static fn ($a, $b) => ($b['confluence_score'] ?? 0) <=> ($a['confluence_score'] ?? 0));
 

@@ -24,14 +24,22 @@ final class WarmupController extends Controller
     public int $count = 1;
     public ?string $timeframe = null;
     public bool $useLearned = false;
+    public float $maxLoad = 0.0;
+    public int $sleepMs = 150;
+
+    public function beforeAction($action): bool
+    {
+        ScannerWarmupService::applyLowCpuPriority();
+        return parent::beforeAction($action);
+    }
 
     public function options($actionID): array
     {
         return array_merge(parent::options($actionID), match ($actionID) {
-            'rolling'  => ['force'],
-            'batch'    => ['count', 'force'],
+            'rolling'  => ['force', 'maxLoad'],
+            'batch'    => ['count', 'force', 'maxLoad', 'sleepMs'],
             'strategy' => ['timeframe', 'useLearned', 'force'],
-            'all'      => ['force'],
+            'all'      => ['force', 'sleepMs'],
             default    => [],
         });
     }
@@ -42,11 +50,15 @@ final class WarmupController extends Controller
     public function actionRolling(): int
     {
         $service = new ScannerWarmupService();
-        $res = $service->runNext($this->force);
+        $res = $service->runNext($this->force, ['maxLoad' => $this->maxLoad]);
 
         $status = $res['status'] ?? 'unknown';
         if ($status === 'skipped_locked') {
             $this->stdout("[SKIP] {$res['message']}\n", Console::FG_YELLOW);
+            return ExitCode::OK;
+        }
+        if ($status === 'skipped_high_load') {
+            $this->stdout("[SKIP_LOAD] {$res['message']}\n", Console::FG_YELLOW);
             return ExitCode::OK;
         }
         if ($status === 'all_cached') {
@@ -90,14 +102,19 @@ final class WarmupController extends Controller
     {
         $service = new ScannerWarmupService();
         $count = max(1, $this->count);
+        $sleepUs = max(0, $this->sleepMs) * 1000;
         $warmed = 0;
 
         for ($i = 0; $i < $count; $i++) {
-            $res = $service->runNext($this->force);
+            $res = $service->runNext($this->force, ['maxLoad' => $this->maxLoad]);
             $status = $res['status'] ?? 'unknown';
 
             if ($status === 'skipped_locked') {
                 $this->stdout("[SKIP] {$res['message']}\n", Console::FG_YELLOW);
+                break;
+            }
+            if ($status === 'skipped_high_load') {
+                $this->stdout("[SKIP_LOAD] {$res['message']}\n", Console::FG_YELLOW);
                 break;
             }
             if ($status === 'all_cached') {
@@ -124,6 +141,10 @@ final class WarmupController extends Controller
                 (int) ($res['count'] ?? 0),
                 (float) ($res['elapsed_ms'] ?? 0)
             ), Console::FG_GREEN);
+
+            if ($sleepUs > 0 && ($i + 1) < $count) {
+                usleep($sleepUs);
+            }
         }
 
         $this->stdout("Batch selesai: {$warmed} slot dipanaskan.\n", Console::FG_CYAN);
@@ -175,10 +196,11 @@ final class WarmupController extends Controller
         $service = new ScannerWarmupService();
         $queue = $service->getRollingQueue();
         $total = count($queue);
+        $sleepUs = max(0, $this->sleepMs) * 1000;
 
         $this->stdout("Memulai warmup penuh ({$total} slot)...\n", Console::FG_CYAN);
         foreach ($queue as $idx => $slot) {
-            $r = $service->warmSlot($slot, $this->force);
+            $r = $service->warmSlot($slot, $this->force, ['gc' => true]);
             $prefix = sprintf('[%d/%d]', $idx + 1, $total);
             if (($r['status'] ?? '') === 'error') {
                 $this->stderr("{$prefix} ERROR {$r['strategy']} tf={$r['timeframe']}: {$r['error']}\n", Console::FG_RED);
@@ -192,6 +214,9 @@ final class WarmupController extends Controller
                     $r['count'] !== null ? (string) $r['count'] : '-',
                     (float) ($r['elapsed_ms'] ?? 0)
                 ), Console::FG_GREEN);
+            }
+            if ($sleepUs > 0 && ($r['status'] ?? '') === 'warmed' && ($idx + 1) < $total) {
+                usleep($sleepUs);
             }
         }
 
