@@ -147,12 +147,29 @@ $sellHistoryCount = count($sellHistories);
     </div>
 
     <?php if ($tab !== 'history'): ?>
+    <!-- Bulk Action Bar -->
+    <div id="bulkActionBar" class="d-none alert alert-light border shadow-sm py-2 px-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="small fw-semibold text-dark">
+            <span id="bulkSelectedCount" class="badge bg-primary rounded-pill me-1">0</span> posisi dipilih
+        </div>
+        <?= Html::beginForm(['/portfolio/bulk-delete'], 'post', ['id' => 'bulkDeleteForm', 'class' => 'm-0']) ?>
+            <?= Html::hiddenInput('tab', $tab) ?>
+            <div id="bulkDeleteInputs"></div>
+            <button type="submit" class="btn btn-danger btn-sm rounded-pill px-3 fw-semibold">
+                <?= \app\helpers\SvgHelper::icon('trash', ['class' => 'me-1']) ?> Hapus Terpilih
+            </button>
+        <?= Html::endForm() ?>
+    </div>
+
     <!-- Tabel Daftar Posisi Portofolio -->
     <div class="table-card-unified mb-4">
         <div class="table-responsive">
             <table class="table table-unified table-hover align-middle mb-0">
                     <thead>
                         <tr>
+                            <th class="text-center" style="width: 42px;">
+                                <input type="checkbox" id="bulkSelectAll" class="form-check-input" title="Pilih semua posisi" aria-label="Pilih semua posisi">
+                            </th>
                             <th style="min-width: 52px;">#</th>
                             <th style="min-width: 185px;">Simbol Saham</th>
                             <th class="text-end" style="min-width: 135px;">Harga Beli (Avg)</th>
@@ -169,7 +186,7 @@ $sellHistoryCount = count($sellHistories);
                     <tbody>
                         <?php if (empty($positions)): ?>
                             <tr>
-                                <td colspan="11" class="text-center py-5">
+                                <td colspan="12" class="text-center py-5">
                                     <div class="display-6 text-muted mb-2"><?= \app\helpers\SvgHelper::icon('wallet2') ?></div>
                                     <h5 class="fw-bold text-dark">Belum ada data saham di portofolio</h5>
                                     <p class="app-micro-note mb-3">Tambahkan saham yang telah Anda beli untuk memantau status untung/rugi, target jual, dan simulasi averaging.</p>
@@ -190,6 +207,9 @@ $sellHistoryCount = count($sellHistories);
                                 $rowBg = $isProfit ? 'table-success bg-opacity-10' : ($pos->isLoss() ? 'table-danger bg-opacity-10' : '');
                                 ?>
                                 <tr class="<?= $rowBg ?>">
+                                    <td class="text-center">
+                                        <input type="checkbox" class="form-check-input bulk-position-cb" value="<?= (int) $pos->id ?>" aria-label="Pilih <?= Html::encode($stock->symbol ?? 'posisi') ?>">
+                                    </td>
                                     <td class="app-micro-note app-num"><?= $i + 1 ?></td>
                                     <td>
                                         <div class="fw-bold fs-6 d-flex flex-wrap align-items-center gap-1">
@@ -668,3 +688,53 @@ $sellHistoryCount = count($sellHistories);
     box-shadow: 0 .5rem 1rem rgba(0,0,0,.1) !important;
 }
 </style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const selectAll = document.getElementById('bulkSelectAll');
+    const actionBar = document.getElementById('bulkActionBar');
+    const countEl = document.getElementById('bulkSelectedCount');
+    const form = document.getElementById('bulkDeleteForm');
+    const inputsWrap = document.getElementById('bulkDeleteInputs');
+    const checkboxes = Array.from(document.querySelectorAll('.bulk-position-cb'));
+
+    if (!selectAll || !actionBar || !form || checkboxes.length === 0) {
+        return;
+    }
+
+    function syncBulkState() {
+        const checked = checkboxes.filter(cb => cb.checked);
+        countEl.textContent = String(checked.length);
+        actionBar.classList.toggle('d-none', checked.length === 0);
+        selectAll.checked = checked.length > 0 && checked.length === checkboxes.length;
+        selectAll.indeterminate = checked.length > 0 && checked.length < checkboxes.length;
+    }
+
+    selectAll.addEventListener('change', function () {
+        checkboxes.forEach(cb => { cb.checked = selectAll.checked; });
+        syncBulkState();
+    });
+
+    checkboxes.forEach(cb => cb.addEventListener('change', syncBulkState));
+
+    form.addEventListener('submit', function (e) {
+        const checked = checkboxes.filter(cb => cb.checked);
+        if (checked.length === 0) {
+            e.preventDefault();
+            return;
+        }
+        if (!confirm('Hapus ' + checked.length + ' posisi terpilih dari portofolio?')) {
+            e.preventDefault();
+            return;
+        }
+        inputsWrap.innerHTML = '';
+        checked.forEach(cb => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'ids[]';
+            input.value = cb.value;
+            inputsWrap.appendChild(input);
+        });
+    });
+});
+</script>

@@ -43,6 +43,7 @@ final class PortfolioController extends Controller
                 'class' => VerbFilter::class,
                 'actions' => [
                     'delete' => ['POST'],
+                    'bulk-delete' => ['POST'],
                     'apply-average' => ['POST'],
                     'sell' => ['POST'],
                     'cut-loss' => ['POST'],
@@ -207,6 +208,44 @@ final class PortfolioController extends Controller
 
         Yii::$app->session->setFlash('success', "Posisi {$symbol} berhasil dihapus dari portofolio.");
         return $this->redirect(['index']);
+    }
+
+    /**
+     * Hapus banyak posisi saham sekaligus dari portofolio milik user.
+     */
+    public function actionBulkDelete(): Response
+    {
+        $req = Yii::$app->request;
+        $tab = (string) $req->post('tab', 'all');
+        $rawIds = $req->post('ids', []);
+        $ids = array_values(array_unique(array_filter(
+            array_map('intval', is_array($rawIds) ? $rawIds : []),
+            static fn (int $id): bool => $id > 0
+        )));
+
+        if ($ids === []) {
+            Yii::$app->session->setFlash('warning', 'Tidak ada posisi yang dipilih untuk dihapus.');
+            return $this->redirect(['index', 'tab' => $tab]);
+        }
+
+        $positions = PortfolioPosition::find()
+            ->where(['id' => $ids, 'user_id' => Yii::$app->user->id])
+            ->all();
+
+        $deleted = 0;
+        foreach ($positions as $position) {
+            if ($position->delete() !== false) {
+                $deleted++;
+            }
+        }
+
+        if ($deleted > 0) {
+            Yii::$app->session->setFlash('success', "{$deleted} posisi berhasil dihapus dari portofolio.");
+        } else {
+            Yii::$app->session->setFlash('warning', 'Tidak ada posisi yang dapat dihapus.');
+        }
+
+        return $this->redirect(['index', 'tab' => $tab]);
     }
 
     /**

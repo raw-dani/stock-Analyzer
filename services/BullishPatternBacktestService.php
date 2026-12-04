@@ -118,16 +118,21 @@ final class BullishPatternBacktestService
         if (!in_array($entryMode, [self::MODE_BREAKOUT, self::MODE_ALL, self::MODE_EARLY], true)) {
             $entryMode = self::MODE_BREAKOUT;
         }
-        $tpModel = (string) ($options['tpModel'] ?? self::TP_MODEL_MEASURED);
+        $is2h = ($timeframe === self::TIMEFRAME_2H);
+        $defaultTp = ($is2h && in_array('atr_dynamic', self::getTpModelNames(), true))
+            ? 'atr_dynamic'
+            : self::TP_MODEL_MEASURED;
+
+        $tpModel = (string) ($options['tpModel'] ?? $defaultTp);
         if (!in_array($tpModel, self::getTpModelNames(), true)) {
-            $tpModel = self::TP_MODEL_MEASURED;
+            $tpModel = $defaultTp;
         }
         $trendFilter = (bool) ($options['trendFilter'] ?? true);
         $volumeFilter = (bool) ($options['volumeFilter'] ?? true);
         $trailingSl = (bool) ($options['trailingSl'] ?? true);
-        $minRr = (float) ($options['minRr'] ?? 1.20);
-        $maxBreakoutZone = (float) ($options['maxBreakoutZone'] ?? 3.0);
-        $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? 0));
+        $minRr = (float) ($options['minRr'] ?? ($is2h ? 1.50 : 1.20));
+        $maxBreakoutZone = (float) ($options['maxBreakoutZone'] ?? ($is2h ? 2.0 : 3.0));
+        $maxHoldBars = max(0, (int) ($options['maxHoldBars'] ?? ($is2h ? 20 : 0)));
 
         // 1. Ambil Candle Berurutan Kronologis (ASC) — dukung preloaded candles saat Auto-Learning
         if (!empty($options['candles']) && is_array($options['candles'])) {

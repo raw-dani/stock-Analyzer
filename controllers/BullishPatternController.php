@@ -98,8 +98,9 @@ final class BullishPatternController extends Controller
         $btLookback = (int) $req->get('btLookback', 300);
         $btFee = (float) $req->get('btFee', 0.30);
         $btSlippage = (float) $req->get('btSlippage', 0.10);
-        $btMinRr = (float) $req->get('btMinRr', 1.20);
-        $btMaxZone = (float) $req->get('btMaxZone', 3.0);
+        $is2h = ($params['timeframe'] === BullishPatternService::TIMEFRAME_2H);
+        $btMinRr = (float) $req->get('btMinRr', $is2h ? 1.50 : 1.20);
+        $btMaxZone = (float) $req->get('btMaxZone', $is2h ? 2.0 : 3.0);
 
         $learningResult = null;
         if ($runLearn) {
@@ -157,7 +158,10 @@ final class BullishPatternController extends Controller
         } else {
             $btPatternType = (string) $req->get('btPatternType', $params['patternType']);
             $btMode = (string) $req->get('btMode', BullishPatternBacktestService::MODE_BREAKOUT);
-            $btTpModel = (string) $req->get('btTpModel', BullishPatternBacktestService::TP_MODEL_MEASURED);
+            $defaultTpModel = ($is2h && in_array('atr_dynamic', BullishPatternBacktestService::getTpModelNames(), true))
+                ? 'atr_dynamic'
+                : BullishPatternBacktestService::TP_MODEL_MEASURED;
+            $btTpModel = (string) $req->get('btTpModel', $defaultTpModel);
             $btTrendFilter = (bool) $req->get('btTrendFilter', 1);
             $btVolumeFilter = (bool) $req->get('btVolumeFilter', 1);
             $btTrailingSl = (bool) $req->get('btTrailingSl', 1);
