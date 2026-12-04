@@ -116,6 +116,7 @@ final class MultiIndicatorStrategyService
                 'tpMeta' => $tpOvr['tp_meta'] ?? [],
                 'learnedConfig' => $cfgOvr,
                 'usedLearnedConfig' => ($cfgOvr !== null || $tpOvr !== null),
+                'includeChartSeries' => (bool) ($options['includeChartSeries'] ?? false),
             ]);
 
             if ($analysis === null) {
@@ -275,8 +276,10 @@ final class MultiIndicatorStrategyService
             return null;
         }
 
-        // 2. Ambil candle timeframe harian/Daily untuk konfirmasi tren besar
-        $dailyCandles = $this->loadCandles($stockId, self::TIMEFRAME_1D, 120);
+        // 2. Ambil candle timeframe harian/Daily untuk konfirmasi tren besar (hindari query ganda jika TF sudah 1D)
+        $dailyCandles = ($timeframe === self::TIMEFRAME_1D)
+            ? $entryCandles
+            : $this->loadCandles($stockId, self::TIMEFRAME_1D, 120);
 
         return $this->analyzeFromCandles($stock, $entryCandles, $dailyCandles, array_merge($options, [
             'timeframe' => $timeframe,
@@ -981,20 +984,22 @@ final class MultiIndicatorStrategyService
     {
         if ($timeframe === self::TIMEFRAME_1D) {
             $prices = DailyPrice::find()
+                ->select(['open', 'high', 'low', 'close', 'volume', 'date'])
                 ->where(['stock_id' => $stockId])
                 ->orderBy(['date' => SORT_DESC])
                 ->limit($lookback)
+                ->asArray()
                 ->all();
 
             $out = [];
             foreach (array_reverse($prices) as $p) {
                 $out[] = [
-                    'open' => (float) $p->open,
-                    'high' => (float) $p->high,
-                    'low' => (float) $p->low,
-                    'close' => (float) $p->close,
-                    'volume' => (int) $p->volume,
-                    'date' => $p->date,
+                    'open' => (float) $p['open'],
+                    'high' => (float) $p['high'],
+                    'low' => (float) $p['low'],
+                    'close' => (float) $p['close'],
+                    'volume' => (int) $p['volume'],
+                    'date' => $p['date'],
                 ];
             }
             return $out;
@@ -1003,21 +1008,23 @@ final class MultiIndicatorStrategyService
         // Intraday logic dengan validasi kecukupan bar hasil agregasi
         try {
             $rows = IntradayPrice::find()
+                ->select(['open', 'high', 'low', 'close', 'volume', 'datetime'])
                 ->where(['stock_id' => $stockId])
                 ->orderBy(['datetime' => SORT_DESC])
                 ->limit(max($lookback * 4, 120))
+                ->asArray()
                 ->all();
 
             if (count($rows) >= 20) {
                 $base = [];
                 foreach (array_reverse($rows) as $p) {
                     $base[] = [
-                        'open' => (float) $p->open,
-                        'high' => (float) $p->high,
-                        'low' => (float) $p->low,
-                        'close' => (float) $p->close,
-                        'volume' => (int) $p->volume,
-                        'date' => $p->datetime,
+                        'open' => (float) $p['open'],
+                        'high' => (float) $p['high'],
+                        'low' => (float) $p['low'],
+                        'close' => (float) $p['close'],
+                        'volume' => (int) $p['volume'],
+                        'date' => $p['datetime'],
                     ];
                 }
                 $per = match ($timeframe) {

@@ -124,13 +124,15 @@ final class MovingAverageService
             $stockTpMeta = ($override !== null && is_array($override['tp_meta'] ?? null)) ? $override['tp_meta'] : [];
 
             $analysis = $this->analyzeStock((int) $stock->id, [
-                'fastPeriod'    => $stockFast,
-                'slowPeriod'    => $stockSlow,
-                'timeframe'     => $timeframe,
-                'lookback'      => $lookback,
-                'maType'        => $stockType,
-                'tpModel'       => $stockTpModel,
-                'learnedTpMeta' => $stockTpMeta,
+                'stock'              => $stock,
+                'fastPeriod'         => $stockFast,
+                'slowPeriod'         => $stockSlow,
+                'timeframe'          => $timeframe,
+                'lookback'           => $lookback,
+                'maType'             => $stockType,
+                'tpModel'            => $stockTpModel,
+                'learnedTpMeta'      => $stockTpMeta,
+                'includeChartSeries' => (bool) ($options['includeChartSeries'] ?? false),
             ]);
 
             if ($analysis === null) {
@@ -163,10 +165,11 @@ final class MovingAverageService
      */
     public function analyzeStock(int $stockId, array $options = []): ?array
     {
-        $stock = Stock::findOne($stockId);
+        $stock = ($options['stock'] ?? null) instanceof Stock ? $options['stock'] : Stock::findOne($stockId);
         if ($stock === null) {
             return null;
         }
+        $includeChartSeries = (bool) ($options['includeChartSeries'] ?? true);
 
         if (!empty($options['fastPeriod']) && !empty($options['slowPeriod'])) {
             $fastPeriod = max(2, (int) $options['fastPeriod']);
@@ -350,12 +353,12 @@ final class MovingAverageService
             'timeframe' => $timeframe,
             'timeframe_label' => self::getTimeframes()[$timeframe] ?? 'Daily',
             'is_fallback' => $isFallback,
-            // Candle data untuk ECharts
-            'candles' => $candles,
-            'dates' => $dates,
-            'fast_ma_series' => $fastMaSeries,
-            'slow_ma_series' => $slowMaSeries,
-            'trend_ma_series' => $trendMaSeries,
+            // Candle data untuk ECharts (hanya bila diperlukan oleh halaman detail)
+            'candles' => $includeChartSeries ? $candles : [],
+            'dates' => $includeChartSeries ? $dates : [],
+            'fast_ma_series' => $includeChartSeries ? $fastMaSeries : [],
+            'slow_ma_series' => $includeChartSeries ? $slowMaSeries : [],
+            'trend_ma_series' => $includeChartSeries ? $trendMaSeries : [],
         ];
     }
 
@@ -811,20 +814,22 @@ final class MovingAverageService
     {
         if ($timeframe === self::TIMEFRAME_1D) {
             $prices = DailyPrice::find()
+                ->select(['open', 'high', 'low', 'close', 'volume', 'date'])
                 ->where(['stock_id' => $stockId])
                 ->orderBy(['date' => SORT_DESC])
                 ->limit(max($lookback, 220))
+                ->asArray()
                 ->all();
 
             $out = [];
             foreach (array_reverse($prices) as $p) {
                 $out[] = [
-                    'open' => (float) $p->open,
-                    'high' => (float) $p->high,
-                    'low' => (float) $p->low,
-                    'close' => (float) $p->close,
-                    'volume' => (int) $p->volume,
-                    'date' => $p->date,
+                    'open' => (float) $p['open'],
+                    'high' => (float) $p['high'],
+                    'low' => (float) $p['low'],
+                    'close' => (float) $p['close'],
+                    'volume' => (int) $p['volume'],
+                    'date' => $p['date'],
                 ];
             }
             return [$out, false];
@@ -838,21 +843,23 @@ final class MovingAverageService
                 default => 1,
             };
             $rows = IntradayPrice::find()
+                ->select(['open', 'high', 'low', 'close', 'volume', 'datetime'])
                 ->where(['stock_id' => $stockId, 'timeframe' => IntradayPrice::TF_1H])
                 ->orderBy(['datetime' => SORT_DESC])
                 ->limit(max($lookback * $mult, 220))
+                ->asArray()
                 ->all();
 
             if (count($rows) >= 20) {
                 $base = [];
                 foreach (array_reverse($rows) as $p) {
                     $base[] = [
-                        'open' => (float) $p->open,
-                        'high' => (float) $p->high,
-                        'low' => (float) $p->low,
-                        'close' => (float) $p->close,
-                        'volume' => (int) $p->volume,
-                        'date' => $p->datetime,
+                        'open' => (float) $p['open'],
+                        'high' => (float) $p['high'],
+                        'low' => (float) $p['low'],
+                        'close' => (float) $p['close'],
+                        'volume' => (int) $p['volume'],
+                        'date' => $p['datetime'],
                     ];
                 }
                 $candles = $this->aggregate($base, $mult);
