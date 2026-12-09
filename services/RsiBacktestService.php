@@ -90,9 +90,13 @@ final class RsiBacktestService
 
         // Minimal butuh rsiPeriod + 10 bar untuk evaluasi awal
         $startBar = max($rsiPeriod + 10, 20);
+        $currentTradeActiveUntil = -1;
 
         for ($i = $startBar; $i < $totalBars; $i++) {
-            $signal = $this->evaluateBarSignal($candles, $rsiSeries, $i, $rsiPeriod, $trendFilter, $candleConfirmation, $tpModel);
+            if (($timeframe === self::TIMEFRAME_1H || $timeframe === self::TIMEFRAME_2H) && $i < $currentTradeActiveUntil) {
+                continue;
+            }
+            $signal = $this->evaluateBarSignal($candles, $rsiSeries, $i, $rsiPeriod, $trendFilter, $candleConfirmation, $tpModel, $timeframe);
             if ($signal === null) {
                 continue;
             }
@@ -104,8 +108,14 @@ final class RsiBacktestService
             $evaluated['split_type'] = ($i < $splitIndex) ? 'train' : 'test';
             $allSignals[] = $evaluated;
 
-            // Beri jeda/cooling-off 3 bar agar tidak duplicate sinyal beruntun di candle yang sama
-            $i += 2;
+            // Beri jeda/cooling-off agar tidak membuka posisi bertumpuk saat trade sebelumnya belum tuntas
+            if ($timeframe === self::TIMEFRAME_1H || $timeframe === self::TIMEFRAME_2H) {
+                $hold = max(4, (int) ($evaluated['holding_bars'] ?? 4));
+                $currentTradeActiveUntil = $i + min(16, $hold);
+                $i += 3;
+            } else {
+                $i += 2;
+            }
         }
 
         // 4. Agregasi Metrik Performa
@@ -163,7 +173,8 @@ final class RsiBacktestService
         int $period,
         bool $trendFilter = false,
         bool $candleConfirmation = false,
-        string $tpModel = 'adaptive'
+        string $tpModel = 'adaptive',
+        int $timeframe = self::TIMEFRAME_1D
     ): ?array {
         $curCandle = $candles[$idx];
         $prevCandle = $candles[$idx - 1] ?? null;
@@ -189,7 +200,11 @@ final class RsiBacktestService
         $avgVol20 = !empty($volSlice) ? max(1.0, array_sum($volSlice) / count($volSlice)) : 1.0;
         $rvol = ((float) ($curCandle['volume'] ?? 0)) / $avgVol20;
 
-        // --- FILTER 1: Trend Protection Filter (Anti-Falling Knife) ---
+        $is1H = ($timeframe === self::TIMEFRAME_1H);
+        $is2H = ($timeframe === self::TIMEFRAME_2H);
+        $isIntradayShort = ($is1H || $is2H);
+
+        // --- FILTER 1: Trend Protection Filter (Anti-Falling Knife, dikalibrasi per Timeframe) ---
         if ($trendFilter && $idx >= 35) {
             $recentCloses30 = array_map(fn ($c) => (float) $c['close'], array_slice($candles, $idx - 29, 30));
             $prevCloses30 = array_map(fn ($c) => (float) $c['close'], array_slice($candles, $idx - 34, 30));
@@ -197,15 +212,24 @@ final class RsiBacktestService
             $sma30Prev = array_sum($prevCloses30) / 30;
             $isSma30Falling = $sma30 < $sma30Prev;
 
-            $recentCloses20 = array_slice($recentCloses30, -20);
-            $sma20 = array_sum($recentCloses20) / 20;
+            $recentCloses10 = array_slice($recentCloses30, -10);
+            $sma10 = array_sum($recentCloses10) / 10;
 
-            // Jika tren menengah sedang jatuh tajam (>6% di bawah SMA30 yang menurun), tolak entry
-            // kecuali ada konfirmasi volume & candle hijau kuat (capitulation reversal)
-            if ($close < ($sma30 * 0.94) && $isSma30Falling) {
-                $hasStrongReversalVolume = ($rvol >= 1.1 && $closePosInBar >= 0.50 && $close > $open);
-                if (!$hasStrongReversalVolume) {
+            if ($isIntradayShort) {
+                // Pada TF 1H/2H, tolak entry saat tren menengah turun (di bawah SMA30 yang menurun),
+                // kecuali harga sudah dekat infleksi SMA30 (-1.5%) + reclaim SMA10 bervolume, atau kapitulasi oversold kuat
+                $isNearInflection = ($close >= $sma30 * 0.985) && ($close > $sma10) && ($close > $open) && ($closePosInBar >= 0.55) && ($rvol >= 1.0);
+                $isDeepCapitulation = ($rvol >= 1.5) && ($closePosInBar >= 0.65) && ($close > $open) && ($curRsi <= 32.0);
+                if ($close < $sma30 && $isSma30Falling && !$isNearInflection && !$isDeepCapitulation) {
                     return null;
+                }
+            } else {
+                // Pada TF 4H/1D, tolak kejatuhan tajam (>6% di bawah SMA30 yang menurun) kecuali reversal volume kuat
+                if ($close < ($sma30 * 0.94) && $isSma30Falling) {
+                    $hasStrongReversalVolume = ($rvol >= 1.1 && $closePosInBar >= 0.50 && $close > $open);
+                    if (!$hasStrongReversalVolume) {
+                        return null;
+                    }
                 }
             }
         }
@@ -214,7 +238,7 @@ final class RsiBacktestService
         if ($candleConfirmation) {
             $isBullishBody = ($close >= $open);
             $isReclaimPrev = ($close > (float) $prevCandle['close']);
-            $hasStrongClose = ($closePosInBar >= 0.40);
+            $hasStrongClose = ($closePosInBar >= ($isIntradayShort ? 0.45 : 0.40));
             if ((!$isBullishBody && !$isReclaimPrev) || !$hasStrongClose) {
                 return null; // Abaikan candle lemah / tekanan jual di penutupan
             }
@@ -251,11 +275,18 @@ final class RsiBacktestService
                 $signalName = 'RSI Double Bottom Reversal';
                 $badgeClass = 'warning text-dark';
             }
-            // 5. Uptrend Pullback Bounce (Saham di atas SMA30 yang naik, RSI memantul dari zona support 38-48)
+            // 5. Uptrend Pullback Bounce (Saham wajib di atas SMA30 yang menanjak, RSI memantul dari zona support)
             elseif ($idx >= 35) {
                 $recent30 = array_map(fn ($c) => (float) $c['close'], array_slice($candles, $idx - 29, 30));
+                $prev30 = array_map(fn ($c) => (float) $c['close'], array_slice($candles, $idx - 34, 30));
                 $sma30Now = array_sum($recent30) / 30;
-                if ($close >= $sma30Now && $prevRsi >= 36.0 && $prevRsi <= 46.0 && $curRsi > $prevRsi + 1.0 && $curRsi <= 52.0 && $close >= $open) {
+                $sma30PrevNow = array_sum($prev30) / 30;
+                $pullMin = $isIntradayShort ? 35.0 : 36.0;
+                $pullMax = $isIntradayShort ? 48.0 : 46.0;
+                $curMax  = $isIntradayShort ? 54.0 : 52.0;
+                $minStep = $isIntradayShort ? 0.8 : 1.0;
+                $trendOk = $isIntradayShort ? ($sma30Now >= $sma30PrevNow) : true;
+                if ($trendOk && $close >= $sma30Now && $prevRsi >= $pullMin && $prevRsi <= $pullMax && $curRsi > ($prevRsi + $minStep) && $curRsi <= $curMax && $close >= $open) {
                     $signalType = 'UPTREND_PULLBACK';
                     $signalName = 'RSI Uptrend Pullback Bounce';
                     $badgeClass = 'primary';
@@ -281,14 +312,17 @@ final class RsiBacktestService
         }
         $atr14 = $atrCount > 0 ? ($atrSum / $atrCount) : ($close * 0.02);
 
-        // Tentukan Stop Loss berbasis Swing Low (6 bar) & 2.0x ATR, dibatasi 3.0% - 6.5%
+        // Tentukan Stop Loss berbasis Swing Low (6 bar) & ATR, selaras skala volatilitas per Timeframe
+        // (mencegah SL minimum 3% memaksa TP terlalu jauh pada saham 1H/2H ber-ATR kecil)
         $windowLow = (float) $curCandle['low'];
         for ($k = max(0, $idx - 5); $k <= $idx; $k++) {
             $windowLow = min($windowLow, (float) $candles[$k]['low']);
         }
-        $rawSl = min($windowLow * 0.99, $close - (2.0 * $atr14));
-        $minSl = $close * 0.935; // Maksimal risiko 6.5%
-        $maxSl = $close * 0.970; // Minimal ruang napas 3.0%
+        $slBuf = $is1H ? 0.995 : ($is2H ? 0.992 : 0.990);
+        $atrMult = $is1H ? 2.2 : 2.0;
+        $rawSl = min($windowLow * $slBuf, $close - ($atrMult * $atr14));
+        $minSl = $close * ($is1H ? 0.960 : ($is2H ? 0.950 : 0.935)); // Max risiko: 4.0% (1H), 5.0% (2H), 6.5% (4H/1D)
+        $maxSl = $close * ($is1H ? 0.985 : ($is2H ? 0.975 : 0.970)); // Min ruang napas: 1.5% (1H), 2.5% (2H), 3.0% (4H/1D)
         $stopLoss = round(max($minSl, min($maxSl, $rawSl)), 2);
         $risk = max(0.01, $close - $stopLoss);
         $tpLevels = BacktestMetricsHelper::calculateTpLevels($close, $stopLoss, $atr14, $tpModel);
