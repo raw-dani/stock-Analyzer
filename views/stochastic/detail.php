@@ -301,7 +301,7 @@ JS
         <div class="app-stat-tile border-primary">
             <div class="app-label text-primary mb-2">ENTRY PRICE</div>
             <div class="fs-5 fw-bold text-primary app-num mb-1"><?= number_format($entryPrice, 2) ?></div>
-            <div class="app-micro-note">Sinyal: <?= Html::encode($analysis['strategy_badge'] ?? '-') ?></div>
+            <div class="app-micro-note">Sinyal: <span class="badge badge-readable bg-<?= Html::encode($analysis['strategy_badge'] ?? 'secondary') ?>"><?= Html::encode($analysis['strategy_name'] ?? ($analysis['signal'] ?? '-')) ?></span></div>
         </div>
     </div>
     <div class="col-6 col-md-4 col-xl-2">

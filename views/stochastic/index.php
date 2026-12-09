@@ -451,7 +451,10 @@ $learnedCount = count($learnedMap);
                             </td>
 
                             <td>
-                                <div class="fw-bold text-dark mb-1" style="font-size: 0.9rem;"><?= Html::encode($r['strategy_badge'] ?? $r['strategy_name']) ?></div>
+                                <?php $stratBadge = (string) ($r['strategy_badge'] ?? 'secondary'); ?>
+                                <div class="mb-1">
+                                    <span class="badge badge-readable bg-<?= Html::encode($stratBadge) ?>"><?= Html::encode($r['strategy_name'] ?? ($r['signal'] ?? '-')) ?></span>
+                                </div>
                                 <div class="app-micro-note" style="max-width: 240px; white-space: normal;">
                                     <?= Html::encode($r['description']) ?>
                                 </div>
