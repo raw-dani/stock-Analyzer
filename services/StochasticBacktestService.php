@@ -346,7 +346,7 @@ final class StochasticBacktestService
             ];
         }
 
-        // 2. Hitung Stochastic secara penuh di sepanjang bar
+        // 2. Hitung Stochastic + EMA20 + SMA50 + ATR14 secara kasual di sepanjang bar (O(N))
         $highs = array_map(fn ($c) => (float) $c['high'], $candles);
         $lows = array_map(fn ($c) => (float) $c['low'], $candles);
         $closes = array_map(fn ($c) => (float) $c['close'], $candles);
@@ -355,18 +355,29 @@ final class StochasticBacktestService
         $stoch = $stochService->calculateStochastic($highs, $lows, $closes, $periodK, $smoothK, $periodD);
         $kSeries = $stoch['k'];
         $dSeries = $stoch['d'];
+        $ema20Series = $this->calculateEmaSeries($closes, 20);
+        $sma50Series = $this->calculateSmaSeries($closes, 50);
+        $atr14Series = $this->calculateAtrSeries($candles, 14);
 
-        // 3. Scan sinyal historis bar demi bar (Strictly anti-lookahead, O(N))
+        // 3. Scan sinyal historis bar demi bar (Strictly anti-lookahead, tanpa posisi bertumpuk)
         $allSignals = [];
         $splitIndex = $evalStart + (int) floor($evalBars * $splitRatio);
+        $currentTradeActiveUntil = -1;
 
         for ($i = $evalStart; $i < $totalBars; $i++) {
+            if ($i < $currentTradeActiveUntil) {
+                continue;
+            }
+
             $signal = $this->evaluateBarSignal(
                 $stochService,
                 $candles,
                 $closes,
                 $kSeries,
                 $dSeries,
+                $ema20Series,
+                $sma50Series,
+                $atr14Series,
                 $i,
                 $timeframe,
                 $trendFilter,
@@ -378,15 +389,18 @@ final class StochasticBacktestService
                 continue;
             }
 
-            // Evaluasi Forward Outcome (secara default menunggu sampai minimal TP1 atau SL)
+            // Evaluasi Forward Outcome dengan Trailing BEP setelah TP1 tercapai
             $evaluated = BacktestMetricsHelper::evaluateForwardOutcome($candles, $i, $signal, $totalCostPct, [
                 'maxHoldBars' => $maxHoldBars,
+                'slMode'      => 'bep',
+                'trailingSl'  => true,
             ]);
             $evaluated['split_type'] = ($i < $splitIndex) ? 'train' : 'test';
             $allSignals[] = $evaluated;
 
-            // Beri jeda/cooling-off 3 bar agar tidak duplicate sinyal beruntun
-            $i += 2;
+            $holdingBars = max(3, (int) ($evaluated['holding_bars'] ?? 3));
+            $currentTradeActiveUntil = $i + $holdingBars;
+            $i += max(2, min(6, $holdingBars - 1));
         }
 
         // 4. Agregasi Metrik Performa
@@ -447,6 +461,9 @@ final class StochasticBacktestService
         array $closes,
         array $kSeries,
         array $dSeries,
+        array $ema20Series,
+        array $sma50Series,
+        array $atr14Series,
         int $idx,
         int $timeframe,
         bool $trendFilter = false,
@@ -471,12 +488,19 @@ final class StochasticBacktestService
         $high  = (float) $curCandle['high'];
         $barRange = max(0.0001, $high - $low);
         $closePosInBar = ($close - $low) / $barRange;
+        $isIntraday = ($timeframe < self::TIMEFRAME_1D);
 
         $volSlice = array_map(fn ($c) => (float) ($c['volume'] ?? 0), array_slice($candles, max(0, $idx - 20), 20));
         $avgVol20 = !empty($volSlice) ? max(1.0, array_sum($volSlice) / count($volSlice)) : 1.0;
         $rvol = ((float) ($curCandle['volume'] ?? 0)) / $avgVol20;
 
-        // Filter Trend (Anti-Falling Knife)
+        $ema20 = $ema20Series[$idx] ?? null;
+        $ema20Prev = $ema20Series[max(0, $idx - 3)] ?? null;
+        $sma50 = $sma50Series[$idx] ?? null;
+        $sma50Prev = $sma50Series[max(0, $idx - 5)] ?? null;
+        $isDowntrend = ($sma50 !== null && $sma50Prev !== null && $close < ($sma50 * 0.985) && $sma50 < $sma50Prev);
+
+        // Filter Trend (Anti-Falling Knife: blokir downtrend struktural kecuali ada pembalikan volume kuat)
         if ($trendFilter && $idx >= 35) {
             $recentCloses30 = array_slice($closes, $idx - 29, 30);
             $prevCloses30 = array_slice($closes, $idx - 34, 30);
@@ -484,9 +508,9 @@ final class StochasticBacktestService
             $sma30Prev = array_sum($prevCloses30) / 30;
             $isSma30Falling = $sma30 < $sma30Prev;
 
-            // Tolak entry jika jatuh >6% di bawah SMA30 yang menurun, kecuali konfirmasi volume & candle kuat
-            if ($close < ($sma30 * 0.94) && $isSma30Falling) {
-                $hasStrongReversalVolume = ($rvol >= 1.1 && $closePosInBar >= 0.50 && $close > $open);
+            $deepBelowSma30 = ($close < ($sma30 * 0.95) && $isSma30Falling);
+            if ($isDowntrend || $deepBelowSma30) {
+                $hasStrongReversalVolume = ($rvol >= 1.25 && $closePosInBar >= 0.55 && $close > $open);
                 if (!$hasStrongReversalVolume) {
                     return null;
                 }
@@ -495,9 +519,9 @@ final class StochasticBacktestService
 
         // Filter Konfirmasi Candle
         if ($candleConfirmation) {
-            $isBullishBody = ($close >= $open);
+            $isBullishBody = ($close > $open);
             $isReclaimPrev = ($close > (float) $prevCandle['close']);
-            $hasStrongClose = ($closePosInBar >= 0.40);
+            $hasStrongClose = ($closePosInBar >= 0.48);
             if ((!$isBullishBody && !$isReclaimPrev) || !$hasStrongClose) {
                 return null;
             }
@@ -507,7 +531,7 @@ final class StochasticBacktestService
         $signalName = null;
         $badgeClass = 'success';
 
-        $isCrossUp = ($prevK <= $prevD && $curK > $curD);
+        $isCrossUp = ($prevK <= $prevD && $curK > $curD && $curK > $prevK);
 
         // Window O(1) 45-bar hingga bar $idx untuk detector shakeout & divergensi
         $sliceStart = max(0, $idx - 44);
@@ -538,11 +562,16 @@ final class StochasticBacktestService
                 $signalName = 'Bullish Divergence (%K ' . round($curK, 1) . ')';
                 $badgeClass = 'primary';
             }
-            // 4. Oversold Recovery (Cross > 20)
-            elseif ($prevK <= 20.0 && $curK > 20.0 && $curK > $curD) {
-                $signalType = 'OVERSOLD_BOUNCE';
-                $signalName = 'Stochastic Oversold Recovery (> 20)';
-                $badgeClass = 'info text-dark';
+            // 4. Oversold Recovery (Cross > 20) — perketat di intraday & hindari whipsaw di bawah EMA20 turun
+            elseif ($prevK <= 20.0 && $curK > 20.0 && $curK <= 45.0 && $curK > $curD && $curK > $prevK) {
+                $emaFalling = ($ema20 !== null && $ema20Prev !== null && $close < $ema20 && $ema20 < $ema20Prev);
+                $bounceQualityOk = !$isIntraday
+                    || ($close > (float) $prevCandle['close'] && $closePosInBar >= 0.45 && (!$emaFalling || $rvol >= 1.1));
+                if ($bounceQualityOk && (!$trendFilter || !$emaFalling || $rvol >= 1.15)) {
+                    $signalType = 'OVERSOLD_BOUNCE';
+                    $signalName = 'Stochastic Oversold Recovery (> 20)';
+                    $badgeClass = 'info text-dark';
+                }
             }
         }
 
@@ -550,28 +579,19 @@ final class StochasticBacktestService
             return null;
         }
 
-        // Hitung ATR(14) untuk Stop Loss proporsional terhadap volatilitas saham
-        $atrSum = 0.0;
-        $atrCount = 0;
-        for ($k = max(1, $idx - 13); $k <= $idx; $k++) {
-            $tr = max(
-                (float) $candles[$k]['high'] - (float) $candles[$k]['low'],
-                abs((float) $candles[$k]['high'] - (float) $candles[$k - 1]['close']),
-                abs((float) $candles[$k]['low'] - (float) $candles[$k - 1]['close'])
-            );
-            $atrSum += $tr;
-            $atrCount++;
+        // Hitung ATR(14) & Stop Loss proporsional dengan ruang bernapas terhadap noise intraday/daily
+        $atr14 = (float) ($atr14Series[$idx] ?? ($close * 0.02));
+        if ($atr14 <= 0.0) {
+            $atr14 = $close * 0.02;
         }
-        $atr14 = $atrCount > 0 ? ($atrSum / $atrCount) : ($close * 0.02);
 
-        $windowLow = (float) $curCandle['low'];
-        for ($k = max(0, $idx - 5); $k <= $idx; $k++) {
+        $windowLow = $low;
+        for ($k = max(0, $idx - 7); $k <= $idx; $k++) {
             $windowLow = min($windowLow, (float) $candles[$k]['low']);
         }
-        $isIntraday = ($timeframe < self::TIMEFRAME_1D);
-        $minSl = $close * ($isIntraday ? 0.950 : 0.935);
-        $maxSl = $close * ($isIntraday ? 0.978 : 0.970);
-        $rawSl = min($windowLow * 0.99, $close - (2.0 * $atr14));
+        $minSl = $close * ($isIntraday ? 0.935 : 0.920);
+        $maxSl = $close * ($isIntraday ? 0.972 : 0.962);
+        $rawSl = min($windowLow * 0.988, $close - (2.2 * $atr14));
         $stopLoss = round(max($minSl, min($maxSl, $rawSl)), 2);
         $tpLevels = BacktestMetricsHelper::calculateTpLevels($close, $stopLoss, $atr14, $tpModel);
         $tp1 = $tpLevels['tp1'];
@@ -593,6 +613,82 @@ final class StochasticBacktestService
             'signal_name' => $signalName,
             'badge_class' => $badgeClass,
         ];
+    }
+
+    /**
+     * @param float[] $values
+     * @return array<int, float|null>
+     */
+    private function calculateSmaSeries(array $values, int $period): array
+    {
+        $n = count($values);
+        $out = array_fill(0, $n, null);
+        if ($period <= 0 || $n < $period) {
+            return $out;
+        }
+        $sum = 0.0;
+        for ($i = 0; $i < $n; $i++) {
+            $sum += $values[$i];
+            if ($i >= $period) {
+                $sum -= $values[$i - $period];
+            }
+            if ($i >= $period - 1) {
+                $out[$i] = $sum / $period;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * @param float[] $values
+     * @return array<int, float|null>
+     */
+    private function calculateEmaSeries(array $values, int $period): array
+    {
+        $n = count($values);
+        $out = array_fill(0, $n, null);
+        if ($period <= 0 || $n < $period) {
+            return $out;
+        }
+        $mult = 2.0 / ($period + 1.0);
+        $ema = array_sum(array_slice($values, 0, $period)) / $period;
+        $out[$period - 1] = $ema;
+        for ($i = $period; $i < $n; $i++) {
+            $ema = (($values[$i] - $ema) * $mult) + $ema;
+            $out[$i] = $ema;
+        }
+        return $out;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $candles
+     * @return float[]
+     */
+    private function calculateAtrSeries(array $candles, int $period = 14): array
+    {
+        $n = count($candles);
+        $out = array_fill(0, $n, 0.0);
+        if ($n === 0) {
+            return $out;
+        }
+        $trs = [max(0.0, (float) $candles[0]['high'] - (float) $candles[0]['low'])];
+        for ($i = 1; $i < $n; $i++) {
+            $h = (float) $candles[$i]['high'];
+            $l = (float) $candles[$i]['low'];
+            $pc = (float) $candles[$i - 1]['close'];
+            $trs[] = max($h - $l, abs($h - $pc), abs($l - $pc));
+        }
+        $rolling = 0.0;
+        for ($i = 0; $i < $n; $i++) {
+            $rolling += $trs[$i];
+            if ($i >= $period) {
+                $rolling -= $trs[$i - $period];
+                $out[$i] = $rolling / $period;
+            } else {
+                $out[$i] = $rolling / ($i + 1);
+            }
+        }
+        return $out;
     }
 }
 
